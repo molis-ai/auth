@@ -38,7 +38,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
       </div>
     </div>
 
-    <LoadingSkeleton v-if="loading.has('catalog')" variant="section" :rows="4" label="正在读取套餐…" />
+    <LoadingSkeleton v-if="loading.has('catalog')" variant="billing-catalog" label="正在读取套餐…" />
     <div v-else-if="errors.catalog" class="billing-issue" role="alert">
       <span>{{ errors.catalog.message }}</span>
       <button type="button" @click="errors.catalog.retry">重试套餐</button>

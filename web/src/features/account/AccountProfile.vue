@@ -2,6 +2,7 @@
 import { dateFormatter as sharedDateFormatter } from "../../shared/format/date.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { nextTick, onBeforeUnmount, ref } from 'vue';
 import { AccountClient, AuthError, type AccountView } from '../../shared/api/account-client.ts';
 import { accountErrorMessage } from '../../shared/api/errors.ts';
@@ -14,6 +15,7 @@ const props = defineProps<{
   githubAccount?: string;
   phoneAccount?: string;
   boundMethodCount?: number;
+  methodsLoading?: boolean;
   onSaved: () => Promise<void>;
 }>();
 const emit = defineEmits<{ expired: [error: AuthError]; navigate: [page: string] }>();
@@ -115,7 +117,10 @@ onBeforeUnmount(() => { active = false; cropFile.value=null; });
           <span>账号安全</span>
           <span class="profile-pill">登录方式</span>
         </div>
-        <div class="profile-tile-val">{{ boundMethodCount ?? 0 }} / 4 <span>种登录方式</span></div>
+        <div class="profile-tile-val">
+          <LoadingSkeleton v-if="methodsLoading" variant="inline" width="96px" height="22px" label="正在读取登录方式…" />
+          <template v-else>{{ boundMethodCount ?? 0 }} / 4 <span>种登录方式</span></template>
+        </div>
         <span class="profile-tile-foot">管理登录方式与会话 →</span>
       </button>
 
@@ -150,7 +155,10 @@ onBeforeUnmount(() => { active = false; cropFile.value=null; });
         </div>
         <div class="profile-fact-row">
           <dt>手机</dt>
-          <dd class="profile-num">{{ phoneAccount || '未绑定' }}</dd>
+          <dd class="profile-num">
+            <LoadingSkeleton v-if="methodsLoading" variant="inline" width="112px" height="14px" :status="false" label="" />
+            <template v-else>{{ phoneAccount || '未绑定' }}</template>
+          </dd>
         </div>
         <div v-if="githubAccount" class="profile-fact-row">
           <dt>GitHub 账号</dt>

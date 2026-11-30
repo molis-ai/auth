@@ -30,6 +30,7 @@ export function useAccountSession(
   let initialProfileMethods: Promise<void> | undefined;
   let methodsRequest = 0;
   const methods = ref<LoginMethod[]>([]);
+  const methodsLoaded = ref(false);
   const boundMethodCount = computed(() => {
     const types = new Set(methods.value.map(item => item.type));
     return ["EMAIL", "PHONE", "GOOGLE", "GITHUB"].filter(type => types.has(type)).length;
@@ -43,6 +44,7 @@ export function useAccountSession(
   watch(() => account.value?.user?.userId, userId => {
     submissions.setAccount(userId);
     refreshIssues.clear();
+    methodsLoaded.value = false;
   }, { flush: "sync" });
   function expireAccount(error: unknown): boolean {
     if (!(error instanceof AuthError) ||
@@ -153,14 +155,20 @@ export function useAccountSession(
     } finally {
       if (scope !== accountGeneration.value) throw new AuthError("CANCELLED");
     }
-    if (request === methodsRequest) methods.value = data.loginMethods;
+    if (request === methodsRequest) {
+      methods.value = data.loginMethods;
+      methodsLoaded.value = true;
+    }
   }
   watch([() => account.value?.user?.userId, page], ([userId, target]) => {
     if (!userId || account.value?.state !== "AUTHENTICATED" || target !== "account" || profileMethodsRequested) return;
     profileMethodsRequested = true;
     const scope = accountGeneration.value;
     initialProfileMethods = refreshLoginMethods().catch(error => {
-      if (scope === accountGeneration.value) expireWithToast(error);
+      if (scope === accountGeneration.value) {
+        methodsLoaded.value = true;
+        expireWithToast(error);
+      }
     });
   });
   async function loggedIn({ account: current }: AuthCompletion) {
@@ -262,6 +270,7 @@ export function useAccountSession(
     account.value = next;
     resetConsole();
     methods.value = [];
+    methodsLoaded.value = false;
   }
   const sessionChanges = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('molis.auth.session');
   const authenticating = ref(false);
@@ -313,7 +322,7 @@ export function useAccountSession(
 
   return {
     client, account, busy, endingSession, startup, starting, onLoginEntry, prefetchedCapabilities,
-    accountScope: accountGeneration, authenticating, methods, boundMethodCount,
+    accountScope: accountGeneration, authenticating, methods, methodsLoaded, boundMethodCount,
     refreshIssues, refreshAccount, expireAccount, expireWithToast, run, initializeSession,
     refreshLoginMethods, loggedIn, submitWrite, mutate, submitBusyWrite, retryRefresh,
     discard: (action: string) => submissions.discard(action), disposePageIssues, logout,

@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
       </aside>
       <div class="collection-detail">
         <div class="tenant-detail-inner">
-          <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="page" label="正在加载团队…" />
+          <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="detail" label="正在加载团队…" />
           <p v-else-if="!selectedTenant" class="collection-empty">选择一个团队，查看成员与管理设置</p>
           <div v-if="teamTab === 'members' && errors.members" role="alert">{{ errors.members.message }} <button @click="errors.members.retry()">重试</button></div>
           <TenantMembers

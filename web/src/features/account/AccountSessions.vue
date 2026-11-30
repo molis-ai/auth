@@ -3,7 +3,6 @@ import { dateFormatter as sharedDateFormatter } from "../../shared/format/date.t
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { AuthError, type AccountClient } from '../../shared/api/account-client.ts';
 import { accountErrorMessage } from '../../shared/api/errors.ts';
-import LoadingSkeleton from '../../shared/components/LoadingSkeleton.vue';
 
 interface LoginSession {
   productName: string;
@@ -75,7 +74,17 @@ onBeforeUnmount(() => controller.abort());
           </tr>
         </thead>
         <tbody>
-          <tr v-if="loading"><td colspan="4"><LoadingSkeleton variant="rows" :rows="3" label="正在加载会话…" /></td></tr>
+          <template v-if="loading">
+            <tr v-for="i in 3" :key="'sk-' + i" aria-busy="true">
+              <td>
+                <span v-if="i === 1" class="sk-sr-only" role="status">正在加载会话…</span>
+                <span class="sk-bone" aria-hidden="true" style="width: 112px; height: 14px;" />
+              </td>
+              <td><span class="sk-bone" aria-hidden="true" style="width: 148px; height: 14px;" /></td>
+              <td><span class="sk-bone" aria-hidden="true" style="width: 44px; height: 14px;" /></td>
+              <td><span class="sk-bone is-pill" aria-hidden="true" style="width: 68px; height: 22px;" /></td>
+            </tr>
+          </template>
           <tr v-else-if="error"><td colspan="4"><span role="alert">{{ error }}</span> <button type="button" @click="load">重试</button></td></tr>
           <tr v-else-if="!sessions?.items.length"><td colspan="4">暂无有效会话</td></tr>
           <tr v-for="(session, index) in sessions?.items ?? []" v-else :key="index">

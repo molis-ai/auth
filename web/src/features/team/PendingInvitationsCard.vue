@@ -22,7 +22,7 @@ const { invitations, loading, showInvitations, invitationsLoading, moreInvitatio
       <button type="button" class="pending-btn" @click="errors.invitations.retry()">重试</button>
     </div>
 
-    <LoadingSkeleton v-else-if="invitationsLoading && !invitations.length" class="pending-loading" variant="rows" :rows="2" label="正在加载邀请…" />
+    <LoadingSkeleton v-else-if="invitationsLoading && !invitations.length" variant="pending-items" :rows="2" label="正在加载邀请…" />
 
     <div v-if="invitations.length" class="pending-list">
       <div

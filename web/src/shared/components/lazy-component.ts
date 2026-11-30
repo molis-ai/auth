@@ -5,6 +5,7 @@ import LoadingSkeleton, { type SkeletonVariant } from "./LoadingSkeleton.vue";
 
 export interface LazyComponentOptions {
   variant?: SkeletonVariant;
+  page?: () => string;
   label?: string;
   rows?: number;
   delay?: number;
@@ -26,7 +27,8 @@ export function lazyComponent<T extends Component>(
       }
       if (options.silent) return null;
       return h(LoadingSkeleton, {
-        variant: options.variant ?? "page",
+        variant: options.variant ?? "profile",
+        page: options.page?.(),
         label: options.label ?? "正在加载…",
         rows: options.rows,
       });
@@ -35,7 +37,7 @@ export function lazyComponent<T extends Component>(
   return defineAsyncComponent({
     loader,
     loadingComponent: status,
-    delay: options.delay ?? 120,
+    delay: options.delay ?? 180,
     onError: (error, retry) => {
       reportBrowserError("chunk_load", error);
       retryLoad.value = () => {
