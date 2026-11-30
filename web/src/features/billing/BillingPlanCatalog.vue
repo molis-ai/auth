@@ -45,7 +45,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
       <button type="button" @click="errors.catalog.retry">重试套餐</button>
     </div>
     <template v-else-if="plans">
-      <ul v-if="(canManage ? availablePlans : plans).length" class="billing-readonly-plans">
+      <ul v-if="canManage ? availablePlans.length > 1 : plans.length > 0" class="billing-readonly-plans">
         <li v-for="plan in canManage ? availablePlans : plans" :key="plan.planId">
           <strong>{{ plan.name }}</strong>
           <span>月付 {{ money(plan.monthlyPriceMinor, plan.currency) }} · 年付 {{ money(plan.yearlyPriceMinor, plan.currency) }}</span>
@@ -76,6 +76,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
               应付 <strong>{{ money(interval === "MONTH" ? quote.monthlyPriceMinor : quote.yearlyPriceMinor, quote.currency) }}</strong>
               · 每月 {{ credits.format(quote.monthlyCredits) }} Credit
             </span>
+            <span v-if="availablePlans.length === 1 && quote.entitlements" class="billing-card-sub">{{ entitlementSummary(quote.entitlements) }}</span>
           </div>
           <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="saving || Boolean(openingOrder)">
             {{ subscription.currentPeriod ? "创建续费订单" : "创建订单" }}
