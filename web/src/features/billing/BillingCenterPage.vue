@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
           <p class="billing-rail-label">
             团队账本<span v-if="tenants.length">（{{ tenants.length }}）</span>
           </p>
-          <LoadingSkeleton v-if="tenantsLoading && tenants.length === 0" variant="list" :rows="3" label="正在读取团队…" />
+          <LoadingSkeleton v-if="tenantsLoading && tenants.length === 0" variant="list" :rows="2" label="正在读取团队…" />
           <div v-else-if="tenantsError && tenants.length === 0" class="billing-rail-error" role="alert">
             <span>{{ tenantsError }}</span>
             <button type="button" @click="loadTenants(false)">重试</button>

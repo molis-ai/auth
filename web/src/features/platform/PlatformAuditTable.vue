@@ -17,7 +17,7 @@ const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, reset
         </tr>
       </thead>
       <tbody>
-        <tr v-for="i in 6" :key="'sk-' + i">
+        <tr v-for="i in 5" :key="'sk-' + i">
           <td>
             <span v-if="i === 1" class="sk-sr-only" role="status">正在读取平台审计日志…</span>
             <div class="sk-cell-stack" aria-hidden="true">
