@@ -9,7 +9,7 @@ const passwordLoader = () => import("./AccountPassword.vue");
 const sessionsLoader = () => import("./AccountSessions.vue");
 const AccountSecurityEditor = lazyComponent(() => import("./AccountSecurityEditor.vue"), { variant: "section", rows: 3 });
 const AccountPassword = lazyComponent(passwordLoader, { variant: "section", rows: 4 });
-const AccountSessions = lazyComponent(sessionsLoader, { variant: "table", rows: 4 });
+const AccountSessions = lazyComponent(sessionsLoader, { variant: "rows", rows: 4 });
 
 function prefetchSecurityTab(id: string) {
   if (id === "password") void passwordLoader().catch(() => undefined);

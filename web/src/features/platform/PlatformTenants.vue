@@ -46,7 +46,7 @@ const { client, submitWrite, canCreate, hasUserRead, tenants, members, membersLo
 
           <LoadingSkeleton
             v-else-if="busy || directoryLoading || detailRequested"
-            variant="page"
+            variant="detail"
             label="正在读取团队详情…"
           />
 

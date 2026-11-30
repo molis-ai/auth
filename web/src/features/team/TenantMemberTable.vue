@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { tenantMembersContext } from "./use-tenant-members.ts";
 
 const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
@@ -36,7 +35,23 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
           </tr>
         </thead>
         <tbody>
-          <tr v-if="loading"><td colspan="4" class="tm-empty" data-collection-status><LoadingSkeleton variant="rows" :rows="4" label="正在加载成员…" /></td></tr>
+          <template v-if="loading">
+            <tr v-for="i in 4" :key="'sk-' + i" aria-busy="true">
+              <td :data-collection-status="i === 1 ? '' : undefined">
+                <span v-if="i === 1" class="sk-sr-only" role="status">正在加载成员…</span>
+                <div class="sk-cell-person" aria-hidden="true">
+                  <span class="sk-bone is-circle" style="width: 32px; height: 32px;" />
+                  <div class="sk-list-copy">
+                    <span class="sk-bone" style="width: 112px; height: 13px;" />
+                    <span class="sk-bone" style="width: 156px; height: 11px;" />
+                  </div>
+                </div>
+              </td>
+              <td><span class="sk-bone" aria-hidden="true" style="width: 40px; height: 13px;" /></td>
+              <td><span class="sk-bone is-pill" aria-hidden="true" style="width: 58px; height: 22px;" /></td>
+              <td class="tm-actions"><span class="sk-bone is-block" aria-hidden="true" style="width: 68px; height: 28px; margin-left: auto;" /></td>
+            </tr>
+          </template>
           <tr v-else-if="!rows.length">
             <td colspan="4" class="tm-empty" data-collection-status>
               {{ query || roleFilter !== 'ALL' ? '没有匹配的成员' : active ? '暂无成员' : '团队已停用' }}

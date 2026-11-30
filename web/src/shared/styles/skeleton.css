@@ -1,4 +1,4 @@
-/* Shared calm skeleton screens for lazy routes, shell startup, and initial data reads. */
+/* Shared calm skeleton screens aligned 1:1 with real Calm Workspace page geometries. */
 .sk-sr-only {
   position: absolute;
   width: 1px;
@@ -15,6 +15,13 @@
   display: block;
   width: 100%;
   box-sizing: border-box;
+}
+
+.sk-root.is-inline {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  vertical-align: middle;
 }
 
 .sk-root *,
@@ -53,7 +60,30 @@
   }
 }
 
-/* Variant: full console shell (sidebar + workspace) */
+/* Shared white card matching profile-card / pt-card / billing-card */
+.sk-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+}
+
+.sk-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sk-page-head {
+  display: grid;
+  gap: 8px;
+}
+
+/* Variant: full console shell (exact 212px sidebar + matched page pane) */
 .sk-shell {
   display: grid;
   grid-template-columns: 212px minmax(0, 1fr);
@@ -62,10 +92,13 @@
 }
 
 .sk-shell-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100svh;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 18px 16px 16px;
+  gap: 6px;
+  padding: 14px 12px;
   background: var(--sidebar);
   border-right: 1px solid var(--line);
 }
@@ -73,18 +106,28 @@
 .sk-shell-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 4px;
+  gap: 9px;
+  padding: 4px 8px 14px;
 }
 
 .sk-shell-nav {
   display: grid;
-  gap: 18px;
+  gap: 20px;
+  margin-top: 6px;
 }
 
 .sk-shell-group {
   display: grid;
-  gap: 8px;
+  gap: 2px;
+}
+
+.sk-shell-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 8px;
 }
 
 .sk-shell-footer {
@@ -92,70 +135,270 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  padding: 10px 6px 2px;
 }
 
 .sk-shell-main {
+  min-width: 0;
   padding: 30px 36px;
+}
+
+.sk-shell-main.is-flush {
+  padding: 0;
+}
+
+/* Variant: AccountProfile exact layout (960px centered, 72px avatar, 3 tiles, 4 facts) */
+.sk-profile {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.sk-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 24px 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+}
+
+.sk-profile-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.sk-profile-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sk-profile-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sk-profile-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  min-height: 124px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+}
+
+.sk-facts-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+  overflow: hidden;
+}
+
+.sk-facts-head {
+  display: grid;
+  gap: 6px;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-fact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-fact-row:last-child {
+  border-bottom: 0;
+}
+
+/* Flush secondary rail pages (security, tenants, pending, billing, platform users/tenants/apps/audit) */
+.sk-rail-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100svh;
+}
+
+.sk-rail-shell.is-244 {
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+
+.sk-rail-shell.is-268 {
+  grid-template-columns: 268px minmax(0, 1fr);
+}
+
+.sk-rail-aside {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 12px 24px;
+  background: #f9f9fb;
+  border-right: 1px solid var(--line);
+}
+
+.sk-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.sk-rail-detail {
+  min-width: 0;
+  padding: 28px 36px 72px;
+}
+
+.sk-rail-detail-inner {
+  max-width: 940px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+
+/* Detail workbench (right pane of TenantPage / PlatformUsers / PlatformTenants / PlatformApplicationsPage) */
+.sk-detail {
+  display: grid;
+  gap: 16px;
+  max-width: 940px;
+}
+
+.sk-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.sk-detail-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   min-width: 0;
 }
 
-/* Variant: page (heading + stacked calm cards) */
-.sk-page {
-  display: grid;
-  gap: 22px;
-  max-width: 780px;
+.sk-detail-tabs {
+  display: flex;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
-.sk-page-head {
-  display: grid;
-  gap: 10px;
+/* Security login method rows */
+.sk-method-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
-.sk-card {
+.sk-method-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-method-row:last-child {
+  border-bottom: 0;
+}
+
+.sk-method-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Pending summary chips + item rows */
+.sk-summary-strip {
   display: grid;
-  gap: 14px;
-  padding: 20px 22px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sk-summary-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
 }
 
-.sk-card-row {
-  display: flex;
+.sk-pending-list {
+  display: grid;
+  text-align: left;
+}
+
+.sk-pending-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 14px 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
 }
 
-/* Variant: workspace (rail list + detail workbench) */
-.sk-workspace {
+.sk-pending-row:last-child {
+  border-bottom: 0;
+}
+
+.sk-pending-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* PendingPage initial loading card flush list alignment */
+.pending-page .pending-empty-card.is-skeleton {
+  padding: 0;
+  text-align: left;
+  overflow: hidden;
+}
+
+/* Audit KPI strip & table */
+.sk-kpi-strip {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  gap: 28px;
-  min-height: min(560px, calc(100svh - 100px));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.sk-workspace-rail {
+.sk-kpi-card {
   display: grid;
-  align-content: start;
-  gap: 14px;
-  padding-right: 22px;
-  border-right: 1px solid var(--line);
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 
-.sk-workspace-detail {
-  display: grid;
-  align-content: start;
-  gap: 20px;
-  min-width: 0;
-}
-
-/* Variant: table (filter bar + rows) */
 .sk-table {
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .sk-table-filters {
@@ -171,39 +414,116 @@
   overflow: hidden;
 }
 
-.sk-table-head {
+.sk-table-head,
+.sk-table-row {
   display: grid;
-  grid-template-columns: 1.4fr 1.1fr 1fr 0.7fr;
+  grid-template-columns: 1.3fr 1.1fr 1fr 0.7fr;
   gap: 16px;
-  padding: 12px 18px;
-  background: #fafafb;
+  align-items: center;
+  padding: 13px 18px;
   border-bottom: 1px solid var(--line);
 }
 
-.sk-table-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1.1fr 1fr 0.7fr;
-  gap: 16px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
+.sk-table-head {
+  background: #fafafb;
 }
 
 .sk-table-row:last-child {
   border-bottom: 0;
 }
 
-/* Variant: section (compact in-card placeholder) */
-.sk-section {
-  display: grid;
-  gap: 12px;
-  padding: 8px 0;
+.sk-table-head.is-6,
+.sk-table-row.is-6 {
+  grid-template-columns: 1.1fr 1.2fr 1fr 1.1fr 0.65fr 0.7fr;
 }
 
-/* Variant: list (compact sidebar / rail items) */
-.sk-list {
+/* In-table real <tr><td> skeleton cell helpers */
+.sk-cell-stack {
+  display: grid;
+  gap: 6px;
+}
+
+.sk-cell-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Billing exact card skeletons */
+.sk-billing-balance {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 0.72fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.sk-billing-credit-main {
   display: grid;
   gap: 10px;
-  padding: 6px 2px;
+  align-content: center;
+  padding: 14px 16px;
+  background: #fafafb;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sk-billing-credit-mini {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  padding: 14px;
+  background: #fafafb;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sk-billing-timeline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sk-billing-node {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: #fafafb;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sk-billing-purchase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  padding: 15px 18px;
+  background: #fafafb;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sk-billing-history {
+  display: grid;
+}
+
+.sk-billing-history-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-billing-history-row:last-child {
+  border-bottom: 0;
+}
+
+/* Compact rail list, member list, section, rows, media */
+.sk-list {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0;
 }
 
 .sk-list-item {
@@ -211,8 +531,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.55);
+  border-radius: 9px;
 }
 
 .sk-list-copy {
@@ -222,7 +541,29 @@
   gap: 6px;
 }
 
-/* Variant: rows (table body or list card rows) */
+.sk-member-list {
+  display: grid;
+}
+
+.sk-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-member-row:last-child {
+  border-bottom: 0;
+}
+
+.sk-section {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+}
+
 .sk-rows {
   display: grid;
   gap: 12px;
@@ -236,7 +577,6 @@
   align-items: center;
 }
 
-/* Variant: media (image / cropper stage) */
 .sk-media {
   width: 100%;
   aspect-ratio: 3 / 2;
@@ -252,6 +592,7 @@
   justify-content: space-between;
   gap: 12px;
   max-width: 520px;
+  margin: 24px auto;
   padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -310,9 +651,27 @@
   .sk-shell-main {
     padding: 24px;
   }
-  .sk-workspace {
-    grid-template-columns: 224px minmax(0, 1fr);
-    gap: 20px;
+  .sk-shell-main.is-flush {
+    padding: 0;
+  }
+  .sk-rail-detail {
+    padding: 24px 20px 64px;
+  }
+  .sk-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .sk-billing-balance {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sk-billing-timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sk-profile-tiles,
+  .sk-summary-strip {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -321,8 +680,10 @@
     display: block;
   }
   .sk-shell-sidebar {
-    gap: 12px;
-    padding: 14px 16px;
+    position: static;
+    height: auto;
+    gap: 10px;
+    padding: 14px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -330,14 +691,28 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    margin-top: 0;
   }
   .sk-shell-group {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
   .sk-shell-footer {
     display: none;
+  }
+  .sk-rail-shell,
+  .sk-rail-shell.is-244,
+  .sk-rail-shell.is-268 {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .sk-rail-aside {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 16px 20px;
   }
 }
 
@@ -345,17 +720,22 @@
   .sk-shell-main {
     padding: 20px 16px;
   }
-  .sk-workspace {
-    grid-template-columns: 1fr;
+  .sk-shell-main.is-flush {
+    padding: 0;
   }
-  .sk-workspace-rail {
-    padding-right: 0;
-    padding-bottom: 18px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  .sk-rail-detail {
+    padding: 20px 16px 56px;
+  }
+  .sk-pending-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .sk-pending-actions {
+    grid-column: 1 / -1;
   }
   .sk-table-head,
-  .sk-table-row {
+  .sk-table-row,
+  .sk-table-head.is-6,
+  .sk-table-row.is-6 {
     grid-template-columns: 1.4fr 1fr;
   }
   .sk-table-head > :nth-child(n + 3),

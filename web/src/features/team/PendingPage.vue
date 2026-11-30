@@ -153,8 +153,8 @@ const { category, invitations, transfers, initialLoading, refreshing, loading, h
 
           <PendingTransfersCard />
 
-          <div v-if="initialLoading" class="pending-empty-card" role="status">
-            <LoadingSkeleton variant="section" :rows="3" label="正在检查待处理事项…" :status="false" />
+          <div v-if="initialLoading" class="pending-empty-card is-skeleton" role="status">
+            <LoadingSkeleton variant="pending-items" :rows="3" label="正在检查待处理事项…" :status="false" />
           </div>
           <section v-else-if="!showInvitations && !showTransfers" class="pending-empty-card">
             <div class="pending-empty-icon" aria-hidden="true">

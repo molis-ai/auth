@@ -22,7 +22,7 @@ const { transfers, loading, showTransfers, transfersLoading, moreTransfers, erro
       <button type="button" class="pending-btn" @click="errors.transfers.retry()">重试</button>
     </div>
 
-    <LoadingSkeleton v-else-if="transfersLoading && !transfers.length" class="pending-loading" variant="rows" :rows="2" label="正在加载所有权交接…" />
+    <LoadingSkeleton v-else-if="transfersLoading && !transfers.length" variant="pending-items" :rows="2" label="正在加载所有权交接…" />
 
     <div v-if="transfers.length" class="pending-list">
       <div

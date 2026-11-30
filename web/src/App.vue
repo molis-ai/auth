@@ -25,16 +25,16 @@ const pageLoaders = {
 
 type ConsolePage = keyof typeof pageLoaders;
 
-const ConsoleShell = lazyComponent(shellLoader, { variant: "shell", delay: 0 });
-const AccountProfile = lazyComponent(pageLoaders.account, { variant: "page" });
-const AccountSecurityPage = lazyComponent(pageLoaders.security, { variant: "page" });
-const PlatformUsers = lazyComponent(pageLoaders.users, { variant: "workspace" });
-const PlatformTenants = lazyComponent(pageLoaders["platform-tenants"], { variant: "workspace" });
-const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "table" });
-const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { variant: "workspace" });
-const PendingPage = lazyComponent(pageLoaders.pending, { variant: "workspace" });
-const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "workspace" });
-const BillingCenterPage = lazyComponent(pageLoaders.subscriptions, { variant: "workspace" });
+const ConsoleShell = lazyComponent(shellLoader, { variant: "shell", page: () => page.value, delay: 0 });
+const AccountProfile = lazyComponent(pageLoaders.account, { variant: "profile" });
+const AccountSecurityPage = lazyComponent(pageLoaders.security, { variant: "rail-security" });
+const PlatformUsers = lazyComponent(pageLoaders.users, { variant: "rail-detail" });
+const PlatformTenants = lazyComponent(pageLoaders["platform-tenants"], { variant: "rail-detail" });
+const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "rail-audit" });
+const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { variant: "rail-detail" });
+const PendingPage = lazyComponent(pageLoaders.pending, { variant: "rail-pending" });
+const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "rail-list" });
+const BillingCenterPage = lazyComponent(pageLoaders.subscriptions, { variant: "rail-billing" });
 
 function preloadPage(target: string) {
   if (!(target in pageLoaders)) return;
@@ -76,7 +76,7 @@ const securityPage = ref<{ cancelSecurity: () => Promise<void>; resetPage: () =>
 
 const {
   account, accountScope, authenticating, boundMethodCount, busy, client, discard, disposePageIssues,
-  endingSession, expireAccount, expireWithToast, initializeSession, loggedIn, logout, methods,
+  endingSession, expireAccount, expireWithToast, initializeSession, loggedIn, logout, methods, methodsLoaded,
   mutate, onLoginEntry, prefetchedCapabilities, refreshAccount, refreshIssues, refreshLoginMethods,
   retryRefresh, run, starting, startup, submitBusyWrite, submitWrite,
 } = useAccountSession(page, { clearToast, showToast, resetConsole });
@@ -160,7 +160,7 @@ function openPlatformTenant(tenantId: string) {
       <p v-else-if="onLoginEntry" class="entry-content entry-login-content" role="status">
         <span class="visually-hidden">{{ t('正在检查登录状态…') }}</span>
       </p>
-      <LoadingSkeleton v-else variant="shell" :label="t('正在检查登录状态…')" />
+      <LoadingSkeleton v-else variant="shell" :page="page" :label="t('正在检查登录状态…')" />
     </component>
     <AuthEntry v-else :key="accountScope" :client="client" :busy="busy" :language="language" :prefetched-capabilities="prefetchedCapabilities" @authenticating="authenticating = $event" @complete="loggedIn" />
   </AuthEntryShell>
@@ -189,6 +189,7 @@ function openPlatformTenant(tenantId: string) {
         :github-account="methods.find(item => item.type === 'GITHUB')?.maskedLabel"
         :phone-account="methods.find(item => item.type === 'PHONE')?.maskedLabel"
         :bound-method-count="boundMethodCount"
+        :methods-loading="!methodsLoaded"
         :on-saved="refreshAccount"
         @expired="expireWithToast"
         @navigate="navigate"

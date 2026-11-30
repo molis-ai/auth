@@ -77,7 +77,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           </div>
         </li>
       </ul>
-      <LoadingSkeleton v-if="loading.has('orders')" class="billing-padded" variant="rows" :rows="orderRows.length ? 2 : 3" label="正在读取订单…" />
+      <LoadingSkeleton v-if="loading.has('orders')" class="billing-padded" variant="billing-history" :rows="orderRows.length ? 2 : 3" label="正在读取订单…" />
       <div v-else-if="errors.orders" class="billing-issue billing-padded" role="alert">
         <span>{{ errors.orders.message }}</span>
         <button type="button" @click="errors.orders.retry">重试订单</button>
@@ -115,7 +115,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           </div>
         </li>
       </ul>
-      <LoadingSkeleton v-if="loading.has('ledger')" class="billing-padded" variant="rows" :rows="visibleLedger.length ? 2 : 3" label="正在读取流水…" />
+      <LoadingSkeleton v-if="loading.has('ledger')" class="billing-padded" variant="billing-history" :rows="visibleLedger.length ? 2 : 3" label="正在读取流水…" />
       <div v-else-if="errors.ledger" class="billing-issue billing-padded" role="alert">
         <span>{{ errors.ledger.message }}</span>
         <button type="button" @click="errors.ledger.retry">重试流水</button>

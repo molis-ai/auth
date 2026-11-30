@@ -1,11 +1,39 @@
 <script setup lang="ts">
-import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { platformAuditContext } from "./use-platform-audit.ts";
 
 const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, resetFilters, isFiltered, auditActorLabel, auditOperationMeta, targetKindTone, eventRows } = platformAuditContext.use();
 </script>
 <template>
-  <LoadingSkeleton v-if="busy && !allEvents.length" variant="table" :rows="5" label="正在读取平台审计日志…" />
+  <div v-if="busy && !allEvents.length" class="pa-table-wrap" aria-busy="true">
+    <table class="pa-table">
+      <thead>
+        <tr>
+          <th>发生时间</th>
+          <th>操作类型</th>
+          <th>操作人</th>
+          <th>目标对象</th>
+          <th>结果</th>
+          <th class="pa-align-right">字段变更</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="i in 6" :key="'sk-' + i">
+          <td>
+            <span v-if="i === 1" class="sk-sr-only" role="status">正在读取平台审计日志…</span>
+            <div class="sk-cell-stack" aria-hidden="true">
+              <span class="sk-bone" style="width: 96px; height: 13px;" />
+              <span class="sk-bone" style="width: 58px; height: 11px;" />
+            </div>
+          </td>
+          <td><span class="sk-bone" aria-hidden="true" style="width: 118px; height: 14px;" /></td>
+          <td><span class="sk-bone" aria-hidden="true" style="width: 88px; height: 14px;" /></td>
+          <td><span class="sk-bone" aria-hidden="true" style="width: 108px; height: 14px;" /></td>
+          <td><span class="sk-bone is-pill" aria-hidden="true" style="width: 52px; height: 22px;" /></td>
+          <td class="pa-align-right"><span class="sk-bone" aria-hidden="true" style="width: 48px; height: 13px; margin-left: auto;" /></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <template v-else-if="allEvents.length">
     <div class="pa-table-wrap">

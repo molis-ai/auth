@@ -19,7 +19,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
       </span>
     </div>
 
-    <LoadingSkeleton v-if="loading.has('subscription')" variant="section" :rows="3" label="正在读取订阅…" />
+    <LoadingSkeleton v-if="loading.has('subscription')" variant="billing-subscription" label="正在读取订阅…" />
     <div v-else-if="errors.subscription" class="billing-issue" role="alert">
       <span>{{ errors.subscription.message }}</span>
       <button type="button" @click="errors.subscription.retry">重试订阅</button>
