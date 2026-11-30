@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
+import { entitlementSummary } from "./billing-entitlements.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, ownerName } = billingPanelContext.use();
@@ -44,6 +45,15 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
       <button type="button" @click="errors.catalog.retry">重试套餐</button>
     </div>
     <template v-else-if="plans">
+      <ul v-if="canManage ? availablePlans.length > 1 : plans.length > 0" class="billing-readonly-plans">
+        <li v-for="plan in canManage ? availablePlans : plans" :key="plan.planId">
+          <strong>{{ plan.name }}</strong>
+          <span>月付 {{ money(plan.monthlyPriceMinor, plan.currency) }} · 年付 {{ money(plan.yearlyPriceMinor, plan.currency) }}</span>
+          <span v-if="plan.monthlyPriceMinor * 12 > plan.yearlyPriceMinor">年付省 {{ money(plan.monthlyPriceMinor * 12 - plan.yearlyPriceMinor, plan.currency) }}</span>
+          <span>每月 {{ credits.format(plan.monthlyCredits) }} Credit</span>
+          <span v-if="plan.entitlements">{{ entitlementSummary(plan.entitlements) }}</span>
+        </li>
+      </ul>
       <template v-if="canManage">
         <div v-if="hasFuturePeriod" class="billing-future-locked">
           <p>已购买下期服务，可在下期生效后继续续费。如需更换周期，可在下方订单列表中对未生效的续费订单申请退款。</p>
@@ -66,21 +76,14 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
               应付 <strong>{{ money(interval === "MONTH" ? quote.monthlyPriceMinor : quote.yearlyPriceMinor, quote.currency) }}</strong>
               · 每月 {{ credits.format(quote.monthlyCredits) }} Credit
             </span>
+            <span v-if="availablePlans.length === 1 && quote.entitlements" class="billing-card-sub">{{ entitlementSummary(quote.entitlements) }}</span>
           </div>
           <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="saving || Boolean(openingOrder)">
             {{ subscription.currentPeriod ? "创建续费订单" : "创建订单" }}
           </button>
         </form>
       </template>
-      <template v-else>
-        <p v-if="plans.length === 0" class="billing-empty-desc">暂无可售套餐。</p>
-        <ul v-else class="billing-readonly-plans">
-          <li v-for="plan in plans" :key="plan.planId">
-            <strong>{{ plan.name }}</strong>
-            <span>每月 {{ credits.format(plan.monthlyCredits) }} Credit</span>
-          </li>
-        </ul>
-      </template>
+      <p v-else-if="plans.length === 0" class="billing-empty-desc">暂无可售套餐。</p>
     </template>
   </section>
 </template>

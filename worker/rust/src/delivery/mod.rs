@@ -1,5 +1,6 @@
 //! Delivery adapters own channel routing; transactions own challenge persistence and commit guards.
 
+pub(crate) mod invitation_mail;
 pub(crate) mod mail_delivery;
 pub(crate) mod mail_templates;
 pub(crate) mod sms_auth;
@@ -115,6 +116,19 @@ pub(crate) async fn send_live(
     m: &Message<'_>,
 ) -> Result<()> {
     ensure(c["delivery_mode"] == "LIVE", 503, "UPSTREAM_UNAVAILABLE")?;
+    ensure(
+        live_recipient_allowed(a, &c["kind"], channel, m.target)?,
+        503,
+        "UPSTREAM_UNAVAILABLE",
+    )?;
+    if channel == "EMAIL" {
+        mail_delivery::send(a, m).await
+    } else {
+        sms_auth::send(a, t, challenge, m.target, m.expires).await
+    }
+}
+
+fn live_recipient_allowed(a: &Auth, kind: &Value, channel: &str, target: &str) -> Result<bool> {
     let list_key = match channel {
         "EMAIL" => "ALIYUN_MAIL_TEST_ALLOWLIST",
         "SMS" => "ALIYUN_SMS_TEST_ALLOWLIST",
@@ -125,30 +139,22 @@ pub(crate) async fn send_live(
             });
         }
     };
+    if kind == "PRODUCTION" {
+        return Ok(true);
+    }
     // Only local dev treats an explicitly empty recipient list as unrestricted.
-    if c["kind"] != "PRODUCTION" {
-        let allowed = a
-            .env
-            .var(list_key)
-            .map_err(|_| Failure {
-                status: 503,
-                code: "UPSTREAM_UNAVAILABLE",
-            })?
-            .to_string();
-        let unrestricted_dev = allowed.is_empty()
-            && c["kind"] == "LOCAL"
-            && a.env
-                .var("MOLIS_ENVIRONMENT")
-                .is_ok_and(|v| v.to_string() == "dev");
-        ensure(
-            unrestricted_dev || allowed.split(',').any(|v| v.trim() == m.target),
-            503,
-            "UPSTREAM_UNAVAILABLE",
-        )?;
-    }
-    if channel == "EMAIL" {
-        crate::delivery::mail_delivery::send(a, m).await
-    } else {
-        crate::delivery::sms_auth::send(a, t, challenge, m.target, m.expires).await
-    }
+    let allowed = a
+        .env
+        .var(list_key)
+        .map_err(|_| Failure {
+            status: 503,
+            code: "UPSTREAM_UNAVAILABLE",
+        })?
+        .to_string();
+    let unrestricted_dev = allowed.is_empty()
+        && kind == "LOCAL"
+        && a.env
+            .var("MOLIS_ENVIRONMENT")
+            .is_ok_and(|v| v.to_string() == "dev");
+    Ok(unrestricted_dev || allowed.split(',').any(|value| value.trim() == target))
 }

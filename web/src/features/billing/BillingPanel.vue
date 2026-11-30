@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BillingConfirmDialog from "./BillingConfirmDialog.vue";
+import BillingSeatsCard from "./BillingSeatsCard.vue";
 import BillingHistoryCard from "./BillingHistoryCard.vue";
 import BillingPlanCatalog from "./BillingPlanCatalog.vue";
 import BillingSubscriptionCard from "./BillingSubscriptionCard.vue";
@@ -45,19 +46,21 @@ const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone,
     <template v-else>
       <div v-if="ownerKind === 'TENANT' && !canManage" class="billing-readonly-banner">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" /></svg>
-        <span>你在 <strong>{{ ownerName }}</strong> 中的身份为普通成员：可查看团队套餐、共享余额及本人发起的消费流水；下单、续费与订单管理仅限团队所有者或管理员操作。</span>
+        <span v-if="tenantDisabled">该团队已停用。你可以查看历史订单、订阅与 Credit 流水，无法下单、付款或退款。</span>
+        <span v-else>你在 <strong>{{ ownerName }}</strong> 中的身份为普通成员：可查看团队套餐、共享余额及本人发起的消费流水；下单、续费与订单管理仅限团队所有者或管理员操作。</span>
       </div>
 
       <!-- Credit Asset Card -->
       <BillingBalanceCard />
 
       <!-- Subscription Service Period Timeline Card -->
-      <BillingSubscriptionCard />
+      <BillingSubscriptionCard :tenant-disabled="tenantDisabled" />
 
       <!-- Plan Purchase / Renewal Card -->
-      <BillingPlanCatalog />
+      <BillingPlanCatalog v-if="!tenantDisabled" />
 
       <!-- Tabbed & Filterable Orders / Credit Ledger Card -->
+      <BillingSeatsCard v-if="tenantId" :client="client" :tenant-id="tenantId" />
       <BillingHistoryCard />
     </template>
 

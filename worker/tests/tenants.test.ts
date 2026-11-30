@@ -396,18 +396,37 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           ).n,
           1,
         )
-        const directed = await invite(alpha.tenantId, 'USER', other.userId)
+        const directed = await invite(alpha.tenantId, 'USER', newlyRegistered.userId)
+        assert.equal(
+          await db
+            .prepare(
+              "SELECT destination FROM auth_mock_notification WHERE json_extract(payload,'$.invitationId')=?",
+            )
+            .bind(directed.invitationId)
+            .first('destination'),
+          'new-member@example.test',
+        )
+        const directWithoutEmail = await invite(alpha.tenantId, 'USER', other.userId)
+        assert.equal(
+          await db
+            .prepare(
+              "SELECT count(*) n FROM auth_mock_notification WHERE json_extract(payload,'$.invitationId')=?",
+            )
+            .bind(directWithoutEmail.invitationId)
+            .first('n'),
+          0,
+        )
         assert.equal(
           (
             await call(
-              '/invitations/' + directed.invitationId + '/accept',
+              '/invitations/' + directWithoutEmail.invitationId + '/accept',
               { expectedVersion: 0 },
               outsider,
             )
           ).status,
           404,
         )
-        mOther = (await accept(directed, other)).membership
+        mOther = (await accept(directWithoutEmail, other)).membership
         assert.equal(ok(await call('/tenants', undefined, other), 'MyTenantsPage').items.length, 2)
       },
     )

@@ -738,6 +738,15 @@ pub async fn route(a: &Auth, path: &str, method: Method, b: Value) -> Result<Val
             "VERSION_CONFLICT",
         )
         .await;
+    if action.op == "invitation.create"
+        && !replayed.get()
+        && service.c["delivery_mode"] == "LIVE"
+        && let Ok(invitation) = &result
+    {
+        service
+            .notify_invitation(&text(&b["target"], "kind"), invitation)
+            .await;
+    }
     let metric_action = match action.op {
         "tenant.create" | "tenant.self-create" => "created",
         "invitation.create" => "invitation_created",

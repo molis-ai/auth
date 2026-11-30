@@ -15,6 +15,7 @@ const bridgePaths = [
   '/internal/v1/sessions/introspect',
   '/internal/v1/subjects/verify',
   '/internal/v1/platform/audit/authorize',
+  '/internal/v1/tenants/members/verify',
 ]
 
 async function expectError(response: Response, status: number, code: string) {
@@ -32,7 +33,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   const origin = 'https://auth.test.molis.ai'
   const boundOrigin = 'https://auth.internal'
   const clientId = 'molis-auth-web-local'
-  const [introspect, verify, audit] = bridgePaths
+  const [introspect, verify, audit, members] = bridgePaths
   const root = new URL('../rust/', import.meta.url)
   const workerPath = (path: string) => fileURLToPath(new URL(path, root))
   const authWorker = {
@@ -218,7 +219,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       method: 'POST',
       headers: {
         [header]: shared,
-        Authorization: authorization,
+        ...(authorization ? { Authorization: authorization } : {}),
         'Content-Type': 'application/json',
         ...overrides,
       },
@@ -233,16 +234,32 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   }
   const self = { product: 'WORK', owner: { kind: 'USER' } }
   const team = { product: 'WORK', owner: { kind: 'TENANT', id: 'team-1' } }
-  await expectData(await call(introspect, {}), { userId: 'user-1' })
+  const applicationId = await db
+    .prepare('SELECT application_id FROM auth_client WHERE client_id=?')
+    .bind(clientId)
+    .first('application_id')
+  const consoleIdentity = {
+    userId: 'user-1',
+    clientId,
+    clientType: 'WEB',
+    applicationId,
+    isConsole: true,
+  }
+  await expectData(await call(introspect, {}), consoleIdentity)
   await expectData(await call(verify, self), {
     ...self,
-    userId: 'user-1',
+    ...consoleIdentity,
     owner: { kind: 'USER', id: 'user-1' },
     role: 'SELF',
   })
   for (const role of ['ADMIN', 'MEMBER', 'OWNER']) {
     await run('UPDATE auth_tenant_membership SET role=?', role)
-    await expectData(await call(verify, team), { ...team, userId: 'user-1', role })
+    await expectData(await call(verify, team), {
+      ...team,
+      ...consoleIdentity,
+      role,
+      tenantStatus: 'ACTIVE',
+    })
   }
   await expectError(await call(introspect, []), 400, 'INVALID_REQUEST')
   await expectError(await call(verify, { ...team, product: 'CLUB' }), 400, 'INVALID_REQUEST')
@@ -257,14 +274,70 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     404,
     'NOT_FOUND',
   )
-  await run("UPDATE auth_tenant_membership SET status='LEFT',ended_at=?", at + 1)
-  await expectError(await call(verify, team), 404, 'NOT_FOUND')
-  await run("UPDATE auth_tenant_membership SET status='ACTIVE',ended_at=NULL")
+  const disabledTeam = { ...team, allowDisabledTenant: true }
+  const memberQuery = { tenantId: 'team-1', userIds: ['user-1', 'missing-user'] }
+  const ownerMember = { userId: 'user-1', membershipId: 'member-1', role: 'OWNER' }
+  await expectData(await call(members, memberQuery, ''), {
+    tenantId: 'team-1',
+    tenantStatus: 'ACTIVE',
+    activeMembers: [ownerMember],
+  })
   await run("UPDATE auth_tenant SET status='DISABLED'")
   await expectError(await call(verify, team), 403, 'TENANT_DISABLED')
-  await expectData(await call(introspect, {}), { userId: 'user-1' })
+  await expectError(
+    await direct.fetch(origin + '/api/v1/tenants/team-1', {
+      headers: { Authorization: 'Bearer ' + accessToken },
+    }),
+    403,
+    'TENANT_DISABLED',
+  )
+  await expectData(await call(verify, disabledTeam), {
+    ...team,
+    ...consoleIdentity,
+    role: 'OWNER',
+    tenantStatus: 'DISABLED',
+  })
+  await expectData(
+    await call(
+      members,
+      {
+        ...memberQuery,
+        userIds: ['user-1', ...Array.from({ length: 199 }, (_, index) => 'missing-' + index)],
+      },
+      '',
+    ),
+    { tenantId: 'team-1', tenantStatus: 'DISABLED', activeMembers: [ownerMember] },
+  )
+  for (const status of ['LEFT', 'REMOVED']) {
+    await run('UPDATE auth_tenant_membership SET status=?,ended_at=?', status, at + 1)
+    await expectError(await call(verify, team), 404, 'NOT_FOUND')
+    await expectError(await call(verify, disabledTeam), 404, 'NOT_FOUND')
+    await expectData(await call(members, memberQuery, ''), {
+      tenantId: 'team-1',
+      tenantStatus: 'DISABLED',
+      activeMembers: [],
+    })
+  }
+  await expectError(
+    await call(members, { ...memberQuery, tenantId: 'absent-team' }, ''),
+    404,
+    'NOT_FOUND',
+  )
+  await expectError(
+    await call(members, { ...memberQuery, userIds: [] }, ''),
+    400,
+    'INVALID_REQUEST',
+  )
+  await expectError(await call(members, memberQuery, '', { [header]: secret() }), 404, 'NOT_FOUND')
+  await run("UPDATE auth_tenant_membership SET status='ACTIVE',ended_at=NULL")
+  await expectData(await call(introspect, {}), consoleIdentity)
   await run("UPDATE auth_tenant SET status='ACTIVE'")
-  await expectData(await call(verify, team), { ...team, userId: 'user-1', role: 'OWNER' })
+  await expectData(await call(verify, team), {
+    ...team,
+    ...consoleIdentity,
+    role: 'OWNER',
+    tenantStatus: 'ACTIVE',
+  })
 
   const legacyAudit = () =>
     direct.fetch(origin + '/api/v1/platform/audit-events', {
@@ -308,17 +381,44 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     503,
     'AUTH_UNAVAILABLE',
   )
+  const any = { sessionScope: 'ANY' }
   await run("UPDATE auth_client SET status='DISABLED'")
   await expectError(await call(introspect, {}), 403, 'FORBIDDEN')
+  await expectError(await call(introspect, any), 403, 'FORBIDDEN')
   await run("UPDATE auth_client SET status='ACTIVE'")
+  await run("INSERT INTO auth_application(id,name) VALUES ('product-app','Product')")
   await run(
-    "INSERT INTO auth_client(id,client_id,application_id,client_type,status,version,redirects,environment_id,allowed_origins,policy_version) SELECT 'other-client','other-client',application_id,client_type,status,version,redirects,environment_id,allowed_origins,policy_version FROM auth_client WHERE client_id=?",
+    "INSERT INTO auth_client(id,client_id,application_id,client_type,status,version,redirects,environment_id,allowed_origins,policy_version) SELECT 'other-client','other-client','product-app',client_type,status,version,redirects,environment_id,'[\"http://127.0.0.1:4173\"]',policy_version FROM auth_client WHERE client_id=?",
     clientId,
   )
   await run("UPDATE auth_login_session SET client_id='other-client'")
   await expectError(await call(introspect, {}), 403, 'FORBIDDEN')
   await expectError(await call(verify, team), 403, 'FORBIDDEN')
   await expectError(await call(audit, {}), 403, 'FORBIDDEN')
+  await expectError(await call(audit, any), 400, 'INVALID_REQUEST')
+  for (const clientType of ['MACOS', 'CLI', 'WEB']) {
+    await run("UPDATE auth_client SET client_type=? WHERE client_id='other-client'", clientType)
+    const identity = {
+      userId: 'user-1',
+      clientId: 'other-client',
+      clientType,
+      applicationId: 'product-app',
+      isConsole: false,
+    }
+    await expectData(await call(introspect, any), identity)
+    await expectData(await call(verify, { ...team, ...any }), {
+      ...identity,
+      ...team,
+      role: 'OWNER',
+      tenantStatus: 'ACTIVE',
+    })
+  }
+  await run("UPDATE auth_application SET status='DISABLED' WHERE id='product-app'")
+  await expectError(await call(introspect, any), 403, 'FORBIDDEN')
+  await run("UPDATE auth_application SET status='ACTIVE' WHERE id='product-app'")
+  await run("UPDATE auth_environment SET kind='LOCAL' WHERE id='unified-local'")
+  await expectError(await call(introspect, any), 403, 'FORBIDDEN')
+  await run("UPDATE auth_environment SET kind='TEST' WHERE id='unified-local'")
   await run('UPDATE auth_login_session SET client_id=?', clientId)
   await run('UPDATE auth_login_access_token SET expires_at=?', at)
   await expectError(await call(introspect, {}), 401, 'SESSION_EXPIRED')
@@ -368,7 +468,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       },
       body: JSON.stringify(team),
     }),
-    { ...team, userId: 'user-1', role: 'OWNER' },
+    { ...team, ...consoleIdentity, role: 'OWNER', tenantStatus: 'ACTIVE' },
   )
   await expectData(
     await local.fetch(authOrigin + audit, {

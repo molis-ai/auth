@@ -71,12 +71,24 @@ pub(crate) const ALL_ROLES: &[&str] = &["OWNER", "ADMIN", "MEMBER"];
 pub(crate) const MANAGER_ROLES: &[&str] = &["OWNER", "ADMIN"];
 
 pub(crate) fn require_member(ctx: &Context, roles: &[&str]) -> Result<()> {
+    require_member_with_status(ctx, roles, false)
+}
+
+pub(crate) fn require_member_with_status(
+    ctx: &Context,
+    roles: &[&str],
+    allow_disabled: bool,
+) -> Result<()> {
     ensure(
         !ctx.tenant.is_null() && !ctx.member.is_null(),
         404,
         "NOT_FOUND",
     )?;
-    ensure(ctx.tenant["status"] == "ACTIVE", 403, "TENANT_DISABLED")?;
+    ensure(
+        ctx.tenant["status"] == "ACTIVE" || (allow_disabled && ctx.tenant["status"] == "DISABLED"),
+        403,
+        "TENANT_DISABLED",
+    )?;
     ensure(
         roles.contains(&text(&ctx.member, "role").as_str()),
         403,

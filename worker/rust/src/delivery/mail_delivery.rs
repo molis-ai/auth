@@ -1,5 +1,12 @@
-//! Verification mail delivery; code verification remains in Auth's shared challenge service.
-use crate::{core::http::*, core::identity::Auth, delivery::Message};
+//! Verification and notification email delivery; code verification remains in Auth's shared challenge service.
+use crate::{
+    core::http::*,
+    core::identity::Auth,
+    delivery::{
+        Message,
+        mail_templates::{self, MailContent},
+    },
+};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen(module = "/src/runtime/aliyun.js")]
@@ -33,6 +40,12 @@ pub(crate) fn configured(a: &Auth) -> bool {
 }
 pub(crate) async fn send(a: &Auth, m: &Message<'_>) -> Result<()> {
     ensure(m.expires > now(), 503, "UPSTREAM_UNAVAILABLE")?;
+    let content = mail_templates::render(m.template, m.credential, m.expires, now())
+        .ok_or_else(unavailable)?;
+    send_content(a, m.target, content).await
+}
+
+pub(crate) async fn send_content(a: &Auth, target: &str, content: MailContent) -> Result<()> {
     let id = a
         .env
         .secret("ALIYUN_ACCESS_KEY_ID")
@@ -58,10 +71,7 @@ pub(crate) async fn send(a: &Auth, m: &Message<'_>) -> Result<()> {
         503,
         "UPSTREAM_UNAVAILABLE",
     )?;
-    let content =
-        crate::delivery::mail_templates::render(m.template, m.credential, m.expires, now())
-            .ok_or_else(unavailable)?;
-    let body = json!({"AccountName":account,"AddressType":1,"ReplyToAddress":"false","ToAddress":m.target,"FromAlias":content.sender_name,"Subject":content.subject,"TextBody":content.text});
+    let body = json!({"AccountName":account,"AddressType":1,"ReplyToAddress":"false","ToAddress":target,"FromAlias":content.sender_name,"Subject":content.subject,"TextBody":content.text});
     let reply = rpc(
         &id,
         &secret,

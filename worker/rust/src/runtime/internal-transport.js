@@ -7,6 +7,7 @@ const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 const internalPaths = new Set([
   '/internal/v1/sessions/introspect',
   '/internal/v1/subjects/verify',
+  '/internal/v1/tenants/members/verify',
   '/internal/v1/platform/audit/authorize',
 ])
 function validPath(path) {

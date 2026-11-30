@@ -2,14 +2,14 @@
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
-const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime, errors, money, interval, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderPlanName, viewerId } = billingPanelContext.use();
+const { ownerKind, saving, openingOrder, loading, canReadOrders, canManage, credits, localTime, errors, money, interval, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderPlanName, viewerId } = billingPanelContext.use();
 </script>
 <template>
   <section class="billing-card billing-history-card">
     <div class="billing-tabs-bar">
       <div class="billing-tabs" role="tablist" aria-label="账务明细">
         <button
-          v-if="canManage"
+          v-if="canReadOrders"
           type="button"
           role="tab"
           class="billing-tab"
@@ -28,7 +28,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           :aria-selected="activeHistoryTab === 'ledger'"
           @click="historyTab = 'ledger'"
         >
-          {{ ownerKind === "TENANT" && !canManage ? "我的团队 Credit 用量" : "Credit 流水" }}
+          {{ ownerKind === "TENANT" && !canReadOrders ? "我的团队 Credit 用量" : "Credit 流水" }}
           <span class="billing-tab-count">{{ visibleLedger.length }}</span>
         </button>
       </div>
@@ -47,7 +47,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
     </div>
 
     <!-- Orders Tab Content -->
-    <section v-if="canManage && activeHistoryTab === 'orders'" class="billing-orders" aria-label="订单">
+    <section v-if="canReadOrders && activeHistoryTab === 'orders'" class="billing-orders" aria-label="订单">
       <ul v-if="filteredOrders.length" class="billing-list">
         <li v-for="order in filteredOrders" :key="order.id" class="billing-order">
           <div class="billing-row-heading">
@@ -70,7 +70,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
             <div v-if="order.refundedAt !== null"><dt>退款时间</dt><dd>{{ localTime(order.refundedAt) }}</dd></div>
             <div v-if="order.status === 'REFUNDED'"><dt>退款金额</dt><dd>{{ money(order.amountMinor, order.currency) }}</dd></div>
           </dl>
-          <div class="billing-order-actions">
+          <div v-if="canManage" class="billing-order-actions">
             <button v-if="order.status === 'PENDING_PAYMENT'" type="button" class="billing-action-primary" :disabled="saving || Boolean(openingOrder)" @click="openOrder('mock-pay', order.id)">继续付款</button>
             <button v-if="order.refundable" type="button" class="billing-action-danger" :disabled="saving || Boolean(openingOrder)" @click="openOrder('refund', order.id)">申请退款</button>
             <span v-if="openingOrder === order.id" class="billing-loading" role="status">正在核对订单…</span>
@@ -87,7 +87,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
       </div>
       <div v-else-if="orderRows.length === 0" class="billing-empty-state">
         <p class="billing-empty-title">暂无订单</p>
-        <p class="billing-empty-desc">创建订阅或续费订单后，可在此继续付款或对尚未生效的订单申请退款。</p>
+        <p v-if="canManage" class="billing-empty-desc">创建订阅或续费订单后，可在此继续付款或对尚未生效的订单申请退款。</p>
       </div>
       <div v-else-if="filteredOrders.length === 0" class="billing-empty-state">
         <p class="billing-empty-title">当前筛选下暂无订单</p>
@@ -110,7 +110,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           </div>
           <div class="billing-entry-meta">
             <span>{{ localTime(entry.occurredAt) }}</span>
-            <span v-if="ownerKind === 'TENANT' && canManage">操作者 {{ entry.actorUserId ? (entry.actorUserId === viewerId ? "本人" : "其他成员") : "系统" }}</span>
+            <span v-if="ownerKind === 'TENANT' && canReadOrders">操作者 {{ entry.actorUserId ? (entry.actorUserId === viewerId ? "本人" : "其他成员") : "系统" }}</span>
             <span v-if="entry.referenceId" class="billing-mono">关联 {{ entry.referenceId }}</span>
           </div>
         </li>

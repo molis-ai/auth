@@ -29,6 +29,7 @@ const secret = () => randomBytes(32).toString("base64url");
 const shared = secret();
 const phones = ["13800000991", "13800000992"];
 const trace = [];
+const tenantDetails = [];
 const applicationErrors = [];
 const prefix = "/api/account/billing";
 let origin, runtime, browser, page, auth, unavailable, identity;
@@ -43,6 +44,9 @@ const server = http.createServer(async (req, res) => {
     const body = [];
     for await (const part of req) body.push(part);
     const billing = url.pathname.startsWith(prefix + "/");
+    if (/^\/api\/account\/tenants\/[^/]+$/.test(url.pathname) && req.method === "GET") {
+      tenantDetails.push(decodeURIComponent(url.pathname.split("/").at(-1)));
+    }
     const target = billing && useMissingBinding(url) ? unavailable : auth;
     if (billing) {
       assert.ok(req.headers.cookie, "billing request carried the browser session");
@@ -386,6 +390,10 @@ try {
   await selectTeam("账单验收团队");
   await click("套餐与账单");
   await waitText(".tm-heading", "账单验收团队");
+  await waitText(".billing-catalog", "团队测试套餐加强版");
+  await waitText(".billing-catalog", "云同步 50 GiB");
+  await waitText(".billing-catalog", "180 天版本历史");
+  await waitText(".billing-seats", "开通含席位的团队套餐后可分配席位");
   await interval("YEAR");
   await click("创建订单");
   await waitText(dialog, "300.00");
@@ -399,6 +407,25 @@ try {
   assert.equal(teamAnnual.interval, "YEAR");
   await assertAbsent(".billing-orders button");
   await save("A09-manager");
+  await waitText(".billing-subscription", "云同步 50 GiB");
+  await waitText(".billing-seats", "已分配 0 / 1 席位");
+  const chooseSeat = async () => {
+    await page.wait("Boolean(document.querySelector('.billing-seats select option[value=" + JSON.stringify(buyer) + "]'))");
+    await page.evaluate(`(() => {
+      const select = document.querySelector('.billing-seats select');
+      select.value = ${JSON.stringify(buyer)};
+      select.dispatchEvent(new Event('change'));
+    })()`);
+    await click("分配席位", ".billing-seats button");
+    await waitText(".billing-seats", "已分配 1 / 1 席位");
+  };
+  await chooseSeat();
+  await waitText(".billing-seats", "当前席位已满");
+  await assertAbsent(".billing-seat-form");
+  await click("回收", ".billing-seats button");
+  await click("确认回收", ".billing-seats dialog button");
+  await waitText(".billing-seats", "已分配 0 / 1 席位");
+  await chooseSeat();
   await waitReady();
   await interval("MONTH");
   await click("创建续费订单");
@@ -440,11 +467,49 @@ try {
   assert.deepEqual(trace.slice(retryTraceStart).map(item => item.path), ["/credits/balance"]);
   await run(authDb, "UPDATE auth_tenant SET status='DISABLED' WHERE id=?", managerTeam);
   await click("刷新账单");
-  await waitText(".billing-panel > [role=alert]", "团队已停用");
-  await assertAbsent(".billing-credit");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
   assert.ok(trace.some(item => item.code === "TENANT_DISABLED" && item.status === 403));
+  await nav("个人资料");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await waitText(".tm-heading", "已停用");
+  const disabledDetailFromTeam = tenantDetails.length;
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  assert.ok(tenantDetails.slice(disabledDetailFromTeam).includes(managerTeam));
+  await assertAbsent(".tm-billing-body .billing-order-actions");
+  await openHistoryTab("Credit 流水");
+  await waitText(".tm-billing-body .billing-ledger", "发放");
+  await click("账单中心全屏查看 →");
+  await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
+  console.log("PASS disabled owner opens read-only history from My Teams and expands the same ledger");
+  await waitText(".billing-readonly-banner", "该团队已停用");
+  await waitText(".billing-orders", teamPending.id);
+  await waitText(".billing-subscription .billing-card-head", "已停用");
+  await waitText(".billing-seats", "已分配 1 / 1 席位");
+  await assertAbsent(".billing-seat-form");
+  await assertAbsent(".billing-seat-row button");
+  assert.equal(await page.evaluate(includes(".billing-subscription", "管理员可在当前服务期到期前提前续购")), false);
+  await assertAbsent(".billing-purchase");
+  await assertAbsent(".billing-order-actions");
+  await openHistoryTab("Credit 流水");
+  await waitText(".billing-ledger", "发放");
+  await save("disabled-owner-ledger");
+  // Reenter with a cached directory and confirm the disabled selection needs no detail query.
+  await nav("个人资料");
+  await nav("订阅与账单");
+  const disabledDetailStart = tenantDetails.length;
+  await selectLedger("账单验收团队");
+  await waitText(".billing-orders", teamPending.id);
+  assert.equal(tenantDetails.slice(disabledDetailStart).includes(managerTeam), false);
+  assert.equal(await page.evaluate(includes('.billing-rail-item[aria-current=true]', '账单验收团队')), true);
+  console.log("PASS disabled owner can reopen history and Credit ledger without order controls");
   await run(authDb, "UPDATE auth_tenant SET status='ACTIVE' WHERE id=?", managerTeam);
-  await click("重试账单");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
   await waitText(".billing-credit", "500 Credit");
   await waitText(".billing-subscription", "已付至");
   assert.equal(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), teamPaidThrough);
@@ -466,6 +531,8 @@ try {
   await click("套餐与账单");
   await waitText(".billing-credit", "498 Credit");
   await waitText(".billing-ledger", "my-work-task");
+  await waitText(".billing-seats", "你已获得团队席位");
+  await assertAbsent(".billing-seat-list");
   assert.equal(await page.evaluate(includes(panel, "other-work-task")), false);
   assert.equal(await page.evaluate(includes(panel, "发放")), false);
   assert.equal(await page.evaluate(includes(panel, teamPending.id)), false);
@@ -522,6 +589,7 @@ try {
   await waitText(".tm-heading p", "成员 ·");
   await waitText('.tenant-choice[aria-current=true] span:last-child', "成员 · 正常");
   await waitText(".billing-ledger", "my-work-after-downgrade");
+  await waitText(".billing-seats", "你暂未获得可使用的团队席位");
   await waitReady();
   assert.ok(trace.slice(downgradeTraceStart).some(item => item.path === "/orders" && item.status === 403));
   await assertAbsent(".billing-orders");
@@ -535,6 +603,48 @@ try {
   await page.wait("document.querySelector('.tm-self')?.closest('tr')?.cells[2].innerText === '成员'");
   await assertAbsent(".tm-tools .tm-primary");
   console.log("PASS A09 open billing panel clears order controls and unrelated ledger on role downgrade");
+
+  await run(authDb, "UPDATE auth_tenant SET status='DISABLED' WHERE id=?", managerTeam);
+  await nav("订阅与账单");
+  await selectLedger("账单验收团队");
+  await waitText(".billing-panel > [role=alert]", "团队已停用");
+  await assertAbsent(".billing-orders");
+  await assertAbsent(".billing-credit");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-card [role=alert]", "仅团队所有者和管理员");
+  await assertAbsent(panel);
+  await assertAbsent(".tm-topbar-action");
+  await run(authDb, "UPDATE auth_tenant_membership SET role='ADMIN' WHERE tenant_id=? AND user_id=?", managerTeam, admin);
+  await nav("个人资料");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".billing-orders", teamPending.id);
+  await assertAbsent(".billing-order-actions");
+  console.log("PASS disabled team hides history for MEMBER and keeps history for ADMIN");
+
+  // The console link preserves a disabled team even when its entry is on page two.
+  for (let index = 0; index < 20; index++) {
+    const id = "0-browser-ledger-" + index;
+    await run(authDb, "INSERT INTO auth_tenant(id,name,status,managed_by,created_at,managed_at,updated_at) VALUES (?,?,'ACTIVE',?,0,0,0)", id, "验收分页团队 " + index, admin);
+    await run(authDb, "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES (?,?,?,'OWNER','ACTIVE',0)", "member-" + id, id, admin);
+  }
+  await nav("个人资料");
+  await nav("团队");
+  await waitText(".tenant-directory", "验收分页团队");
+  assert.equal(await page.evaluate(includes(".tenant-directory", "账单验收团队")), false);
+  await click("加载更多团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  await click("账单中心全屏查看 →");
+  await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
+  await waitText(".billing-orders", teamPending.id);
+  console.log("PASS disabled team full-screen ledger resolves a team beyond the first directory page");
+
 
   assert.ifError(handlerError);
   assert.deepEqual(applicationErrors, []);

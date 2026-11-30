@@ -2,7 +2,7 @@
 use crate::{
     auth::login_sessions::{self, ACCESS_USER_ID, bearer},
     auth::management_access::{
-        ACTIVE_MEMBER, ACTIVE_PERMISSION, ALL_ROLES, Context, require_member,
+        ACTIVE_MEMBER, ACTIVE_PERMISSION, ALL_ROLES, Context, require_member_with_status,
     },
     core::http::*,
     core::identity::Auth,
@@ -16,6 +16,7 @@ use worker::{Env, Request, Response, web_sys};
 
 const INTROSPECT: &str = "/internal/v1/sessions/introspect";
 const VERIFY: &str = "/internal/v1/subjects/verify";
+const VERIFY_MEMBERS: &str = "/internal/v1/tenants/members/verify";
 const AUTHORIZE_AUDIT: &str = "/internal/v1/platform/audit/authorize";
 const AUDIT_READ: &str = "AUDIT_READ";
 
@@ -23,11 +24,53 @@ const AUDIT_READ: &str = "AUDIT_READ";
 #[serde(deny_unknown_fields)]
 struct EmptyBody {}
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum SessionScope {
+    #[default]
+    ConsoleWeb,
+    Any,
+}
+
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Introspect {
+    #[serde(default)]
+    session_scope: SessionScope,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Verify {
     product: Product,
     owner: Owner,
+    #[serde(default)]
+    session_scope: SessionScope,
+    #[serde(default)]
+    allow_disabled_tenant: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VerifyMembers {
+    tenant_id: String,
+    user_ids: Vec<String>,
+}
+
+impl VerifyMembers {
+    fn parse(body: &str) -> Result<Self> {
+        let input: Self = serde_json::from_str(body)?;
+        let distinct: std::collections::HashSet<_> = input.user_ids.iter().collect();
+        ensure(
+            valid_id(&input.tenant_id)
+                && (1..=200).contains(&input.user_ids.len())
+                && distinct.len() == input.user_ids.len()
+                && input.user_ids.iter().all(|id| valid_id(id)),
+            400,
+            "INVALID_REQUEST",
+        )?;
+        Ok(input)
+    }
 }
 
 #[derive(Deserialize)]
@@ -66,6 +109,7 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     let path = match request.path().as_str() {
         INTROSPECT => INTROSPECT,
         VERIFY => VERIFY,
+        VERIFY_MEMBERS => VERIFY_MEMBERS,
         AUTHORIZE_AUDIT => AUTHORIZE_AUDIT,
         _ => {
             return error_response(
@@ -86,6 +130,7 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     };
     let https = request.url()?.scheme() == "https";
     let result = match Auth::new(request, env, &log, None) {
+        Ok(mut auth) if path == VERIFY_MEMBERS => verify_members(&mut auth).await,
         Ok(mut auth) => authorize(&mut auth, path).await,
         Err(_) => Err(Failure::unavailable()),
     };
@@ -127,20 +172,25 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     )?;
     let body = bounded(a.http_mut()?, 2048).await?;
     ensure(body.trim_start().starts_with('{'), 400, "INVALID_REQUEST")?;
-    let owner = if path == VERIFY {
+    let (owner, scope, allow_disabled_tenant) = if path == VERIFY {
         let Verify {
             product: Product::Work,
             owner,
+            session_scope,
+            allow_disabled_tenant,
         } = serde_json::from_str(&body)?;
         let id = match &owner {
             Owner::User { id } => id.as_deref(),
             Owner::Tenant { id } => Some(id.as_str()),
         };
         ensure(id.is_none_or(valid_id), 400, "INVALID_REQUEST")?;
-        Some(owner)
+        (Some(owner), session_scope, allow_disabled_tenant)
+    } else if path == INTROSPECT {
+        let Introspect { session_scope } = serde_json::from_str(&body)?;
+        (None, session_scope, false)
     } else {
         let EmptyBody {} = serde_json::from_str(&body)?;
-        None
+        (None, SessionScope::ConsoleWeb, false)
     };
     let (digest, credential) = login_sessions::active_lookup(a, raw)?;
     let mut ctx = Context::new();
@@ -179,8 +229,12 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     } else {
         a.s.first(credential).await?
     };
+    let origin = match scope {
+        SessionScope::ConsoleWeb => a.origin.as_str(),
+        SessionScope::Any => "",
+    };
     let (session, client) =
-        login_sessions::active_result(a, row, digest, &a.origin).map_err(|error| {
+        login_sessions::active_result(a, row, digest, origin).map_err(|error| {
             match error.status {
                 401 => Failure {
                     status: 401,
@@ -193,32 +247,114 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 _ => Failure::unavailable(),
             }
         })?;
-    ensure(
-        session["client_id"] == web_client && client["client_type"] == "WEB",
-        403,
-        "FORBIDDEN",
-    )?;
+    let is_console = session["client_id"] == web_client && client["client_type"] == "WEB";
+    ensure(scope == SessionScope::Any || is_console, 403, "FORBIDDEN")?;
     let user = session["user_id"]
         .as_str()
         .filter(|id| valid_id(id))
         .ok_or_else(Failure::unavailable)?;
-    match owner {
-        None if path == AUTHORIZE_AUDIT => {
-            ensure(ctx.permission["permission"] == AUDIT_READ, 403, "FORBIDDEN")?;
-            Ok(json!({ "userId": user, "permission": AUDIT_READ }))
+    if path == AUTHORIZE_AUDIT {
+        ensure(ctx.permission["permission"] == AUDIT_READ, 403, "FORBIDDEN")?;
+        return Ok(json!({ "userId": user, "permission": AUDIT_READ }));
+    }
+    let mut assertion = json!({
+        "userId": user,
+        "clientId": session["client_id"],
+        "clientType": client["client_type"],
+        "applicationId": client["application_id"],
+        "isConsole": is_console,
+    });
+    if let Some(owner) = owner {
+        assertion["product"] = json!("WORK");
+        match owner {
+            Owner::User { id } => {
+                ensure(id.is_none_or(|id| id == user), 403, "FORBIDDEN")?;
+                assertion["owner"] = json!({ "kind": "USER", "id": user });
+                assertion["role"] = json!("SELF");
+            }
+            Owner::Tenant { id } => {
+                require_member_with_status(&ctx, ALL_ROLES, allow_disabled_tenant)?;
+                assertion["owner"] = json!({ "kind": "TENANT", "id": id });
+                assertion["role"] = ctx.member["role"].clone();
+                assertion["tenantStatus"] = ctx.tenant["status"].clone();
+            }
         }
-        None => Ok(json!({ "userId": user })),
-        Some(Owner::User { id }) => {
-            ensure(id.is_none_or(|id| id == user), 403, "FORBIDDEN")?;
-            Ok(
-                json!({ "userId": user, "product": "WORK", "owner": { "kind": "USER", "id": user }, "role": "SELF" }),
+    }
+    Ok(assertion)
+}
+
+async fn verify_members(a: &mut Auth) -> Result<Value> {
+    ensure(a.unified_config.is_some(), 503, "AUTH_UNAVAILABLE")?;
+    let body = bounded(a.http_mut()?, 32_768).await?;
+    ensure(body.trim_start().starts_with('{'), 400, "INVALID_REQUEST")?;
+    let VerifyMembers {
+        tenant_id,
+        user_ids,
+    } = VerifyMembers::parse(&body)?;
+    // A JSON array uses one bind slot even at the 200-ID limit.
+    let [tenants, members] = <[_; 2]>::try_from(
+        a.s.batch_read(vec![
+            a.s.statement(
+                "SELECT status FROM auth_tenant WHERE id=?",
+                vec![tenant_id.clone().into()],
+            )?,
+            a.s.statement(
+                "SELECT user_id AS userId,id AS membershipId,role
+             FROM auth_tenant_membership
+             WHERE tenant_id=? AND status='ACTIVE'
+               AND user_id IN (SELECT value FROM json_each(?))
+             ORDER BY user_id",
+                vec![tenant_id.clone().into(), json!(user_ids).to_string().into()],
+            )?,
+        ])
+        .await?,
+    )
+    .map_err(|_| Failure::unavailable())?;
+    let tenant = tenants.first().ok_or(Failure {
+        status: 404,
+        code: "NOT_FOUND",
+    })?;
+    Ok(json!({ "tenantId": tenant_id, "tenantStatus": tenant["status"], "activeMembers": members }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bridge_parameters_default_to_console_and_active_tenants() {
+        assert!(
+            serde_json::from_str::<Introspect>("{}")
+                .unwrap()
+                .session_scope
+                == SessionScope::ConsoleWeb
+        );
+        let body = r#"{"product":"WORK","owner":{"kind":"USER"}}"#;
+        let verify = serde_json::from_str::<Verify>(body).unwrap();
+        assert!(verify.session_scope == SessionScope::ConsoleWeb);
+        assert!(!verify.allow_disabled_tenant);
+        assert!(serde_json::from_str::<Introspect>(r#"{"unknown":true}"#).is_err());
+        assert!(serde_json::from_str::<Introspect>(r#"{"sessionScope":"ALL"}"#).is_err());
+        assert!(
+            serde_json::from_str::<Verify>(
+                r#"{"product":"WORK","owner":{"kind":"USER"},"unknown":true}"#
             )
-        }
-        Some(Owner::Tenant { id }) => {
-            require_member(&ctx, ALL_ROLES)?;
-            Ok(
-                json!({ "userId": user, "product": "WORK", "owner": { "kind": "TENANT", "id": id }, "role": ctx.member["role"] }),
-            )
-        }
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn membership_verification_requires_distinct_bounded_ids() {
+        let body = |count| {
+            json!({ "tenantId": "team", "userIds": (0..count).map(|n| format!("user-{n}")).collect::<Vec<_>>() }).to_string()
+        };
+        assert!(VerifyMembers::parse(&body(0)).is_err());
+        assert!(VerifyMembers::parse(&body(200)).is_ok());
+        assert!(VerifyMembers::parse(&body(201)).is_err());
+        assert!(VerifyMembers::parse(r#"{"tenantId":"team","userIds":["user","user"]}"#).is_err());
+        assert!(VerifyMembers::parse(r#"{"tenantId":"team","userIds":["bad/id"]}"#).is_err());
+        assert!(
+            VerifyMembers::parse(r#"{"tenantId":"team","userIds":["user"],"all":true}"#).is_err()
+        );
     }
 }

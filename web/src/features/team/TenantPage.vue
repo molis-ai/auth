@@ -49,6 +49,8 @@ let directoryRead = 0;
 const billingMembership = ref<string>();
 const selectedTenant = ref<Tenant>();
 const teamTab = ref<"members" | "billing">("members");
+const disabledBillingDenied = computed(() => selectedTenant.value?.status === "DISABLED" &&
+  !["OWNER", "ADMIN"].includes(selectedTenant.value.myRole));
 const tenantSearch = ref("");
 const tenants = computed(() => {
   const loaded = directory.items.value;
@@ -69,7 +71,7 @@ const tenantName = ref("");
 const tenantCreateDialog = ref<HTMLDialogElement>();
 let disposed = false;
 
-type Section = "policy" | "directory" | "members";
+type Section = "policy" | "directory" | "members" | "billing";
 const errors = reactive<Partial<Record<Section, { message: string; retry: () => Promise<void> }>>>({});
 async function read(section: Section, task: () => Promise<unknown>, restart = task) {
   if (disposed) return;
@@ -97,6 +99,7 @@ async function refreshDirectory(reconcileSelection = true) {
   } catch (error) {
     if (disposed || request !== directoryRead || selectedTenant.value !== selected) return;
     if (!(error instanceof AuthError && error.code === "TENANT_DISABLED")) throw error;
+    latest = { ...selected, status: "DISABLED" };
   }
   if (disposed || request !== directoryRead || selectedTenant.value !== selected) return;
   selectedTenant.value = latest;
@@ -108,14 +111,31 @@ async function refreshDirectory(reconcileSelection = true) {
 }
 watch([teamTab, () => selectedTenant.value?.tenantId], async ([tab, tenantId], _, onCleanup) => {
   billingMembership.value = undefined;
+  delete errors.billing;
   if (tab !== "billing" || !tenantId || !props.billingEnabled) return;
-  let current = true;
-  onCleanup(() => { current = false; });
-  await read("members", async () => {
-    const latest = await client.request<Tenant>(tenantPath(tenantId));
-    if (!current || disposed) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const isCurrent = () => !controller.signal.aborted && !disposed &&
+    teamTab.value === "billing" && selectedTenant.value?.tenantId === tenantId;
+  await read("billing", async () => {
+    if (!isCurrent()) return;
+    let latest: Tenant;
+    try {
+      latest = await client.request<Tenant>(
+        tenantPath(tenantId), undefined, "GET", undefined, controller.signal,
+      );
+    } catch (error) {
+      if (!isCurrent()) return;
+      const selected = selectedTenant.value;
+      if (!(error instanceof AuthError && error.code === "TENANT_DISABLED" && selected)) throw error;
+      // The detail endpoint returns this code only after confirming active membership.
+      latest = { ...selected, status: "DISABLED" };
+      directory.replace(tenant => tenant.tenantId === tenantId, latest);
+      clearMembers();
+    }
+    if (!isCurrent()) return;
     selectedTenant.value = latest;
-    if (latest) billingMembership.value = tenantId;
+    billingMembership.value = tenantId;
   });
 });
 function clearMembers() {
@@ -285,13 +305,15 @@ onBeforeUnmount(() => {
           <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="tenant-detail" label="正在加载团队…" />
           <p v-else-if="!selectedTenant" class="collection-empty">选择一个团队，查看成员与管理设置</p>
           <div v-if="teamTab === 'members' && errors.members" role="alert">{{ errors.members.message }} <button @click="errors.members.retry()">重试</button></div>
+          <div v-if="teamTab === 'billing' && errors.billing" role="alert">{{ errors.billing.message }} <button @click="errors.billing.retry()">重试</button></div>
           <TenantMembers
             v-if="selectedTenant"
             :key="selectedTenant.tenantId"
             v-model:tab="teamTab"
             :client="client"
             :viewer-id="viewerId"
-            :billing-enabled="billingEnabled && billingMembership === selectedTenant.tenantId"
+            :billing-enabled="billingEnabled && billingMembership === selectedTenant.tenantId && !disabledBillingDenied"
+            :billing-denied="billingEnabled && billingMembership === selectedTenant.tenantId && disabledBillingDenied"
             :tenant="selectedTenant"
             :members="members"
             :loading="membersLoading"
@@ -307,6 +329,7 @@ onBeforeUnmount(() => {
             :leave="refreshDirectory"
             @expired="emit('expired', $event)"
             @order-access-denied="read('directory', refreshDirectory)"
+            @revalidate-tenant="read('directory', refreshDirectory)"
             @open-billing="emit('openBilling', $event)"
             @left="left"
             @previous="memberPage--"

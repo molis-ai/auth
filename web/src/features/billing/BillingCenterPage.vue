@@ -56,11 +56,33 @@ const billingScope = computed(() => {
   return JSON.stringify([props.viewerId, "TENANT", tenant.tenantId, tenant.membershipId, tenant.myRole, tenant.status]);
 });
 
-const canManageSelected = computed(() => {
-  const tenant = selectedTenant.value;
-  if (!tenant) return true;
-  return tenant.status === "ACTIVE" && ["OWNER", "ADMIN"].includes(tenant.myRole);
-});
+const tenantDisabled = computed(() => selectedTenant.value?.status === "DISABLED");
+const canReadSelectedOrders = computed(() => !selectedTenant.value ||
+  ["OWNER", "ADMIN"].includes(selectedTenant.value.myRole));
+const canManageSelectedOrders = computed(() => canReadSelectedOrders.value && !tenantDisabled.value);
+
+async function validateTenant(key: string, signal: AbortSignal) {
+  try {
+    const latest = await client.request<TenantLedger>(
+      "/tenants/" + encodeURIComponent(key), undefined, "GET", undefined, signal,
+    );
+    if (signal.aborted || selectedKey.value !== key) return;
+    focusedTenant.value = latest;
+    validatedSubject.value = key;
+  } catch (error) {
+    if (signal.aborted || selectedKey.value !== key) return;
+    if (error instanceof AuthError && error.status === 404) {
+      selectLedger("personal");
+      return;
+    }
+    if (error instanceof AuthError && error.code === "TENANT_DISABLED" && selectedTenant.value) {
+      focusedTenant.value = { ...selectedTenant.value, status: "DISABLED" };
+      validatedSubject.value = key;
+      return;
+    }
+    throw error;
+  }
+}
 
 async function loadTenants(append = false) {
   if (lifetime.signal.aborted) return;
@@ -71,21 +93,27 @@ async function loadTenants(append = false) {
       cachedDirectory.value = client.hasCachedRead("/tenants?limit=20");
       await tenantDirectory.first("/tenants", 20, { revalidate: true });
     }
-    if (lifetime.signal.aborted) return;
     const key = selectedKey.value;
-    if (key !== "personal" && !tenants.value.some(t => t.tenantId === key)) {
+    if (lifetime.signal.aborted || key === "personal") return;
+    const findListed = () => tenants.value.find(tenant => tenant.tenantId === key);
+    let listed = findListed();
+    if (!listed) {
       try {
-        const tenant = await client.request<TenantLedger>(
-          "/tenants/" + encodeURIComponent(key), undefined, "GET", undefined, lifetime.signal,
-        );
-        if (!lifetime.signal.aborted && selectedKey.value === key) focusedTenant.value = tenant;
+        await validateTenant(key, lifetime.signal);
+        return;
       } catch (error) {
-        if (error instanceof AuthError && (error.status === 404 || error.code === "TENANT_DISABLED")) {
-          if (selectedKey.value === key) selectedKey.value = "personal";
-        } else throw error;
+        if (!(error instanceof AuthError && error.code === "TENANT_DISABLED")) throw error;
+        // A full-screen link can target a disabled team beyond the first directory page.
+        while (!listed && selectedKey.value === key && !lifetime.signal.aborted &&
+          moreTenants.value && await tenantDirectory.more()) {
+          listed = findListed();
+        }
+        if (lifetime.signal.aborted || selectedKey.value !== key) return;
+        if (!listed) throw error;
       }
     }
-
+    focusedTenant.value = listed;
+    validatedSubject.value = key;
   } catch (error) {
     if (lifetime.signal.aborted || (error instanceof AuthError && error.code === "CANCELLED")) return;
     if (error instanceof AuthError && error.status === 401) {
@@ -96,22 +124,15 @@ async function loadTenants(append = false) {
   }
 }
 
-watch([selectedKey, cachedDirectory], async ([key, cached], _, onCleanup) => {
-  validatedSubject.value = "";
-  if (!cached || key === "personal") return;
+watch([selectedKey, cachedDirectory, tenantDisabled], async ([key, cached, disabled], _, onCleanup) => {
+  if (!cached || key === "personal" || disabled || !selectedTenant.value || validatedSubject.value === key) return;
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   try {
-    const latest = await client.request<TenantLedger>(
-      "/tenants/" + encodeURIComponent(key), undefined, "GET", undefined, controller.signal,
-    );
-    if (controller.signal.aborted) return;
-    focusedTenant.value = latest;
-    validatedSubject.value = key;
+    await validateTenant(key, controller.signal);
   } catch (error) {
     if (controller.signal.aborted) return;
     if (error instanceof AuthError && error.status === 401) emit("expired", error);
-    else if (error instanceof AuthError && (error.status === 404 || error.code === "TENANT_DISABLED")) selectLedger("personal");
     else tenantsError.value = accountErrorMessage(error);
   }
 }, { immediate: true });
@@ -121,6 +142,9 @@ function updateSummary(key: string, value: LedgerSummary) {
 }
 
 function selectLedger(key: string) {
+  if (key === selectedKey.value) return;
+  focusedTenant.value = undefined;
+  validatedSubject.value = "";
   selectedKey.value = key;
 }
 
@@ -220,18 +244,22 @@ onBeforeUnmount(() => {
       <div class="billing-directory-detail">
         <div class="billing-directory-inner">
           <BillingPanel
-            v-if="selectedKey === 'personal' || (selectedTenant && (!cachedDirectory || validatedSubject === selectedKey))"
+            v-if="selectedKey === 'personal' || (selectedTenant && (!cachedDirectory || tenantDisabled || validatedSubject === selectedKey))"
             :key="billingScope"
             :client="client"
             :viewer-id="viewerId"
             :owner-name="selectedTenant ? selectedTenant.name : viewerName"
             :tenant-id="selectedTenant?.tenantId"
             :role-label="selectedTenant ? (roleLabel(selectedTenant.myRole) ?? selectedTenant.myRole) : '本人'"
-            :can-manage-orders="canManageSelected"
+            :can-read-orders="canReadSelectedOrders"
+            :can-manage-orders="canManageSelectedOrders"
+            :tenant-disabled="tenantDisabled"
             @expired="emit('expired', $event)"
             @order-access-denied="loadTenants(false)"
+            @revalidate-tenant="loadTenants(false)"
             @summary="updateSummary"
           />
+          <p v-else-if="tenantsError" role="alert">{{ tenantsError }}</p>
         </div>
       </div>
     </div>

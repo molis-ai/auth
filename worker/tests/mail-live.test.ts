@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getRustProxy, initializeLocalRuntime } from '../scripts/local-runtime.mjs'
-import { captureAuthFailures, secret, challenge } from './fixtures.ts'
+import { captureAuthFailures, secret, challenge, hash } from './fixtures.ts'
 
 test('LIVE signup and password reset mail: shared delivery, failed delivery and late-response fencing', async () => {
   const origin = 'http://127.0.0.1:8787'
@@ -307,5 +307,208 @@ test('LIVE signup and password reset mail: shared delivery, failed delivery and 
     }
   } finally {
     await p.dispose()
+  }
+})
+
+test('LIVE invitations send after commit once and preserve success when delivery is skipped or fails', async (t) => {
+  const origin = 'http://127.0.0.1:8787'
+  const accessToken = secret()
+  const logs = captureAuthFailures()
+  const delivered: string[] = []
+  let outboundError: unknown
+  let failure: 'server' | 'timeout' | undefined
+  const p = await getRustProxy(
+    {
+      AUTH_ORIGIN: origin,
+      MOLIS_ENVIRONMENT: 'dev',
+      ALIYUN_MAIL_TEST_ALLOWLIST: 'alice@example.test',
+      ALIYUN_ACCESS_KEY_ID: 'test-key',
+      ALIYUN_ACCESS_KEY_SECRET: secret(),
+      ALIYUN_MAIL_REGION: 'cn-hangzhou',
+      ALIYUN_MAIL_ACCOUNT_NAME: 'no-reply@notify.example.test',
+      UNIFIED_ACCOUNT_CONFIG: JSON.stringify({
+        environmentId: 'unified-local',
+        kind: 'LOCAL',
+        authOrigin: origin,
+        deliveryMode: 'LIVE',
+        providerMode: 'MOCK',
+      }),
+    },
+    async (request: Request) => {
+      try {
+        assert.equal(request.url, 'https://dm.aliyuncs.com/')
+        const form = new URLSearchParams(await request.text())
+        assert.equal(form.get('Action'), 'SingleSendMail')
+        assert.equal(form.get('ToAddress'), 'alice@example.test')
+        assert.equal(form.get('Subject'), 'Molis 团队邀请：加入「Fixture team」')
+        const message = form.get('TextBody')!
+        assert.match(message, /Fixture owner.*Fixture team/)
+        assert.ok(message.includes(origin))
+        assert.ok(!message.includes(accessToken))
+        assert.doesNotMatch(message, /\/invitations|Bearer|accessToken/)
+        const row = await p.env.DB.prepare(
+          "SELECT id FROM auth_tenant_invitation WHERE tenant_id='fixture-team' ORDER BY created_at DESC LIMIT 1",
+        ).first()
+        assert.ok(row, 'the recipient must only receive mail after the invitation commits')
+        assert.ok(!message.includes(row.id))
+        delivered.push(row.id)
+        if (failure === 'timeout') await delay(10_500)
+        return failure
+          ? Response.json({ Code: 'InternalError' }, { status: 500 })
+          : Response.json({ RequestId: 'fixture-mail', EnvId: 'fixture-envelope' })
+      } catch (error) {
+        outboundError = error
+        throw error
+      }
+    },
+    undefined,
+    logs,
+  )
+  t.after(() => p.dispose())
+  await initializeLocalRuntime(p)
+  const db = p.env.DB
+  const at = Date.now() - 1_000
+  const run = (sql: string, ...args: (string | number)[]) =>
+    db
+      .prepare(sql)
+      .bind(...args)
+      .run()
+  await run("UPDATE auth_environment SET delivery_mode='LIVE' WHERE id='unified-local'")
+  await run(
+    `INSERT INTO auth_user(id,display_name,status,created_at,updated_at) VALUES
+    ('fixture-owner','Fixture owner','ACTIVE',?,?),
+    ('fixture-email','Fixture recipient','ACTIVE',?,?),
+    ('fixture-no-email','Fixture without verified email','ACTIVE',?,?)`,
+    at,
+    at,
+    at,
+    at,
+    at,
+    at,
+  )
+  await run(
+    "INSERT INTO auth_user_email VALUES ('fixture-address','fixture-email','alice@example.test',?,?)",
+    at,
+    at,
+  )
+  await run(
+    "INSERT INTO auth_user_email VALUES ('fixture-unverified','fixture-no-email','bob@example.test',NULL,?)",
+    at,
+  )
+  await run(
+    "INSERT INTO auth_security_sequence(seq,kind,created_at) VALUES (1,'TRANSACTION',?)",
+    at,
+  )
+  await run(
+    `INSERT INTO auth_login_session(
+    id,user_id,client_id,authenticated_at,last_active_at,absolute_expires_at,user_epoch,created_seq
+  ) VALUES ('fixture-login','fixture-owner','molis-auth-web-local',?,?,?,0,1)`,
+    at,
+    at,
+    at + 7_776_000_000,
+  )
+  await run(
+    "INSERT INTO auth_login_access_token VALUES (?,'fixture-login',0,0,?)",
+    hash(accessToken),
+    at + 900_000,
+  )
+  await run(
+    `INSERT INTO auth_tenant(id,name,created_at,status,managed_by,managed_at,updated_at)
+    VALUES ('fixture-team','Fixture team',?,'ACTIVE','fixture-owner',?,?)`,
+    at,
+    at,
+    at,
+  )
+  await run(
+    `INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at)
+    VALUES ('fixture-membership','fixture-team','fixture-owner','OWNER','ACTIVE',?)`,
+    at,
+  )
+
+  const email = { kind: 'EMAIL', value: 'ALICE@example.test' }
+  async function invite(target = email, key = secret()) {
+    const response = await p.fetch(
+      new Request(origin + '/api/v1/tenants/fixture-team/invitations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + accessToken,
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify({ target }),
+      }),
+    )
+    return {
+      status: response.status,
+      requestId: response.headers.get('X-Request-Id'),
+      body: await response.json(),
+    }
+  }
+  async function expectNotice(reply: Awaited<ReturnType<typeof invite>>, expected: object) {
+    assert.equal(reply.status, 200, JSON.stringify(reply.body))
+    const event = await logs.waitFor(
+      (record) =>
+        record.event === 'auth.invitation.notify' && record.request_id === reply.requestId,
+    )
+    assert.ifError(outboundError)
+    const diagnostics = logs.records.filter((record) => record.request_id === reply.requestId)
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(event[key], value, JSON.stringify(diagnostics))
+    }
+    assert.ok(event.duration_ms >= 0)
+  }
+
+  await run(
+    "CREATE TRIGGER reject_invitation BEFORE INSERT ON auth_tenant_invitation BEGIN SELECT RAISE(ABORT,'fixture rollback'); END",
+  )
+  assert.notEqual((await invite()).status, 200)
+  assert.deepEqual(delivered, [])
+  await run('DROP TRIGGER reject_invitation')
+  const key = secret()
+  const original = await invite(email, key)
+  await expectNotice(original, { channel: 'EMAIL', outcome: 'sent' })
+  const replay = await invite(email, key)
+  assert.equal(replay.status, 200)
+  assert.deepEqual(replay.body.data, original.body.data)
+  assert.notEqual(replay.requestId, original.requestId)
+  assert.deepEqual(delivered, [original.body.data.invitationId])
+
+  const directed = await invite({ kind: 'USER', value: 'fixture-email' })
+  await expectNotice(directed, { channel: 'EMAIL', outcome: 'sent' })
+  assert.deepEqual(delivered, [original.body.data.invitationId, directed.body.data.invitationId])
+  await expectNotice(await invite({ kind: 'USER', value: 'fixture-no-email' }), {
+    channel: 'EMAIL',
+    outcome: 'skipped',
+    reason: 'no_verified_email',
+  })
+  await expectNotice(await invite({ kind: 'EMAIL', value: 'unlisted@example.test' }), {
+    channel: 'EMAIL',
+    outcome: 'skipped',
+    reason: 'recipient_not_allowed',
+  })
+  await expectNotice(await invite({ kind: 'PHONE', value: '+8613800000111' }), {
+    channel: 'SMS',
+    outcome: 'skipped',
+    reason: 'sms_notification_unsupported',
+  })
+  assert.equal(delivered.length, 2)
+
+  for (const mode of ['server', 'timeout'] as const) {
+    failure = mode
+    await expectNotice(await invite(), { outcome: 'failed', error_code: 'UPSTREAM_UNAVAILABLE' })
+  }
+  assert.equal(delivered.length, 4)
+  failure = undefined
+  for (let count = 4; count < 10; count++) {
+    await expectNotice(await invite(), { outcome: 'sent' })
+  }
+  await expectNotice(await invite(), { outcome: 'skipped', reason: 'rate_limited' })
+  assert.equal(delivered.length, 10)
+  assert.equal(await db.prepare('SELECT count(*) n FROM auth_mock_notification').first('n'), 0)
+  for (const line of logs.lines.filter((line) => line.includes('auth.invitation.notify'))) {
+    assert.doesNotMatch(
+      line,
+      /alice@example\.test|bob@example\.test|unlisted@example\.test|13800000111/,
+    )
   }
 })
