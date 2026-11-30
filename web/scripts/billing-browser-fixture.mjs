@@ -42,15 +42,21 @@ export function billingBrowserFixture(verify, shared) {
     const ownerId = query.get("ownerId");
     const ownerKind = query.get("ownerKind");
     const product = query.get("product");
+    const allowDisabledTenant = ownerKind === "TENANT" && request.method === "GET" &&
+      (["/api/v1/subscriptions", "/api/v1/credits/balance", "/api/v1/credits/ledger", "/api/v1/orders"].includes(path) ||
+        path.startsWith("/api/v1/orders/"));
     const assertion = await verify({
       method: "POST", headers: {
         "Content-Type": "application/json", Authorization: authorization,
         "X-Request-Id": requestId, "X-Molis-Internal-Secret": shared,
       },
-      body: JSON.stringify({ product, owner: { kind: ownerKind, id: ownerId } }),
+      body: JSON.stringify({ product, owner: { kind: ownerKind, id: ownerId },
+        ...(allowDisabledTenant && { allowDisabledTenant: true }),
+      }),
     });
     if (!assertion.ok) return assertion;
-    const { data: { role, userId, owner } } = await assertion.json();
+    const { data: { role, userId, owner, tenantStatus } } = await assertion.json();
+    if (tenantStatus === "DISABLED" && role === "MEMBER") return error(403, "TENANT_DISABLED");
     if (owner.id !== ownerId || owner.kind !== ownerKind) throw Error("Unexpected verified Billing subject");
     const canManage = role !== "MEMBER";
     const subject = { product, ownerKind, ownerId };

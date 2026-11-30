@@ -4,9 +4,18 @@ use crate::{
     auth::management_access::{Action, Change, Context, Service, expected},
     core::http::*,
     core::security::uuid,
+    delivery::{
+        self,
+        invitation_mail::{self, Notification},
+    },
     team::member_view,
 };
 use serde_json::{Value, json};
+fn first_verified_email(user: &str) -> String {
+    format!("SELECT canonical_email FROM auth_user_email WHERE user_id={user} AND verified_at IS NOT NULL
+             ORDER BY created_at,id LIMIT 1")
+}
+
 fn target(user: &str) -> String {
     format!(
         "((i.target_kind='USER' AND i.target_user_id={user}) OR
@@ -95,6 +104,53 @@ impl Service<'_> {
         ]);
         Ok(())
     }
+    pub(super) async fn notify_invitation(&self, kind: &str, invitation: &Value) {
+        let started = now();
+        let (channel, result) = match kind {
+            "PHONE" => (
+                "SMS",
+                Ok(Notification::Skipped("sms_notification_unsupported")),
+            ),
+            _ => ("EMAIL", self.notify_email(invitation).await),
+        };
+        invitation_mail::record(self.a, channel, started, result);
+    }
+
+    async fn notify_email(&self, invitation: &Value) -> Result<Notification> {
+        let verified_email = first_verified_email("i.target_user_id");
+        let row = self
+            .a
+            .s
+            .one(
+                &format!(
+                    "SELECT COALESCE(i.target_email, ({verified_email})) email,
+                        i.expires_at,t.name tenant_name,u.display_name inviter_name
+                 FROM auth_tenant_invitation i
+                 JOIN auth_tenant t ON t.id=i.tenant_id AND t.status='ACTIVE'
+                 JOIN auth_tenant_membership m ON m.id=i.inviter_membership_id
+                 JOIN auth_user u ON u.id=m.user_id
+                 WHERE i.id=? AND i.status='PENDING'"
+                ),
+                vec![invitation["invitationId"].clone()],
+            )
+            .await?;
+        if row.is_null() {
+            return Ok(Notification::Skipped("invitation_unavailable"));
+        }
+        let Some(email) = row["email"].as_str() else {
+            return Ok(Notification::Skipped("no_verified_email"));
+        };
+        invitation_mail::send_invitation_live(
+            self.a,
+            &self.c["kind"],
+            email,
+            &text(&row, "tenant_name"),
+            &text(&row, "inviter_name"),
+            number(&row, "expires_at"),
+        )
+        .await
+    }
+
     pub async fn invitation_change(
         &self,
         action: &Action,
@@ -135,13 +191,32 @@ impl Service<'_> {
                 )?);
             }
             w.push(self.a.s.statement("INSERT INTO auth_tenant_invitation(id,tenant_id,target_kind,target_email,target_phone,target_user_id,inviter_membership_id,status,created_at,expires_at) VALUES (?,?,?,?,?,?,?,'PENDING',?,?)",vec![id.clone().into(),ctx.tenant["id"].clone(),row["target_kind"].clone(),row["target_email"].clone(),row["target_phone"].clone(),row["target_user_id"].clone(),ctx.member["id"].clone(),n.into(),expires.into()])?);
-            let mock_notification = matches!(kind.as_str(), "EMAIL" | "PHONE")
-                && crate::delivery::supports_invitation_notifications(
-                    &self.c["kind"],
-                    &self.c["delivery_mode"],
-                );
-            if mock_notification {
-                w.push(crate::delivery::invitation_notification(self.a,&self.c,if kind=="EMAIL"{"EMAIL"}else{"SMS"},&value,&json!({"invitationId":id,"tenantName":ctx.tenant["name"],"expiresAt":iso(&json!(expires))}),expires)?);
+            if delivery::supports_invitation_notifications(
+                &self.c["kind"],
+                &self.c["delivery_mode"],
+            ) {
+                let user_email = if kind == "USER" {
+                    self.a
+                        .s
+                        .one(&first_verified_email("?"), vec![value.clone().into()])
+                        .await?
+                } else {
+                    Value::Null
+                };
+                let destination = match kind.as_str() {
+                    "EMAIL" => Some(("EMAIL", value.as_str())),
+                    "PHONE" => Some(("SMS", value.as_str())),
+                    _ => user_email["canonical_email"]
+                        .as_str()
+                        .map(|email| ("EMAIL", email)),
+                };
+                if let Some((channel, destination)) = destination {
+                    w.push(delivery::invitation_notification(
+                        self.a, &self.c, channel, destination,
+                        &json!({"invitationId":id,"tenantName":ctx.tenant["name"],"expiresAt":iso(&json!(expires))}),
+                        expires,
+                    )?);
+                }
             }
             return Ok(Change::new(view(&row), w));
         }

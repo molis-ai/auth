@@ -62,6 +62,7 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
           :viewer-id="viewerId"
           :tenant-id="tenant.tenantId"
           :owner-name="tenant.name"
+          :can-read-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
           :can-manage-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
           @expired="emit('expired', $event)"
           @order-access-denied="emit('orderAccessDenied')"

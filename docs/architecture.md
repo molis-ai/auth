@@ -22,10 +22,10 @@ Wrangler 本地、预览、正式入口均为 `worker/rust/build/index.js`，由
 | `auth/{sync_read_proof,test_admission}.rs` | 依赖当前中央会话的同步读证明，以及依赖已验证身份的测试环境准入 |
 | `account/` | 个人资料、登录方式、密码及账号会话管理 |
 | `team/` | 团队、角色、创建策略、成员、邀请和所有权交接 |
-| `internal/` | 私有服务入口的中央会话、团队成员和平台审计权限核验 |
+| `internal/` | 私有服务入口的中央会话、团队主体、批量成员与平台审计权限核验 |
 | `platform/` | 平台用户和权限、团队治理、应用及登录客户端管理 |
 | `audit/` | 统一管理审计写入与平台、团队审计查询 |
-| `delivery/` | 邮件与短信投递、供应商适配和模板 |
+| `delivery/` | 邮件与短信投递、供应商适配、模板和邀请提交后的邮件通知 |
 | `web/` | 同源 Cookie/CSRF、浏览器会话、网页认证事务、账号 BFF |
 | `web/upstream.rs` | 同源上游挂载、会话转发和响应校验，订阅与账单挂载到独立 Billing Worker |
 | `runtime/internal-transport.js` | 命名入口鉴权、固定服务绑定与安全请求头 |

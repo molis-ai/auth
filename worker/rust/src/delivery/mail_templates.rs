@@ -1,4 +1,4 @@
-//! Sole owner of verification-email copy. Templates do not authorize operations or send mail.
+//! Sole owner of verification and invitation email copy. Templates do not authorize operations or send mail.
 const BRAND: &str = "Molis";
 const SAFETY_NOTICE: &str = "请勿向他人透露验证码。";
 const UNREQUESTED_NOTICE: &str = "如果不是你本人操作，请忽略此邮件，且不要向任何人提供验证码。";
@@ -69,6 +69,46 @@ pub(crate) fn render(purpose: &str, code: &str, expires_at: i64, now: i64) -> Op
     })
 }
 
+fn display_name(name: &str) -> String {
+    name.chars()
+        .filter(|character| !character.is_control()
+            && !matches!(character, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .take(120)
+        .collect()
+}
+
+pub(crate) fn render_invitation(
+    tenant_name: &str,
+    inviter_name: &str,
+    console_origin: &str,
+    expires_at: i64,
+    now: i64,
+) -> Option<MailContent> {
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    const MINUTE: i64 = 60_000;
+    let remaining = expires_at
+        .checked_sub(now)
+        .filter(|remaining| *remaining > 0)?;
+    let (unit, label) = if remaining >= DAY {
+        (DAY, "天")
+    } else if remaining >= HOUR {
+        (HOUR, "小时")
+    } else {
+        (MINUTE, "分钟")
+    };
+    let duration = (remaining - 1) / unit + 1;
+    let tenant = display_name(tenant_name);
+    let inviter = display_name(inviter_name);
+    Some(MailContent {
+        sender_name: BRAND,
+        subject: format!("{BRAND} 团队邀请：加入「{tenant}」"),
+        text: format!(
+            "「{inviter}」邀请你加入团队「{tenant}」。\n\n请使用受邀账号登录 {console_origin}，在「待处理」中接受或拒绝邀请。\n邀请将在 {duration} {label}内过期。如果这封邮件与你无关，请忽略。"
+        ),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +162,36 @@ mod tests {
         for code in ["12345", "1234567", "12\n456", "abcdef"] {
             assert!(render("EMAIL_SIGNUP", code, 300_000, 0).is_none());
         }
+    }
+
+    #[test]
+    fn invitation_copy_is_bounded_and_only_uses_the_console_origin() {
+        let origin = "https://auth.molis.ai";
+        let name = format!("Team\r\n\0\u{2028}{}", "字".repeat(150));
+        let mail = render_invitation(&name, "In\nviter", origin, 90_000_000, 0).unwrap();
+        assert_eq!(
+            mail.subject,
+            format!("Molis 团队邀请：加入「Team{}」", "字".repeat(116))
+        );
+        assert!(mail.text.contains("「Inviter」邀请你"));
+        assert!(mail.text.contains("2 天内过期"));
+        assert_eq!(mail.text.matches("https://").count(), 1);
+        assert!(mail.text.contains(origin));
+        assert!(!mail.text.contains("/invitations"));
+        assert!(!mail.text.contains("token"));
+        assert!(!mail.text.contains("Bearer"));
+        assert!(render_invitation("Team", "Inviter", origin, 1, 1).is_none());
+        assert!(
+            render_invitation("Team", "Inviter", origin, 4_000_000, 0)
+                .unwrap()
+                .text
+                .contains("2 小时")
+        );
+        assert!(
+            render_invitation("Team", "Inviter", origin, 1, 0)
+                .unwrap()
+                .text
+                .contains("1 分钟")
+        );
     }
 }
