@@ -162,7 +162,7 @@ function editApplication() {
       </aside>
 
       <div class="applications-detail">
-        <LoadingSkeleton v-if="!selectedApplication && busy" variant="detail" label="正在读取应用详情…" />
+        <LoadingSkeleton v-if="!selectedApplication && busy" variant="applications-detail" label="正在读取应用详情…" />
         <p v-else-if="!selectedApplication" class="app-list-hint">暂无可管理的应用</p>
         <div v-if="selectedApplication" class="applications-detail-inner">
           <header class="app-page-head">

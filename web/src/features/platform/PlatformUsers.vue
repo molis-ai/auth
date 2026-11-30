@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
             </section>
           </template>
 
-          <LoadingSkeleton v-else-if="(usersLoading || busy) && !message" variant="detail" label="正在读取用户详情…" />
+          <LoadingSkeleton v-else-if="(usersLoading || busy) && !message" variant="users-detail" label="正在读取用户详情…" />
           <p v-else-if="!message" class="pu-card pu-empty">暂无平台用户</p>
         </div>
       </div>

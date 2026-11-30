@@ -113,7 +113,7 @@ const { canCreate, tenantCollection, tenants, nextCursor, loadingMore, directory
         </span>
       </button>
 
-      <LoadingSkeleton v-if="(busy || directoryLoading) && !tenants.length" variant="list" :rows="4" label="正在读取团队目录…" />
+      <LoadingSkeleton v-if="(busy || directoryLoading) && !tenants.length" variant="list" :rows="3" label="正在读取团队目录…" />
       <p v-else-if="!tenants.length" class="pt-list-hint">
         {{ hasFilters ? "未找到匹配的团队" : "当前平台尚未创建任何团队" }}
       </p>

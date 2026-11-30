@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
           </nav>
         </div>
 
-        <LoadingSkeleton v-if="tenantsLoading && !tenants.length" variant="list" :rows="4" label="正在加载团队…" />
+        <LoadingSkeleton v-if="tenantsLoading && !tenants.length" variant="list" :rows="3" label="正在加载团队…" />
         <div v-else-if="errors.directory" role="alert">{{ errors.directory.message }} <button @click="errors.directory.retry()">重试</button></div>
         <p v-else-if="!tenantsLoading && !tenants.length" class="console-muted">{{ tenantSearch ? "已加载的团队中没有匹配项。" : "还没有团队，可前往「待处理」查看收到的邀请。" }}</p>
         <button v-if="moreTenants && !errors.directory" class="tenant-load-more" :disabled="busy || tenantsLoading" @click="read('directory', directory.more, refreshDirectory)">{{ tenantsLoading ? "正在加载…" : "加载更多团队" }}</button>
@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
       </aside>
       <div class="collection-detail">
         <div class="tenant-detail-inner">
-          <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="detail" label="正在加载团队…" />
+          <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="tenant-detail" label="正在加载团队…" />
           <p v-else-if="!selectedTenant" class="collection-empty">选择一个团队，查看成员与管理设置</p>
           <div v-if="teamTab === 'members' && errors.members" role="alert">{{ errors.members.message }} <button @click="errors.members.retry()">重试</button></div>
           <TenantMembers
