@@ -33,9 +33,15 @@
 .sk-bone {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(90deg, #ebebef 0%, #f4f4f7 45%, #ebebef 90%);
+  background: linear-gradient(90deg, #e7e8ee 0%, #f2f3f7 45%, #e7e8ee 90%);
   background-size: 200% 100%;
   animation: sk-shimmer 1.5s ease-in-out infinite;
+}
+
+.sk-shell-sidebar .sk-bone,
+.sk-rail-aside .sk-bone {
+  background: linear-gradient(90deg, #dfe0e7 0%, #ececf1 45%, #dfe0e7 90%);
+  background-size: 200% 100%;
 }
 
 .sk-bone.is-pill {
@@ -147,13 +153,18 @@
   padding: 0;
 }
 
-/* Variant: AccountProfile exact layout (960px centered, 72px avatar, 3 tiles, 4 facts) */
+/* Variant: AccountProfile exact layout (960px centered, 72px avatar, 3 tiles, facts) */
 .sk-profile {
   max-width: 960px;
   margin: 0 auto;
   display: grid;
   gap: 16px;
   align-content: start;
+}
+
+.sk-profile .sk-page-head {
+  margin-bottom: 2px;
+  gap: 9px;
 }
 
 .sk-profile-hero {
@@ -227,7 +238,7 @@
   border-bottom: 0;
 }
 
-/* Flush secondary rail pages (security, tenants, pending, billing, platform users/tenants/apps/audit) */
+/* Flush secondary rail pages */
 .sk-rail-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -254,6 +265,12 @@
   border-right: 1px solid var(--line);
 }
 
+.sk-rail-shell.is-268 .sk-rail-aside,
+.sk-rail-shell.is-244 .sk-rail-aside {
+  padding: 18px 14px 20px;
+  gap: 12px;
+}
+
 .sk-rail-head {
   display: flex;
   align-items: center;
@@ -262,9 +279,26 @@
   padding: 0 10px;
 }
 
+.sk-rail-shell.is-268 .sk-rail-head,
+.sk-rail-shell.is-244 .sk-rail-head {
+  padding: 0 2px;
+}
+
+.sk-rail-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+
 .sk-rail-detail {
   min-width: 0;
   padding: 28px 36px 72px;
+}
+
+.sk-rail-shell.is-268 .sk-rail-detail,
+.sk-rail-shell.is-244.is-audit .sk-rail-detail {
+  padding: 28px 34px 72px;
 }
 
 .sk-rail-detail-inner {
@@ -272,6 +306,10 @@
   margin: 0 auto;
   display: grid;
   gap: 16px;
+}
+
+.sk-rail-detail-inner.is-900 {
+  max-width: 900px;
 }
 
 /* Detail workbench (right pane of TenantPage / PlatformUsers / PlatformTenants / PlatformApplicationsPage) */
@@ -286,7 +324,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 4px;
+  min-height: 51px;
 }
 
 .sk-detail-head-left {
@@ -296,43 +334,40 @@
   min-width: 0;
 }
 
-.sk-detail-tabs {
-  display: flex;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-/* Security login method rows */
+/* Security: 4 separate white login method cards with 12px gap */
 .sk-method-list {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
+  display: grid;
+  gap: 12px;
 }
 
-.sk-method-row {
+.sk-method-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sk-method-row:last-child {
-  border-bottom: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
 }
 
 .sk-method-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
   flex: 1;
 }
 
-/* Pending summary chips + item rows */
+.sk-method-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Pending summary chips + group card */
 .sk-summary-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -348,6 +383,15 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+.sk-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--line);
 }
 
 .sk-pending-list {
@@ -373,54 +417,89 @@
   gap: 8px;
 }
 
-/* PendingPage initial loading card flush list alignment */
 .pending-page .pending-empty-card.is-skeleton {
   padding: 0;
   text-align: left;
   overflow: hidden;
 }
 
-/* Audit KPI strip & table */
+/* 3-col KPI / overview cards (Audit + PlatformTenants) */
 .sk-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
 .sk-kpi-card {
   display: grid;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
 }
 
-.sk-table {
-  display: grid;
-  gap: 14px;
-}
-
-.sk-table-filters {
+/* PlatformUsers form + 2-col permission matrix */
+.sk-inline-form {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
+.sk-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sk-perm-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafafb;
+}
+
+/* Integrated table card (TenantPage tabs+filters inside card, PlatformAudit filters inside card) */
 .sk-table-box {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
   overflow: hidden;
+}
+
+.sk-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-table-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
 }
 
 .sk-table-head,
 .sk-table-row {
   display: grid;
-  grid-template-columns: 1.3fr 1.1fr 1fr 0.7fr;
+  grid-template-columns: 1.5fr 0.8fr 0.9fr 0.7fr;
   gap: 16px;
   align-items: center;
-  padding: 13px 18px;
+  padding: 13px 20px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -517,6 +596,16 @@
 
 .sk-billing-history-row:last-child {
   border-bottom: 0;
+}
+
+/* Applications client card inner box */
+.sk-inner-box {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafafb;
 }
 
 /* Compact rail list, member list, section, rows, media */
@@ -654,11 +743,10 @@
   .sk-shell-main.is-flush {
     padding: 0;
   }
-  .sk-rail-detail {
+  .sk-rail-detail,
+  .sk-rail-shell.is-268 .sk-rail-detail,
+  .sk-rail-shell.is-244.is-audit .sk-rail-detail {
     padding: 24px 20px 64px;
-  }
-  .sk-kpi-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -666,11 +754,13 @@
   .sk-billing-balance {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sk-billing-timeline {
+  .sk-billing-timeline,
+  .sk-perm-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .sk-profile-tiles,
-  .sk-summary-strip {
+  .sk-summary-strip,
+  .sk-kpi-strip {
     grid-template-columns: 1fr;
   }
 }
@@ -723,7 +813,9 @@
   .sk-shell-main.is-flush {
     padding: 0;
   }
-  .sk-rail-detail {
+  .sk-rail-detail,
+  .sk-rail-shell.is-268 .sk-rail-detail,
+  .sk-rail-shell.is-244.is-audit .sk-rail-detail {
     padding: 20px 16px 56px;
   }
   .sk-pending-row {

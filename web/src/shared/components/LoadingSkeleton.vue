@@ -6,7 +6,9 @@ export type SkeletonVariant =
   | "rail-list"
   | "rail-pending"
   | "rail-billing"
-  | "rail-detail"
+  | "rail-users"
+  | "rail-platform-tenants"
+  | "rail-applications"
   | "rail-audit"
   | "detail"
   | "billing-balance"
@@ -21,6 +23,8 @@ export type SkeletonVariant =
   | "media"
   | "inline";
 
+const platformPages = new Set(["users", "platform-tenants", "applications", "audit"]);
+
 export function skeletonVariantForPage(page?: string): SkeletonVariant {
   switch (page) {
     case "security":
@@ -32,9 +36,11 @@ export function skeletonVariantForPage(page?: string): SkeletonVariant {
     case "subscriptions":
       return "rail-billing";
     case "users":
+      return "rail-users";
     case "platform-tenants":
+      return "rail-platform-tenants";
     case "applications":
-      return "rail-detail";
+      return "rail-applications";
     case "audit":
       return "rail-audit";
     default:
@@ -63,6 +69,7 @@ const props = withDefaults(defineProps<{
 const isRailVariant = computed(() => props.variant.startsWith("rail-"));
 const shellInnerVariant = computed(() => skeletonVariantForPage(props.page));
 const shellInnerIsRail = computed(() => shellInnerVariant.value.startsWith("rail-"));
+const shellHasPlatformNav = computed(() => Boolean(props.page && platformPages.has(props.page)));
 
 const rowCount = computed(() => {
   if (props.rows && props.rows > 0) return props.rows;
@@ -115,6 +122,13 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
               <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
             </div>
           </div>
+          <div v-if="shellHasPlatformNav" class="sk-shell-group">
+            <span class="sk-bone" style="width: 48px; height: 11px; margin: 0 10px 6px;" />
+            <div v-for="i in 4" :key="'p-' + i" class="sk-shell-nav-item">
+              <span class="sk-bone" style="width: 17px; height: 17px; flex-shrink: 0;" />
+              <span class="sk-bone" :style="{ width: listPrimaryWidths[i % listPrimaryWidths.length], height: '13px' }" />
+            </div>
+          </div>
         </div>
         <div class="sk-shell-footer">
           <span class="sk-bone is-circle" style="width: 32px; height: 32px;" />
@@ -129,11 +143,11 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       </div>
     </div>
 
-    <!-- AccountProfile exact 960px centered layout -->
+    <!-- 1. AccountProfile exact 960px centered layout -->
     <div v-else-if="variant === 'profile'" class="sk-profile" aria-hidden="true">
       <div class="sk-page-head">
-        <span class="sk-bone" style="width: 92px; height: 26px;" />
-        <span class="sk-bone" style="width: 276px; height: 13px;" />
+        <span class="sk-bone" style="width: 92px; height: 29px;" />
+        <span class="sk-bone" style="width: 276px; height: 14px;" />
       </div>
       <div class="sk-profile-hero">
         <span class="sk-bone is-circle" style="width: 72px; height: 72px;" />
@@ -160,14 +174,14 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
           <span class="sk-bone" style="width: 108px; height: 16px;" />
           <span class="sk-bone" style="width: 248px; height: 12px;" />
         </div>
-        <div v-for="i in 4" :key="i" class="sk-fact-row">
+        <div v-for="i in 3" :key="i" class="sk-fact-row">
           <span class="sk-bone" style="width: 56px; height: 13px;" />
           <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], maxWidth: '220px', height: '13px' }" />
         </div>
       </div>
     </div>
 
-    <!-- AccountSecurityPage exact flush rail + 4 login method rows -->
+    <!-- 2. AccountSecurityPage exact flush 248px rail + 4 separate login method cards -->
     <div v-else-if="variant === 'rail-security'" class="sk-rail-shell" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
@@ -186,26 +200,29 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       <div class="sk-rail-detail">
         <div class="sk-rail-detail-inner">
           <div class="sk-page-head">
-            <span class="sk-bone" style="width: 96px; height: 24px;" />
-            <span class="sk-bone" style="width: 260px; height: 13px;" />
+            <span class="sk-bone" style="width: 96px; height: 29px;" />
+            <span class="sk-bone" style="width: 268px; height: 14px;" />
           </div>
           <div class="sk-method-list">
-            <div v-for="i in 4" :key="i" class="sk-method-row">
+            <div v-for="i in 4" :key="i" class="sk-method-card">
               <div class="sk-method-left">
-                <span class="sk-bone is-block" style="width: 34px; height: 34px; flex-shrink: 0;" />
+                <span class="sk-bone is-block" style="width: 36px; height: 36px; flex-shrink: 0;" />
                 <div class="sk-list-copy">
-                  <span class="sk-bone" style="width: 112px; height: 14px;" />
-                  <span class="sk-bone" style="width: 210px; height: 12px;" />
+                  <span class="sk-bone" style="width: 92px; height: 14px;" />
+                  <span class="sk-bone" style="width: 224px; height: 12px;" />
                 </div>
               </div>
-              <span class="sk-bone is-block" style="width: 72px; height: 32px; flex-shrink: 0;" />
+              <div class="sk-method-right">
+                <span class="sk-bone is-pill" style="width: 62px; height: 24px;" />
+                <span v-if="i > 1" class="sk-bone is-block" style="width: 80px; height: 34px;" />
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- TenantPage exact flush 248px rail + member table workbench -->
+    <!-- 3. TenantPage exact flush 248px rail + tabs & filters inside white table card -->
     <div v-else-if="variant === 'rail-list'" class="sk-rail-shell" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
@@ -214,9 +231,10 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
         </div>
         <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
         <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
+        <span class="sk-bone" style="width: 56px; height: 11px; margin: 2px 10px 0;" />
         <div class="sk-list">
-          <div v-for="i in 4" :key="i" class="sk-list-item">
-            <span class="sk-bone is-circle" style="width: 28px; height: 28px;" />
+          <div v-for="i in 3" :key="i" class="sk-list-item">
+            <span class="sk-bone is-block" style="width: 28px; height: 28px; flex-shrink: 0;" />
             <div class="sk-list-copy">
               <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
               <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '11px' }" />
@@ -230,41 +248,53 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
             <div class="sk-detail-head-left">
               <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
               <div class="sk-page-head">
-                <span class="sk-bone" style="width: 156px; height: 22px;" />
-                <span class="sk-bone" style="width: 220px; height: 12px;" />
+                <span class="sk-bone" style="width: 156px; height: 24px;" />
+                <span class="sk-bone" style="width: 176px; height: 12px;" />
               </div>
             </div>
-            <span class="sk-bone is-block" style="width: 96px; height: 34px;" />
-          </div>
-          <div class="sk-detail-tabs">
-            <span class="sk-bone" style="width: 72px; height: 18px;" />
-            <span class="sk-bone" style="width: 84px; height: 18px;" />
+            <span class="sk-bone is-block" style="width: 96px; height: 38px;" />
           </div>
           <div class="sk-table-box">
-            <div class="sk-table-head">
-              <span class="sk-bone" style="width: 48px; height: 12px;" />
-              <span class="sk-bone" style="width: 40px; height: 12px;" />
-              <span class="sk-bone" style="width: 40px; height: 12px;" />
-              <span class="sk-bone" style="width: 40px; height: 12px;" />
+            <div class="sk-table-toolbar">
+              <div class="sk-profile-pills" style="gap: 18px; align-items: center;">
+                <span class="sk-bone" style="width: 82px; height: 16px;" />
+                <span class="sk-bone" style="width: 72px; height: 16px;" />
+              </div>
+              <span class="sk-bone is-block" style="width: 210px; height: 32px;" />
             </div>
-            <div v-for="i in 4" :key="i" class="sk-table-row">
+            <div class="sk-table-subbar">
+              <div class="sk-profile-pills">
+                <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+                <span class="sk-bone is-pill" style="width: 64px; height: 26px;" />
+                <span class="sk-bone is-pill" style="width: 64px; height: 26px;" />
+                <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+              </div>
+              <span class="sk-bone" style="width: 136px; height: 12px;" />
+            </div>
+            <div class="sk-table-head">
+              <span class="sk-bone" style="width: 44px; height: 12px;" />
+              <span class="sk-bone" style="width: 36px; height: 12px;" />
+              <span class="sk-bone" style="width: 40px; height: 12px;" />
+              <span class="sk-bone" style="width: 36px; height: 12px; justify-self: end;" />
+            </div>
+            <div v-for="i in 3" :key="i" class="sk-table-row">
               <div class="sk-cell-person">
                 <span class="sk-bone is-circle" style="width: 30px; height: 30px;" />
                 <div class="sk-list-copy">
-                  <span class="sk-bone" style="width: 72%; height: 13px;" />
-                  <span class="sk-bone" style="width: 90%; height: 11px;" />
+                  <span class="sk-bone" style="width: 112px; height: 13px;" />
+                  <span class="sk-bone" style="width: 148px; height: 11px;" />
                 </div>
               </div>
-              <span class="sk-bone" style="width: 44px; height: 13px;" />
-              <span class="sk-bone is-pill" style="width: 58px; height: 22px;" />
-              <span class="sk-bone is-block" style="width: 68px; height: 28px;" />
+              <span class="sk-bone is-pill" style="width: 44px; height: 22px;" />
+              <span class="sk-bone is-pill" style="width: 56px; height: 22px;" />
+              <span class="sk-bone is-block" style="width: 68px; height: 28px; justify-self: end;" />
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- PendingPage exact flush 248px rail + 3 summary chips + pending item list -->
+    <!-- 4. PendingPage exact flush 248px rail + 900px detail + 3 summary chips + group card with header -->
     <div v-else-if="variant === 'rail-pending'" class="sk-rail-shell" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
@@ -282,11 +312,11 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
         </div>
       </aside>
       <div class="sk-rail-detail">
-        <div class="sk-rail-detail-inner">
+        <div class="sk-rail-detail-inner is-900">
           <div class="sk-detail-head">
             <div class="sk-page-head">
-              <span class="sk-bone" style="width: 112px; height: 24px;" />
-              <span class="sk-bone" style="width: 240px; height: 13px;" />
+              <span class="sk-bone" style="width: 116px; height: 28px;" />
+              <span class="sk-bone" style="width: 276px; height: 14px;" />
             </div>
             <span class="sk-bone is-block" style="width: 68px; height: 32px;" />
           </div>
@@ -294,22 +324,29 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
             <div v-for="i in 3" :key="i" class="sk-summary-chip">
               <div class="sk-page-head">
                 <span class="sk-bone" style="width: 72px; height: 12px;" />
-                <span class="sk-bone" style="width: 48px; height: 22px;" />
+                <span class="sk-bone" style="width: 48px; height: 24px;" />
               </div>
-              <span class="sk-bone is-circle" style="width: 32px; height: 32px;" />
+              <span class="sk-bone is-block" style="width: 34px; height: 34px; flex-shrink: 0;" />
             </div>
           </div>
           <div class="sk-facts-card">
+            <div class="sk-group-head">
+              <div class="sk-profile-pills" style="align-items: center;">
+                <span class="sk-bone" style="width: 68px; height: 15px;" />
+                <span class="sk-bone is-pill" style="width: 24px; height: 20px;" />
+              </div>
+              <span class="sk-bone" style="width: 176px; height: 12px;" />
+            </div>
             <div class="sk-pending-list">
-              <div v-for="i in 3" :key="i" class="sk-pending-row">
-                <span class="sk-bone is-circle" style="width: 40px; height: 40px;" />
+              <div v-for="i in 2" :key="i" class="sk-pending-row">
+                <span class="sk-bone is-block" style="width: 40px; height: 40px;" />
                 <div class="sk-list-copy">
                   <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '14px' }" />
                   <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '12px' }" />
                 </div>
                 <div class="sk-pending-actions">
-                  <span class="sk-bone is-block" style="width: 64px; height: 32px;" />
-                  <span class="sk-bone is-block" style="width: 64px; height: 32px;" />
+                  <span class="sk-bone is-block" style="width: 56px; height: 32px;" />
+                  <span class="sk-bone is-block" style="width: 56px; height: 32px;" />
                 </div>
               </div>
             </div>
@@ -318,15 +355,26 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       </div>
     </div>
 
-    <!-- BillingCenterPage exact flush 244px rail + balance/subscription/plan cards -->
+    <!-- 5. BillingCenterPage exact flush 244px rail + avatar head + balance/subscription cards -->
     <div v-else-if="variant === 'rail-billing'" class="sk-rail-shell is-244" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 88px; height: 18px;" />
         </div>
+        <span class="sk-bone" style="width: 52px; height: 11px; margin: 4px 10px 0;" />
         <div class="sk-list">
-          <div v-for="i in 4" :key="i" class="sk-list-item">
+          <div class="sk-list-item">
             <span class="sk-bone is-circle" style="width: 30px; height: 30px;" />
+            <div class="sk-list-copy">
+              <span class="sk-bone" style="width: 72%; height: 13px;" />
+              <span class="sk-bone" style="width: 42%; height: 11px;" />
+            </div>
+          </div>
+        </div>
+        <span class="sk-bone" style="width: 68px; height: 11px; margin: 4px 10px 0;" />
+        <div class="sk-list">
+          <div v-for="i in 2" :key="i" class="sk-list-item">
+            <span class="sk-bone is-block" style="width: 30px; height: 30px; flex-shrink: 0;" />
             <div class="sk-list-copy">
               <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
               <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '11px' }" />
@@ -337,11 +385,18 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       <div class="sk-rail-detail">
         <div class="sk-rail-detail-inner">
           <div class="sk-detail-head">
-            <div class="sk-page-head">
-              <span class="sk-bone" style="width: 140px; height: 24px;" />
-              <span class="sk-bone" style="width: 248px; height: 13px;" />
+            <div class="sk-detail-head-left">
+              <span class="sk-bone is-circle" style="width: 40px; height: 40px;" />
+              <div class="sk-page-head">
+                <div class="sk-profile-pills" style="align-items: center;">
+                  <span class="sk-bone" style="width: 112px; height: 24px;" />
+                  <span class="sk-bone is-pill" style="width: 62px; height: 22px;" />
+                  <span class="sk-bone is-pill" style="width: 42px; height: 22px;" />
+                </div>
+                <span class="sk-bone" style="width: 244px; height: 13px;" />
+              </div>
             </div>
-            <span class="sk-bone is-block" style="width: 88px; height: 34px;" />
+            <span class="sk-bone is-block" style="width: 84px; height: 34px;" />
           </div>
           <div class="sk-card">
             <div class="sk-card-head">
@@ -377,8 +432,8 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       </div>
     </div>
 
-    <!-- PlatformUsers / PlatformTenants / PlatformApplicationsPage exact flush rail + detail workbench -->
-    <div v-else-if="variant === 'rail-detail'" class="sk-rail-shell" aria-hidden="true">
+    <!-- 6. PlatformUsers exact flush 248px rail + email form card + 2-col permission matrix -->
+    <div v-else-if="variant === 'rail-users'" class="sk-rail-shell" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 84px; height: 18px;" />
@@ -386,8 +441,8 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
         </div>
         <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
         <div class="sk-list">
-          <div v-for="i in 5" :key="i" class="sk-list-item">
-            <span class="sk-bone is-circle" style="width: 28px; height: 28px;" />
+          <div v-for="i in 4" :key="i" class="sk-list-item">
+            <span class="sk-bone is-circle" style="width: 30px; height: 30px;" />
             <div class="sk-list-copy">
               <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
               <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '11px' }" />
@@ -401,85 +456,244 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
             <div class="sk-detail-head-left">
               <span class="sk-bone is-circle" style="width: 48px; height: 48px;" />
               <div class="sk-page-head">
-                <span class="sk-bone" style="width: 164px; height: 22px;" />
-                <span class="sk-bone" style="width: 236px; height: 12px;" />
+                <div class="sk-profile-pills" style="align-items: center;">
+                  <span class="sk-bone" style="width: 112px; height: 24px;" />
+                  <span class="sk-bone is-pill" style="width: 72px; height: 22px;" />
+                </div>
+                <span class="sk-bone" style="width: 248px; height: 12px;" />
               </div>
             </div>
-            <span class="sk-bone is-block" style="width: 92px; height: 34px;" />
+            <span class="sk-bone is-block" style="width: 80px; height: 36px;" />
           </div>
           <div class="sk-card">
-            <div class="sk-card-head">
-              <span class="sk-bone" style="width: 120px; height: 16px;" />
-              <span class="sk-bone is-pill" style="width: 64px; height: 22px;" />
+            <div class="sk-page-head">
+              <span class="sk-bone" style="width: 108px; height: 16px;" />
+              <span class="sk-bone" style="width: 310px; height: 12px;" />
             </div>
-            <span class="sk-bone" style="width: 88%; height: 13px;" />
-            <span class="sk-bone" style="width: 72%; height: 13px;" />
+            <div class="sk-inline-form">
+              <span class="sk-bone is-block" style="flex: 1; height: 38px;" />
+              <span class="sk-bone is-block" style="width: 132px; height: 38px;" />
+            </div>
           </div>
           <div class="sk-card">
-            <span class="sk-bone" style="width: 112px; height: 16px;" />
-            <span class="sk-bone" style="width: 94%; height: 13px;" />
-            <span class="sk-bone" style="width: 68%; height: 13px;" />
+            <div class="sk-page-head">
+              <span class="sk-bone" style="width: 120px; height: 16px;" />
+              <span class="sk-bone" style="width: 240px; height: 12px;" />
+            </div>
+            <div class="sk-perm-grid">
+              <div v-for="i in 6" :key="i" class="sk-perm-tile">
+                <div class="sk-list-copy">
+                  <span class="sk-bone" style="width: 116px; height: 13px;" />
+                  <span class="sk-bone" style="width: 82%; height: 11px;" />
+                </div>
+                <span class="sk-bone is-block" style="width: 48px; height: 28px; flex-shrink: 0;" />
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- PlatformAudit exact flush 244px category rail + 4 KPIs + filter bar + 6-col table -->
-    <div v-else-if="variant === 'rail-audit'" class="sk-rail-shell is-244" aria-hidden="true">
+    <!-- 7. PlatformTenants exact flush 268px rail + 3 overview KPIs + info key-value card -->
+    <div v-else-if="variant === 'rail-platform-tenants'" class="sk-rail-shell is-268" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
-          <span class="sk-bone" style="width: 72px; height: 18px;" />
-          <span class="sk-bone is-pill" style="width: 28px; height: 20px;" />
+          <div class="sk-profile-pills" style="align-items: center;">
+            <span class="sk-bone" style="width: 72px; height: 18px;" />
+            <span class="sk-bone is-pill" style="width: 24px; height: 20px;" />
+          </div>
+          <span class="sk-bone" style="width: 44px; height: 14px;" />
         </div>
+        <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
+        <div class="sk-rail-pills">
+          <span class="sk-bone is-pill" style="width: 48px; height: 26px;" />
+          <span class="sk-bone is-pill" style="width: 48px; height: 26px;" />
+          <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+        </div>
+        <span class="sk-bone is-block" style="width: 100%; height: 36px;" />
         <div class="sk-list">
-          <div v-for="i in 6" :key="i" class="sk-shell-nav-item">
-            <span class="sk-bone" style="width: 15px; height: 15px; flex-shrink: 0;" />
-            <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
+          <div v-for="i in 3" :key="i" class="sk-list-item">
+            <span class="sk-bone is-block" style="width: 28px; height: 28px; flex-shrink: 0;" />
+            <div class="sk-list-copy">
+              <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
+              <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '11px' }" />
+            </div>
           </div>
         </div>
       </aside>
       <div class="sk-rail-detail">
         <div class="sk-rail-detail-inner">
-          <div class="sk-page-head">
-            <span class="sk-bone" style="width: 120px; height: 24px;" />
-            <span class="sk-bone" style="width: 268px; height: 13px;" />
+          <div class="sk-detail-head">
+            <div class="sk-detail-head-left">
+              <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
+              <div class="sk-page-head">
+                <div class="sk-profile-pills" style="align-items: center;">
+                  <span class="sk-bone" style="width: 140px; height: 24px;" />
+                  <span class="sk-bone is-pill" style="width: 68px; height: 22px;" />
+                  <span class="sk-bone is-pill" style="width: 30px; height: 22px;" />
+                </div>
+                <span class="sk-bone" style="width: 212px; height: 12px;" />
+              </div>
+            </div>
+            <span class="sk-bone is-block" style="width: 82px; height: 36px;" />
           </div>
           <div class="sk-kpi-strip">
-            <div v-for="i in 4" :key="i" class="sk-kpi-card">
-              <span class="sk-bone" style="width: 64px; height: 12px;" />
-              <span class="sk-bone" style="width: 52px; height: 22px;" />
-              <span class="sk-bone" style="width: 84%; height: 11px;" />
+            <div v-for="i in 3" :key="i" class="sk-kpi-card">
+              <span class="sk-bone" style="width: 68px; height: 12px;" />
+              <span class="sk-bone" style="width: 96px; height: 22px;" />
+              <span class="sk-bone" style="width: 80%; height: 11px;" />
             </div>
           </div>
-          <div class="sk-table">
-            <div class="sk-table-filters">
-              <span class="sk-bone is-block" style="width: 220px; height: 34px;" />
-              <span class="sk-bone is-block" style="width: 120px; height: 34px;" />
-              <span class="sk-bone is-block" style="width: 120px; height: 34px;" />
+          <div class="sk-facts-card">
+            <div class="sk-group-head">
+              <div class="sk-page-head">
+                <span class="sk-bone" style="width: 108px; height: 15px;" />
+                <span class="sk-bone" style="width: 260px; height: 12px;" />
+              </div>
+              <span class="sk-bone is-pill" style="width: 68px; height: 22px;" />
             </div>
-            <div class="sk-table-box">
-              <div class="sk-table-head is-6">
-                <span v-for="c in 6" :key="c" class="sk-bone" style="width: 64%; height: 12px;" />
-              </div>
-              <div v-for="r in 5" :key="r" class="sk-table-row is-6">
-                <span class="sk-bone" style="width: 82%; height: 13px;" />
-                <span class="sk-bone" style="width: 78%; height: 13px;" />
-                <span class="sk-bone" style="width: 68%; height: 13px;" />
-                <span class="sk-bone" style="width: 74%; height: 13px;" />
-                <span class="sk-bone is-pill" style="width: 50px; height: 20px;" />
-                <span class="sk-bone" style="width: 48px; height: 13px; justify-self: end;" />
-              </div>
+            <div v-for="i in 5" :key="i" class="sk-fact-row">
+              <span class="sk-bone" style="width: 112px; height: 13px;" />
+              <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], maxWidth: '240px', height: '13px' }" />
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- In-page right detail workbench skeleton (avatar head + 2 calm cards) -->
+    <!-- 8. PlatformApplicationsPage exact flush 248px rail + app settings card + clients card -->
+    <div v-else-if="variant === 'rail-applications'" class="sk-rail-shell" aria-hidden="true">
+      <aside class="sk-rail-aside">
+        <div class="sk-rail-head">
+          <span class="sk-bone" style="width: 72px; height: 18px;" />
+          <span class="sk-bone is-pill" style="width: 24px; height: 20px;" />
+        </div>
+        <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
+        <span class="sk-bone is-block" style="width: 100%; height: 34px;" />
+        <div class="sk-list">
+          <div v-for="i in 3" :key="i" class="sk-list-item">
+            <span class="sk-bone is-block" style="width: 28px; height: 28px; flex-shrink: 0;" />
+            <div class="sk-list-copy">
+              <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
+              <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '11px' }" />
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div class="sk-rail-detail">
+        <div class="sk-rail-detail-inner">
+          <div class="sk-detail-head">
+            <div class="sk-detail-head-left">
+              <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
+              <div class="sk-page-head">
+                <div class="sk-profile-pills" style="align-items: center;">
+                  <span class="sk-bone" style="width: 112px; height: 24px;" />
+                  <span class="sk-bone is-pill" style="width: 68px; height: 22px;" />
+                </div>
+                <span class="sk-bone" style="width: 280px; height: 12px;" />
+              </div>
+            </div>
+            <span class="sk-bone is-block" style="width: 132px; height: 38px;" />
+          </div>
+          <div class="sk-card">
+            <span class="sk-bone" style="width: 108px; height: 16px;" />
+            <div class="sk-inline-form">
+              <span class="sk-bone is-block" style="flex: 1; height: 38px;" />
+              <span class="sk-bone is-block" style="width: 124px; height: 38px;" />
+              <span class="sk-bone is-block" style="width: 84px; height: 38px;" />
+            </div>
+          </div>
+          <div class="sk-card">
+            <div class="sk-page-head">
+              <span class="sk-bone" style="width: 116px; height: 16px;" />
+              <span class="sk-bone" style="width: 260px; height: 12px;" />
+            </div>
+            <div class="sk-inner-box">
+              <div class="sk-card-head">
+                <div class="sk-profile-pills" style="align-items: center;">
+                  <span class="sk-bone" style="width: 148px; height: 15px;" />
+                  <span class="sk-bone is-pill" style="width: 44px; height: 20px;" />
+                  <span class="sk-bone is-pill" style="width: 62px; height: 20px;" />
+                </div>
+                <span class="sk-bone is-block" style="width: 82px; height: 30px;" />
+              </div>
+              <span class="sk-bone" style="width: 220px; height: 12px;" />
+              <span class="sk-bone" style="width: 290px; height: 12px;" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 9. PlatformAudit exact flush 244px category rail + 3 KPIs + filter bar inside white table card -->
+    <div v-else-if="variant === 'rail-audit'" class="sk-rail-shell is-244 is-audit" aria-hidden="true">
+      <aside class="sk-rail-aside">
+        <div class="sk-rail-head">
+          <div class="sk-profile-pills" style="align-items: center;">
+            <span class="sk-bone" style="width: 72px; height: 18px;" />
+            <span class="sk-bone is-pill" style="width: 24px; height: 20px;" />
+          </div>
+        </div>
+        <span class="sk-bone" style="width: 52px; height: 11px; margin: 2px 4px 0;" />
+        <div class="sk-list">
+          <div v-for="i in 4" :key="i" class="sk-shell-nav-item">
+            <span class="sk-bone" style="width: 15px; height: 15px; flex-shrink: 0;" />
+            <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '13px' }" />
+          </div>
+        </div>
+        <span class="sk-bone" style="width: 52px; height: 11px; margin: 6px 4px 0;" />
+        <div class="sk-rail-pills">
+          <span class="sk-bone is-pill" style="width: 48px; height: 26px;" />
+          <span class="sk-bone is-pill" style="width: 48px; height: 26px;" />
+          <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+        </div>
+      </aside>
+      <div class="sk-rail-detail">
+        <div class="sk-rail-detail-inner">
+          <div class="sk-detail-head">
+            <div class="sk-page-head">
+              <span class="sk-bone" style="width: 120px; height: 28px;" />
+              <span class="sk-bone" style="width: 330px; height: 14px;" />
+            </div>
+            <span class="sk-bone is-block" style="width: 92px; height: 34px;" />
+          </div>
+          <div class="sk-kpi-strip">
+            <div v-for="i in 3" :key="i" class="sk-kpi-card">
+              <span class="sk-bone" style="width: 96px; height: 12px;" />
+              <span class="sk-bone" style="width: 40px; height: 24px;" />
+              <span class="sk-bone" style="width: 82%; height: 11px;" />
+            </div>
+          </div>
+          <div class="sk-table-box">
+            <div class="sk-table-toolbar">
+              <span class="sk-bone is-block" style="width: 310px; height: 34px;" />
+              <div class="sk-profile-pills">
+                <span class="sk-bone is-pill" style="width: 68px; height: 26px;" />
+                <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+                <span class="sk-bone is-pill" style="width: 56px; height: 26px;" />
+              </div>
+            </div>
+            <div class="sk-table-head is-6">
+              <span v-for="c in 6" :key="c" class="sk-bone" style="width: 64%; height: 12px;" />
+            </div>
+            <div v-for="r in 5" :key="r" class="sk-table-row is-6">
+              <span class="sk-bone" style="width: 82%; height: 13px;" />
+              <span class="sk-bone" style="width: 78%; height: 13px;" />
+              <span class="sk-bone" style="width: 68%; height: 13px;" />
+              <span class="sk-bone" style="width: 74%; height: 13px;" />
+              <span class="sk-bone is-pill" style="width: 50px; height: 20px;" />
+              <span class="sk-bone" style="width: 48px; height: 13px; justify-self: end;" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-page right detail workbench skeleton -->
     <div v-else-if="variant === 'detail'" class="sk-detail" aria-hidden="true">
       <div class="sk-detail-head">
         <div class="sk-detail-head-left">
-          <span class="sk-bone is-circle" style="width: 48px; height: 48px;" />
+          <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
           <div class="sk-page-head">
             <span class="sk-bone" style="width: 164px; height: 22px;" />
             <span class="sk-bone" style="width: 232px; height: 12px;" />
@@ -557,14 +771,14 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     <!-- PendingPage / PendingInvitationsCard / PendingTransfersCard exact item rows -->
     <div v-else-if="variant === 'pending-items'" class="sk-pending-list" aria-hidden="true">
       <div v-for="i in rowCount" :key="i" class="sk-pending-row">
-        <span class="sk-bone is-circle" style="width: 40px; height: 40px;" />
+        <span class="sk-bone is-block" style="width: 40px; height: 40px;" />
         <div class="sk-list-copy">
           <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], height: '14px' }" />
           <span class="sk-bone" :style="{ width: listSecondaryWidths[(i - 1) % listSecondaryWidths.length], height: '12px' }" />
         </div>
         <div class="sk-pending-actions">
-          <span class="sk-bone is-block" style="width: 64px; height: 32px;" />
-          <span class="sk-bone is-block" style="width: 64px; height: 32px;" />
+          <span class="sk-bone is-block" style="width: 56px; height: 32px;" />
+          <span class="sk-bone is-block" style="width: 56px; height: 32px;" />
         </div>
       </div>
     </div>
