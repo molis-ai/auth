@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { accountErrorMessage } from '../../shared/api/errors.ts';
+import LoadingSkeleton from '../../shared/components/LoadingSkeleton.vue';
 const props = defineProps<{ file:File; apply:(image:string)=>Promise<void> }>();
 const emit = defineEmits<{ close:[] }>();
 const modal=ref<HTMLDialogElement>(), stage=ref<SVGSVGElement>();
@@ -105,7 +106,8 @@ onBeforeUnmount(() => {
         <image :href="source" :x="240-renderedWidth/2+x" :y="160-renderedHeight/2+y" :width="renderedWidth" :height="renderedHeight" clip-path="url(#avatar-crop-circle)"/>
 
       </svg>
-      <p v-else role="status">{{ error ? '请选择其他图片' : '正在读取图片…' }}</p>
+      <LoadingSkeleton v-else-if="!error" variant="media" label="正在读取图片…" />
+      <p v-else role="status">请选择其他图片</p>
       <div class="avatar-zoom"><button type="button" aria-label="缩小图片" :disabled="!ready||saving||zoom<=1" @click="zoom=Math.max(1,zoom-.1)">−</button><input v-model.number="zoom" type="range" min="1" max="3" step="0.01" aria-label="缩放图片" :disabled="!ready||saving"><button type="button" aria-label="放大图片" :disabled="!ready||saving||zoom>=3" @click="zoom=Math.min(3,zoom+.1)">+</button></div>
       <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     </div>

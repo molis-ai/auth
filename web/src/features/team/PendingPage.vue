@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import PendingTransfersCard from "./PendingTransfersCard.vue";
 import PendingInvitationsCard from "./PendingInvitationsCard.vue";
 import { pendingPageContext, usePending, type Props, type Events } from "./use-pending.ts";
@@ -153,7 +154,7 @@ const { category, invitations, transfers, initialLoading, refreshing, loading, h
           <PendingTransfersCard />
 
           <div v-if="initialLoading" class="pending-empty-card" role="status">
-            <p>正在检查待处理事项…</p>
+            <LoadingSkeleton variant="section" :rows="3" label="正在检查待处理事项…" :status="false" />
           </div>
           <section v-else-if="!showInvitations && !showTransfers" class="pending-empty-card">
             <div class="pending-empty-icon" aria-hidden="true">

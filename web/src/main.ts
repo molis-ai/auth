@@ -4,6 +4,7 @@ import { reportBrowserError, startBrowserTelemetry } from "./shared/telemetry.ts
 import "./shared/styles/calm.css";
 import "./features/auth-entry/auth-entry.css";
 import "./shared/styles/interaction-feedback.css";
+import "./shared/styles/skeleton.css";
 
 startBrowserTelemetry();
 const app = createApp(App);

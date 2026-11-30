@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { AuthError, type AccountClient } from '../../shared/api/account-client.ts';
 import { AuthFlow, FlowCancelled } from '../auth-entry/index.ts';
 import { accountErrorMessage } from '../../shared/api/errors.ts';
+import LoadingSkeleton from '../../shared/components/LoadingSkeleton.vue';
 import type { WriteOptions } from '../../shared/api/idempotent-submit.ts';
 
 const props = defineProps<{
@@ -136,7 +137,7 @@ async function save() {
         {{ passwordEnabled ? '已设置密码' : '未设置密码' }}
       </span>
     </div>
-    <p v-if="loading" role="status">正在读取密码状态…</p>
+    <LoadingSkeleton v-if="loading" variant="section" :rows="3" label="正在读取密码状态…" />
     <p v-if="error" class="password-error" role="alert">{{ error }}</p>
     <button v-if="!loading && passwordEnabled === undefined" type="button" @click="load">重试</button>
     <form v-if="passwordEnabled !== undefined" class="password-form" @submit.prevent="save">

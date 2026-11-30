@@ -3,6 +3,7 @@ import { dateFormatter as sharedDateFormatter } from "../../shared/format/date.t
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { AuthError, type AccountClient } from '../../shared/api/account-client.ts';
 import { accountErrorMessage } from '../../shared/api/errors.ts';
+import LoadingSkeleton from '../../shared/components/LoadingSkeleton.vue';
 
 interface LoginSession {
   productName: string;
@@ -74,7 +75,7 @@ onBeforeUnmount(() => controller.abort());
           </tr>
         </thead>
         <tbody>
-          <tr v-if="loading"><td colspan="4" role="status">正在加载会话…</td></tr>
+          <tr v-if="loading"><td colspan="4"><LoadingSkeleton variant="rows" :rows="3" label="正在加载会话…" /></td></tr>
           <tr v-else-if="error"><td colspan="4"><span role="alert">{{ error }}</span> <button type="button" @click="load">重试</button></td></tr>
           <tr v-else-if="!sessions?.items.length"><td colspan="4">暂无有效会话</td></tr>
           <tr v-for="(session, index) in sessions?.items ?? []" v-else :key="index">

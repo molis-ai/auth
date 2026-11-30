@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { loading, canManage, credits, localTime, errors, subscription, interval, intervalName } = billingPanelContext.use();
@@ -18,7 +19,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
       </span>
     </div>
 
-    <p v-if="loading.has('subscription')" class="billing-loading" role="status">正在读取订阅…</p>
+    <LoadingSkeleton v-if="loading.has('subscription')" variant="section" :rows="3" label="正在读取订阅…" />
     <div v-else-if="errors.subscription" class="billing-issue" role="alert">
       <span>{{ errors.subscription.message }}</span>
       <button type="button" @click="errors.subscription.retry">重试订阅</button>

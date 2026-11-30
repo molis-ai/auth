@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { roleLabel } from "../../shared/format/role-label.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import type { PlatformTenantMember } from "./platform-tenants.ts";
 
 defineProps<{
@@ -29,8 +30,11 @@ const emit = defineEmits<{ more: [] }>();
       <div class="pt-member-role"><span class="pt-pill is-neutral">{{ roleLabel(member.role) }}</span></div>
     </div>
   </div>
+  <div v-else-if="loading" class="pt-empty-state is-compact">
+    <LoadingSkeleton variant="rows" :rows="3" label="正在加载成员…" />
+  </div>
   <div v-else class="pt-empty-state is-compact" role="status">
-    {{ loading ? "正在加载成员…" : "暂无可显示的成员" }}
+    暂无可显示的成员
   </div>
   <div v-if="canLoadMore" class="pt-members-more">
     <button type="button" class="pt-btn pt-btn-secondary pt-btn-sm" :disabled="loading"

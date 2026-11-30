@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
-const AuditEventDrawer = lazyComponent(() => import("./AuditEventDrawer.vue"));
-const PlatformTenantDialogs = lazyComponent(() => import("./PlatformTenantDialogs.vue"));
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
+const AuditEventDrawer = lazyComponent(() => import("./AuditEventDrawer.vue"), { silent: true });
+const PlatformTenantDialogs = lazyComponent(() => import("./PlatformTenantDialogs.vue"), { silent: true });
 import PlatformTenantMembers from "./PlatformTenantMembers.vue";
 import PlatformTenantAuditPreview from "./PlatformTenantAuditPreview.vue";
 import PlatformTenantOverview from "./PlatformTenantOverview.vue";
@@ -43,7 +44,13 @@ const { client, submitWrite, canCreate, hasUserRead, tenants, members, membersLo
             <PlatformTenantAuditPreview />
           </template>
 
-          <section v-else-if="!busy && !directoryLoading && !detailRequested" class="pt-card">
+          <LoadingSkeleton
+            v-else-if="busy || directoryLoading || detailRequested"
+            variant="page"
+            label="正在读取团队详情…"
+          />
+
+          <section v-else class="pt-card">
             <div class="pt-empty-state">
               <div class="pt-empty-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -87,6 +94,7 @@ const { client, submitWrite, canCreate, hasUserRead, tenants, members, membersLo
 
     <!-- Shared Audit Event Detail Drawer -->
     <AuditEventDrawer
+      v-if="activeAuditEvent"
       :event="activeAuditEvent"
       :can-open-tenant="false"
       @close="activeAuditEvent = null"

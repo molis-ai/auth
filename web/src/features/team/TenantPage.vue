@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { roleLabel } from "../../shared/format/role-label.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
@@ -273,15 +274,16 @@ onBeforeUnmount(() => {
           </nav>
         </div>
 
-        <p v-if="tenantsLoading" class="console-muted" role="status">正在加载团队…</p>
+        <LoadingSkeleton v-if="tenantsLoading && !tenants.length" variant="list" :rows="4" label="正在加载团队…" />
         <div v-else-if="errors.directory" role="alert">{{ errors.directory.message }} <button @click="errors.directory.retry()">重试</button></div>
-        <p v-else-if="!tenants.length" class="console-muted">{{ tenantSearch ? "已加载的团队中没有匹配项。" : "还没有团队，可前往「待处理」查看收到的邀请。" }}</p>
-        <button v-if="moreTenants && !errors.directory" class="tenant-load-more" :disabled="busy || tenantsLoading" @click="read('directory', directory.more, refreshDirectory)">加载更多团队</button>
+        <p v-else-if="!tenantsLoading && !tenants.length" class="console-muted">{{ tenantSearch ? "已加载的团队中没有匹配项。" : "还没有团队，可前往「待处理」查看收到的邀请。" }}</p>
+        <button v-if="moreTenants && !errors.directory" class="tenant-load-more" :disabled="busy || tenantsLoading" @click="read('directory', directory.more, refreshDirectory)">{{ tenantsLoading ? "正在加载…" : "加载更多团队" }}</button>
 
       </aside>
       <div class="collection-detail">
         <div class="tenant-detail-inner">
-          <p v-if="!selectedTenant && !tenantsLoading" class="collection-empty">选择一个团队，查看成员与管理设置</p>
+          <LoadingSkeleton v-if="!selectedTenant && tenantsLoading" variant="page" label="正在加载团队…" />
+          <p v-else-if="!selectedTenant" class="collection-empty">选择一个团队，查看成员与管理设置</p>
           <div v-if="teamTab === 'members' && errors.members" role="alert">{{ errors.members.message }} <button @click="errors.members.retry()">重试</button></div>
           <TenantMembers
             v-if="selectedTenant"
