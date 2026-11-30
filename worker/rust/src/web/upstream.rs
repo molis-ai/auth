@@ -236,6 +236,8 @@ impl<'a> Target<'a> {
 fn billing_route(suffix: &str) -> &'static str {
     const ROLES: &[(&str, &str)] = &[
         ("/catalog/plans", "/api/v1/catalog/plans"),
+        ("/seats", "/api/v1/seats"),
+        ("/seats/{id}/revoke", "/api/v1/seats/{id}/revoke"),
         ("/subscriptions", "/api/v1/subscriptions"),
         ("/orders", "/api/v1/orders"),
         ("/orders/{id}", "/api/v1/orders/{id}"),

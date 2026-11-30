@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
 import type {
   BillingBalance, BillingInterval, BillingLedgerEntry, BillingOrder, BillingPlan,
-  BillingSubscription, CreateBillingOrder,
+  BillingSeatsSummary, BillingSubscription, CreateBillingOrder,
 } from "./billing-types.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
@@ -53,6 +53,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   const subscription = shallowRef<BillingSubscription>();
   const balance = shallowRef<BillingBalance>();
   const plans = shallowRef<BillingPlan[]>();
+  const seats = shallowRef<BillingSeatsSummary>();
   const teamOrdersDenied = ref(false);
   const canReadOrders = computed(() => props.canReadOrders && !teamOrdersDenied.value);
   const canManage = computed(() => canReadOrders.value && props.canManageOrders && !props.tenantDisabled);
@@ -61,7 +62,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     : ledgerRows.value);
   const memberLedgerKinds = new Set(["HOLD", "SETTLE", "RELEASE", "CONSUME"]);
 
-  type Section = "subscription" | "balance" | "catalog" | "orders" | "ledger";
+  type Section = "subscription" | "balance" | "catalog" | "orders" | "ledger" | "seats";
   const loading = reactive(new Set<Section>());
   const errors = reactive<Partial<Record<Section, { message: string; code?: string; retry: () => void }>>>({});
   const accessError = ref("");
@@ -78,6 +79,8 @@ export function useBillingSubject(props: Props, emit: Emit) {
   const openingOrder = ref("");
   const actionError = ref("");
   const notice = ref("");
+  const seatNotice = ref("");
+  const seatError = ref("");
   const dialog = ref<HTMLDialogElement>();
   const confirmation = shallowRef<{ action: "mock-pay" | "refund"; order: BillingOrder; planName: string }>();
 
@@ -158,6 +161,10 @@ export function useBillingSubject(props: Props, emit: Emit) {
     ORDER_NOT_REFUNDABLE: "该订单当前不可退款，请查看最新订单状态。",
     RENEWAL_ALREADY_PURCHASED: "已购买下期服务，本单仍待付款，请核对最新订阅。",
     PLAN_DISCONTINUED: "该套餐已停售，请查看最新可售套餐。",
+    SEAT_ALREADY_ASSIGNED: "该成员已有席位，已刷新当前分配。",
+    SEAT_LIMIT_REACHED: "团队席位已满，请先回收一个席位。",
+    SUBSCRIPTION_REQUIRED: "开通含席位的团队套餐后可分配席位。",
+    SEAT_REQUIRED: "请联系团队管理员分配席位。",
     RESULT_UNKNOWN: "暂时无法确认结果。重试同一操作会沿用原请求。",
   };
 
@@ -233,6 +240,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     subscription.value = undefined;
     balance.value = undefined;
     plans.value = undefined;
+    seats.value = undefined;
     orders.clear();
     ledger.clear();
   }
@@ -277,7 +285,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
       if (signal.aborted || accessChanged(error, section === "orders", true)) return;
       const endpoints = {
         subscription: "/billing/subscriptions", balance: "/billing/credits/balance", catalog: "/billing/catalog/plans",
-        orders: "/billing/orders", ledger: "/billing/credits/ledger",
+        orders: "/billing/orders", ledger: "/billing/credits/ledger", seats: "/billing/seats",
       };
       markApiDegraded(endpoints[section], error instanceof AuthError ? error.requestId : "");
       errors[section] = {
@@ -311,6 +319,13 @@ export function useBillingSubject(props: Props, emit: Emit) {
       if (!signal.aborted) plans.value = result.items;
     });
   }
+  function loadSeats() {
+    return read("seats", async () => {
+      const signal = readScope.signal;
+      const result = await readClient.request<BillingSeatsSummary>(path("/seats"));
+      if (!signal.aborted) seats.value = result;
+    });
+  }
   function loadOrders() {
     return read("orders", () => orders.first(path("/orders")));
   }
@@ -333,6 +348,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     const reads = [loadSubscription()];
     if (!props.tenantDisabled) reads.push(loadCatalog());
     if (canReadOrders.value) reads.push(loadOrders());
+    if (ownerKind === "TENANT") reads.push(loadSeats());
     // Active balance reads synchronize due Credit periods before ledger reads the corresponding entries.
     await loadBalance();
     if (!signal.aborted) await loadLedger();
@@ -428,6 +444,32 @@ export function useBillingSubject(props: Props, emit: Emit) {
       saving.value = false;
     }
   }
+  async function changeSeat(action: "assign" | "revoke", userId: string) {
+    if (ownerKind !== "TENANT" || !canManage.value || saving.value || accessError.value) return false;
+    const target = action === "assign" ? "/seats" : `/seats/${encodeURIComponent(userId)}/revoke`;
+    const resource = path(target);
+    const body = action === "assign" ? { userId } : {};
+    const signal = lifetime.signal;
+    saving.value = true;
+    seatError.value = "";
+    seatNotice.value = "";
+    try {
+      await submissions.send(resource, "POST", resource, body,
+        key => props.client.request(resource, body, "POST", key, signal));
+      if (signal.aborted || !canManage.value) return false;
+      seatNotice.value = action === "assign" ? "席位已分配" : "席位已回收";
+      await loadSeats();
+      return true;
+    } catch (error) {
+      if (signal.aborted || accessChanged(error, true, false)) return false;
+      seatError.value = message(error);
+      if (error instanceof AuthError && [409, 404].includes(error.status)) await loadSeats();
+      return false;
+    } finally {
+      saving.value = false;
+    }
+  }
+
   function createOrder() {
     if (!subscription.value || hasFuturePeriod.value || !quote.value) return;
     const input: CreateBillingOrder = { planId: quote.value.planId, interval: interval.value, billingTimeZone: viewerZone };
@@ -458,7 +500,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, refreshFromControl, notice, actionError, confirmation, canReadOrders, canManage, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, refreshFromControl, notice, actionError, confirmation, canReadOrders, canManage, seats, seatError, seatNotice, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

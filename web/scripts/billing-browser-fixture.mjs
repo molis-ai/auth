@@ -1,8 +1,8 @@
 // Deterministic Billing DTOs for page QA. Auth still verifies each browser subject.
 const paymentWindow = 30 * 60 * 1000;
 const plans = {
-  USER: { planId: "work-personal-test", name: "个人测试套餐", monthlyPriceMinor: 1000, yearlyPriceMinor: 10000, monthlyCredits: 100 },
-  TENANT: { planId: "work-team-test", name: "团队测试套餐", monthlyPriceMinor: 3000, yearlyPriceMinor: 30000, monthlyCredits: 500 },
+  USER: { planId: "work-personal-test", name: "个人测试套餐", monthlyPriceMinor: 1000, yearlyPriceMinor: 10000, monthlyCredits: 100, entitlements: { syncEnabled: true, storageLimitBytes: 5 * 1024 ** 3, historyRetentionDays: 30, seatLimit: null } },
+  TENANT: { planId: "work-team-test", name: "团队测试套餐", monthlyPriceMinor: 3000, yearlyPriceMinor: 30000, monthlyCredits: 500, entitlements: { syncEnabled: true, storageLimitBytes: 50 * 1024 ** 3, historyRetentionDays: 180, seatLimit: 1 } },
 };
 const paidLabel = "PAID";
 const response = (data, status = 200) => Response.json({ data }, { status });
@@ -21,6 +21,7 @@ export function billingBrowserFixture(verify, shared) {
   const orders = new Map();
   const ledger = new Map();
   const receipts = new Map();
+  const seatsByOwner = new Map();
   let clockOffset = 0;
 
   function useCredit(ownerId, actorUserId, referenceId) {
@@ -43,7 +44,7 @@ export function billingBrowserFixture(verify, shared) {
     const ownerKind = query.get("ownerKind");
     const product = query.get("product");
     const allowDisabledTenant = ownerKind === "TENANT" && request.method === "GET" &&
-      (["/api/v1/subscriptions", "/api/v1/credits/balance", "/api/v1/credits/ledger", "/api/v1/orders"].includes(path) ||
+      (["/api/v1/subscriptions", "/api/v1/credits/balance", "/api/v1/credits/ledger", "/api/v1/orders", "/api/v1/seats"].includes(path) ||
         path.startsWith("/api/v1/orders/"));
     const assertion = await verify({
       method: "POST", headers: {
@@ -61,6 +62,12 @@ export function billingBrowserFixture(verify, shared) {
     const canManage = role !== "MEMBER";
     const subject = { product, ownerKind, ownerId };
     const plan = { ...plans[ownerKind], product, ownerKind, currency: "CNY", planVersion: 1 };
+    const alternative = { ...plan, planId: plan.planId + "-plus", name: plan.name + "加强版",
+      monthlyPriceMinor: plan.monthlyPriceMinor * 2, yearlyPriceMinor: plan.yearlyPriceMinor * 2,
+      entitlements: { ...plan.entitlements, storageLimitBytes: plan.entitlements.storageLimitBytes * 2 },
+    };
+    const catalog = [plan, alternative];
+    const quote = id => catalog.find(item => item.planId === id);
     const now = Date.now() + clockOffset;
     const scopeOrders = [...orders.values()].reverse().filter(order => order.ownerId === ownerId);
     const isRefundable = order => order.status === paidLabel && order.servicePeriod.startsAt > now;
@@ -74,7 +81,7 @@ export function billingBrowserFixture(verify, shared) {
     const next = scopeOrders.find(isRefundable);
     const periodView = order => order ? {
       ...order.servicePeriod, orderId: canManage ? order.id : undefined, planId: order.planId,
-      planVersion: order.planVersion, planName: plan.name, interval: order.interval, monthlyCredits: order.monthlyCredits,
+      planVersion: order.planVersion, planName: quote(order.planId).name, entitlements: quote(order.planId).entitlements, interval: order.interval, monthlyCredits: order.monthlyCredits,
     } : null;
     const movements = ledger.get(ownerId) ?? [];
     const page = items => {
@@ -84,7 +91,7 @@ export function billingBrowserFixture(verify, shared) {
       return response({ items: slice, nextCursor: start + limit < items.length ? "1:" + slice.at(-1).id : null });
     };
 
-    if (path === "/api/v1/catalog/plans") return response({ items: [plan] });
+    if (path === "/api/v1/catalog/plans") return response({ items: catalog });
     if (path === "/api/v1/subscriptions") {
       return response({ ...subject, billingTimeZone: (active ?? next)?.billingTimeZone ?? null,
         currentPeriod: periodView(active), futurePeriod: periodView(next),
@@ -103,6 +110,39 @@ export function billingBrowserFixture(verify, shared) {
     }
     if (path === "/api/v1/credits/ledger") {
       return page(canManage ? movements : movements.filter(entry => entry.actorUserId === userId && entry.kind === "CONSUME"));
+    }
+    if (path === "/api/v1/seats" || path.startsWith("/api/v1/seats/")) {
+      if (ownerKind !== "TENANT") return error(400, "INVALID_REQUEST");
+      const seats = seatsByOwner.get(ownerId) ?? new Map();
+      seatsByOwner.set(ownerId, seats);
+      const seatLimit = active ? quote(active.planId).entitlements.seatLimit : null;
+      if (request.method === "GET") {
+        return response({ ...subject, subscriptionActive: Boolean(active), seatLimit,
+          usedSeats: seats.size, mySeatAssigned: seats.has(userId),
+          items: [...seats.values()].filter(seat => canManage || seat.userId === userId),
+        });
+      }
+      if (!canManage) return error(403, "FORBIDDEN");
+      const key = request.headers.get("Idempotency-Key");
+      if (!key) return error(400, "INVALID_REQUEST");
+      const saved = receipts.get(key);
+      if (saved) return response(saved.data, saved.status);
+      if (path === "/api/v1/seats") {
+        if (!seatLimit) return error(409, "SUBSCRIPTION_REQUIRED");
+        if (seats.size >= seatLimit) return error(409, "SEAT_LIMIT_REACHED");
+        const { userId: target } = await request.json();
+        const seat = { seatId: "seat-" + key, userId: target, assignedBy: userId, assignedAt: now, version: 1 };
+        seats.set(target, seat);
+        receipts.set(key, { data: seat, status: 201 });
+        return response(seat, 201);
+      }
+      const target = decodeURIComponent(path.split("/").at(-2));
+      const seat = seats.get(target);
+      if (!seat) return error(404, "NOT_FOUND");
+      seats.delete(target);
+      const revoked = { ...seat, status: "REVOKED", revokedAt: now, version: seat.version + 1 };
+      receipts.set(key, { data: revoked, status: 200 });
+      return response(revoked);
     }
     if (!path.startsWith("/api/v1/orders")) return error(404, "NOT_FOUND");
     if (!canManage) return error(403, "FORBIDDEN");
@@ -123,6 +163,8 @@ export function billingBrowserFixture(verify, shared) {
     };
     if (!id) {
       const input = await request.json();
+      const plan = quote(input.planId);
+      if (!plan) return error(404, "NOT_FOUND");
       const result = {
         ...subject, ...input, id: "qa-order-" + (orders.size + 1), actorUserId: userId,
         planVersion: plan.planVersion, currency: plan.currency,

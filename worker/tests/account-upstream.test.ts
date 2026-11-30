@@ -28,7 +28,7 @@ export class BillingInternal extends WorkerEntrypoint {
     if (path === '/api/v1/future-resource' && request.method === 'PATCH') {
       return Response.json({ data: { query: url.search.slice(1), body: await request.text() } })
     }
-    const allowedPaths = /^[/]api[/]v1[/](credits[/](balance|ledger)|catalog[/]plans|subscriptions|entitlements[/]check|orders([/][A-Za-z0-9.-]+([/](mock-pay|refund))?)?)$/
+    const allowedPaths = /^[/]api[/]v1[/](credits[/](balance|ledger)|catalog[/]plans|subscriptions|entitlements[/]check|seats([/][A-Za-z0-9.-]+[/]revoke)?|orders([/][A-Za-z0-9.-]+([/](mock-pay|refund))?)?)$/
     if (!allowedPaths.test(path)) return error(404, 'NOT_FOUND')
     const keys = [...url.searchParams.keys()]
     const page = request.method === 'GET' &&
@@ -78,6 +78,10 @@ export class BillingInternal extends WorkerEntrypoint {
       return new Response('{', { headers: { 'Content-Type': 'application/json' } })
     }
     const ownerFields = { product: subject.product, ownerKind: owner.kind, ownerId: owner.id }
+    if (path.startsWith('/api/v1/seats') && request.method === 'POST') {
+      return reply({ ...ownerFields, path, body: await request.json(), key: headers.get('Idempotency-Key') },
+        path.endsWith('/revoke') ? 200 : 201)
+    }
     if (path === '/api/v1/credits/balance') {
       const available = owner.kind === 'USER' ? 100 : owner.id === 'team-one' ? 500 : 250
       return reply({ ...ownerFields, available, currentCreditPeriod: null })
@@ -336,6 +340,29 @@ test('account Billing routes reuse HttpOnly login and enforce current Auth ident
     (await call(browser, '/billing/entitlements/check' + teamTwo, { body: {} })).data.path,
     '/api/v1/entitlements/check',
   )
+  assert.equal((await call(browser, '/billing/seats' + teamOne)).data.path, '/api/v1/seats')
+  for (const [suffix, expectedRoute, body, status] of [
+    ['/seats', '/api/v1/seats', { userId: 'fixture-member' }, 201],
+    ['/seats/fixture-member/revoke', '/api/v1/seats/{id}/revoke', {}, 200],
+  ] as const) {
+    const key = 'seat.route.' + status
+    const result = await call(
+      browser,
+      '/billing' + suffix + teamOne,
+      {
+        body,
+        headers: { 'Idempotency-Key': key, 'X-Request-Id': key },
+      },
+      status,
+    )
+    assert.equal(result.data.path, '/api/v1' + suffix)
+    assert.deepEqual(result.data.body, body)
+    assert.equal(result.data.key, key)
+    const event = await logs.waitFor(
+      (item) => item.event === 'auth.upstream.request' && item.request_id === key,
+    )
+    assert.equal(event.route, expectedRoute)
+  }
   assert.equal(await activity(), initialActivity)
   assert.deepEqual(
     (await call(browser, orders + teamOne + '&limit=2&cursor=1700000000000%3Ao.1')).data,

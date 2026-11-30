@@ -170,7 +170,7 @@
 .billing-panel .billing-future-locked p { margin: 0; font-size: 13px; color: #3d4d7c; }
 .billing-panel .billing-readonly-plans { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .billing-panel .billing-readonly-plans li {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
   padding: 10px 14px; border-radius: 9px; background: #fafafb; border: 1px solid var(--line); font-size: 13px;
 }
 .billing-panel .billing-readonly-plans span { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -310,3 +310,18 @@
   .billing-panel .billing-facts div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
   .billing-panel .billing-dialog-facts dd { text-align: left; }
 }
+
+.billing-seat-form,
+.billing-seat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.billing-seats > .billing-card-sub,
+.billing-seats > .billing-seat-form,
+.billing-seats > .billing-refresh,
+.billing-seat-list { margin-top: 12px; }
+.billing-seat-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.billing-seat-confirm { padding: 20px; }

@@ -11,6 +11,13 @@ export interface BillingSubject {
   ownerId: string;
 }
 
+export interface BillingEntitlements {
+  syncEnabled: boolean;
+  storageLimitBytes: number;
+  historyRetentionDays: number;
+  seatLimit: number | null;
+}
+
 export interface BillingPlan {
   planId: string;
   planVersion: number;
@@ -21,6 +28,7 @@ export interface BillingPlan {
   monthlyPriceMinor: number;
   yearlyPriceMinor: number;
   monthlyCredits: number;
+  entitlements: BillingEntitlements;
 }
 
 export interface CreateBillingOrder {
@@ -64,6 +72,7 @@ export interface BillingSubscriptionPeriod {
   planName: string;
   interval: BillingInterval;
   monthlyCredits: number;
+  entitlements: BillingEntitlements;
 }
 
 export interface BillingSubscription extends BillingSubject {
@@ -107,7 +116,26 @@ export interface BillingPage<T> {
 export interface BillingEntitlement {
   active: boolean;
   planId: string | null;
+  planVersion: number | null;
   endsAt: number | null;
+  seatAssigned: boolean;
+  entitlements: BillingEntitlements | null;
+}
+
+export interface BillingSeat {
+  seatId: string;
+  userId: string;
+  assignedBy: string;
+  assignedAt: number;
+  version: number;
+}
+
+export interface BillingSeatsSummary extends BillingSubject {
+  subscriptionActive: boolean;
+  seatLimit: number | null;
+  usedSeats: number;
+  mySeatAssigned: boolean;
+  items: BillingSeat[];
 }
 
 export type BillingReply<T> =

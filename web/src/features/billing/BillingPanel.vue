@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BillingConfirmDialog from "./BillingConfirmDialog.vue";
+import BillingSeatsCard from "./BillingSeatsCard.vue";
 import BillingHistoryCard from "./BillingHistoryCard.vue";
 import BillingPlanCatalog from "./BillingPlanCatalog.vue";
 import BillingSubscriptionCard from "./BillingSubscriptionCard.vue";
@@ -59,6 +60,7 @@ const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone,
       <BillingPlanCatalog v-if="!tenantDisabled" />
 
       <!-- Tabbed & Filterable Orders / Credit Ledger Card -->
+      <BillingSeatsCard v-if="tenantId" :client="client" :tenant-id="tenantId" />
       <BillingHistoryCard />
     </template>
 
