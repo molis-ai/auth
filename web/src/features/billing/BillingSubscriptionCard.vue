@@ -2,7 +2,8 @@
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
-const { loading, canManage, credits, localTime, errors, subscription, interval, intervalName } = billingPanelContext.use();
+defineProps<{ tenantDisabled?: boolean }>();
+const { loading, canManage, canReadOrders, credits, localTime, errors, subscription, intervalName } = billingPanelContext.use();
 </script>
 <template>
   <section class="billing-card billing-subscription" aria-label="订阅服务">
@@ -13,9 +14,9 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
           已付至 {{ localTime(subscription.paidThroughAt) }}
         </p>
       </div>
-      <span v-if="subscription" class="billing-pill" :class="subscription.currentPeriod ? 'is-success' : 'is-neutral'">
+      <span v-if="subscription" class="billing-pill" :class="subscription.currentPeriod && !tenantDisabled ? 'is-success' : 'is-neutral'">
         <span class="billing-pill-dot" aria-hidden="true" />
-        {{ subscription.currentPeriod ? "生效中" : "未订阅" }}
+        {{ tenantDisabled ? "已停用" : subscription.currentPeriod ? "生效中" : "未订阅" }}
       </span>
     </div>
 
@@ -29,7 +30,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
         <div class="billing-timeline-node is-active">
           <div class="billing-timeline-kicker">
             <span>当前服务期</span>
-            <span class="billing-pill is-success is-compact">使用中</span>
+            <span v-if="!tenantDisabled" class="billing-pill is-success is-compact">使用中</span>
           </div>
           <p class="billing-feature">{{ subscription.currentPeriod.planName }}</p>
           <p class="billing-node-meta">{{ intervalName(subscription.currentPeriod.interval) }} · 每月 {{ credits.format(subscription.currentPeriod.monthlyCredits) }} Credit</p>
@@ -49,7 +50,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
           <dl class="billing-facts">
             <div><dt>下期开始</dt><dd>{{ localTime(subscription.futurePeriod.startsAt) }}</dd></div>
             <div><dt>下期结束</dt><dd>{{ localTime(subscription.futurePeriod.endsAt) }}</dd></div>
-            <div v-if="canManage && subscription.futurePeriod.orderId"><dt>关联订单</dt><dd class="billing-mono">{{ subscription.futurePeriod.orderId }}</dd></div>
+            <div v-if="canReadOrders && subscription.futurePeriod.orderId"><dt>关联订单</dt><dd class="billing-mono">{{ subscription.futurePeriod.orderId }}</dd></div>
           </dl>
         </div>
 
@@ -59,7 +60,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
             <span class="billing-muted-tag">未预购</span>
           </div>
           <p class="billing-node-empty-title">{{ canManage ? "可提前续购一期" : "暂无下期续费" }}</p>
-          <p class="billing-node-meta">
+          <p v-if="!tenantDisabled" class="billing-node-meta">
             {{ canManage ? "续费期将无缝衔接在当前到期时刻之后；下期生效前支持自助整笔退款。" : "团队所有者或管理员可在当前服务期到期前提前续购一期。" }}
           </p>
         </div>
@@ -67,7 +68,7 @@ const { loading, canManage, credits, localTime, errors, subscription, interval, 
 
       <div v-else class="billing-empty-inline">
         <p class="billing-empty-title">暂无生效套餐</p>
-        <p class="billing-empty-desc">
+        <p v-if="!tenantDisabled" class="billing-empty-desc">
           {{ canManage ? "可在下方直接选购套餐，支付成功后立即生效并到账首月 Credit。" : "请联系团队所有者或管理员开通团队套餐。" }}
         </p>
       </div>

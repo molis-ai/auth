@@ -53,7 +53,7 @@ const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone,
       <BillingBalanceCard />
 
       <!-- Subscription Service Period Timeline Card -->
-      <BillingSubscriptionCard />
+      <BillingSubscriptionCard :tenant-disabled="tenantDisabled" />
 
       <!-- Plan Purchase / Renewal Card -->
       <BillingPlanCatalog v-if="!tenantDisabled" />

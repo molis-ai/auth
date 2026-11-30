@@ -451,6 +451,8 @@ try {
   await selectLedger("账单验收团队");
   await waitText(".billing-readonly-banner", "该团队已停用");
   await waitText(".billing-orders", teamPending.id);
+  await waitText(".billing-subscription .billing-card-head", "已停用");
+  assert.equal(await page.evaluate(includes(".billing-subscription", "管理员可在当前服务期到期前提前续购")), false);
   await assertAbsent(".billing-purchase");
   await assertAbsent(".billing-order-actions");
   await openHistoryTab("Credit 流水");
