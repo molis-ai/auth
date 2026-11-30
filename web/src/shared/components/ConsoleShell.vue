@@ -10,7 +10,7 @@ const props = defineProps<{
   busy: boolean;
   currentPage: string;
 }>();
-const emit = defineEmits<{ navigate: [page: string]; logout: [] }>();
+const emit = defineEmits<{ navigate: [page: string]; prefetch: [page: string]; logout: [] }>();
 
 const workbenchItems = [
   { id: "account", label: "个人资料" },
@@ -54,6 +54,8 @@ const navigationGroups = computed(() => [
               type="button"
               :aria-current="currentPage === id ? 'page' : undefined"
               :disabled="busy"
+              @pointerenter="emit('prefetch', id)"
+              @focus="emit('prefetch', id)"
               @click="emit('navigate', id)"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">

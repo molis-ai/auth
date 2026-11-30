@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { readPages } from "../../shared/api/read-pages.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
@@ -247,7 +248,7 @@ onBeforeUnmount(() => {
               <span class="pu-user-meta">{{ user.email ?? "未绑定邮箱" }}</span>
             </span>
           </button>
-          <p v-if="usersLoading && !users.length" class="pu-list-hint" role="status">正在读取用户…</p>
+          <LoadingSkeleton v-if="usersLoading && !users.length" variant="list" :rows="4" label="正在读取用户…" />
           <p v-else-if="search.trim() && !users.length" class="pu-list-hint">没有匹配的用户</p>
           <button v-if="nextCursor" type="button" :disabled="usersLoading" @click="load(true)">加载更多用户</button>
         </div>
@@ -336,7 +337,8 @@ onBeforeUnmount(() => {
             </section>
           </template>
 
-          <p v-else-if="!busy && !message" class="pu-card pu-empty">暂无平台用户</p>
+          <LoadingSkeleton v-else-if="(usersLoading || busy) && !message" variant="page" label="正在读取用户详情…" />
+          <p v-else-if="!message" class="pu-card pu-empty">暂无平台用户</p>
         </div>
       </div>
     </div>

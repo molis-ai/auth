@@ -5,9 +5,16 @@ import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AccountClient, AccountView } from "../../shared/api/account-client.ts";
 import type { LoginMethod } from "./login-method.ts";
 
-const AccountSecurityEditor = lazyComponent(() => import("./AccountSecurityEditor.vue"));
-const AccountPassword = lazyComponent(() => import("./AccountPassword.vue"));
-const AccountSessions = lazyComponent(() => import("./AccountSessions.vue"));
+const passwordLoader = () => import("./AccountPassword.vue");
+const sessionsLoader = () => import("./AccountSessions.vue");
+const AccountSecurityEditor = lazyComponent(() => import("./AccountSecurityEditor.vue"), { variant: "section", rows: 3 });
+const AccountPassword = lazyComponent(passwordLoader, { variant: "section", rows: 4 });
+const AccountSessions = lazyComponent(sessionsLoader, { variant: "table", rows: 4 });
+
+function prefetchSecurityTab(id: string) {
+  if (id === "password") void passwordLoader().catch(() => undefined);
+  else if (id === "sessions") void sessionsLoader().catch(() => undefined);
+}
 
 const { client, run, mutate, submitBusyWrite, discard, expireWithToast } = useAccountContext();
 const props = defineProps<{
@@ -161,6 +168,8 @@ defineExpose({ cancelSecurity, resetPage });
                 class="security-rail-btn" data-local-hover
                 :aria-current="securityTab === id ? 'page' : undefined"
                 :disabled="busy"
+                @pointerenter="prefetchSecurityTab(id)"
+                @focus="prefetchSecurityTab(id)"
                 @click.stop="selectSecurityTab(id)"
               >{{ label }}</button>
               <span class="security-rail-sub">{{ sub }}</span>

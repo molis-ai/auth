@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { pendingPageContext } from "./use-pending.ts";
 
 const { transfers, loading, showTransfers, transfersLoading, moreTransfers, errors, read, loadTransfers, handleTransferClick, transferRows, busy } = pendingPageContext.use();
@@ -21,7 +22,7 @@ const { transfers, loading, showTransfers, transfersLoading, moreTransfers, erro
       <button type="button" class="pending-btn" @click="errors.transfers.retry()">重试</button>
     </div>
 
-    <p v-else-if="transfersLoading && !transfers.length" class="pending-loading" role="status">正在加载所有权交接…</p>
+    <LoadingSkeleton v-else-if="transfersLoading && !transfers.length" class="pending-loading" variant="rows" :rows="2" label="正在加载所有权交接…" />
 
     <div v-if="transfers.length" class="pending-list">
       <div

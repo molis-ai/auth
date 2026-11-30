@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { readPages } from "../../shared/api/read-pages.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
@@ -186,7 +187,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <p v-else-if="!loaded && busy" class="pc-empty" role="status">正在读取客户端…</p>
+      <LoadingSkeleton v-else-if="!loaded && busy" variant="section" :rows="3" label="正在读取客户端…" />
       <p v-else-if="loaded" class="pc-empty">该应用下暂无已登记的登录客户端。</p>
     </section>
 

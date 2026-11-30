@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { roleLabel } from "../../shared/format/role-label.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
@@ -174,7 +175,7 @@ onBeforeUnmount(() => {
           <p class="billing-rail-label">
             团队账本<span v-if="tenants.length">（{{ tenants.length }}）</span>
           </p>
-          <p v-if="tenantsLoading && tenants.length === 0" class="billing-rail-hint" role="status">正在读取团队…</p>
+          <LoadingSkeleton v-if="tenantsLoading && tenants.length === 0" variant="list" :rows="3" label="正在读取团队…" />
           <div v-else-if="tenantsError && tenants.length === 0" class="billing-rail-error" role="alert">
             <span>{{ tenantsError }}</span>
             <button type="button" @click="loadTenants(false)">重试</button>

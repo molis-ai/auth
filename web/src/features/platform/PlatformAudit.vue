@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
-const AuditEventDrawer = lazyComponent(() => import("./AuditEventDrawer.vue"));
+const AuditEventDrawer = lazyComponent(() => import("./AuditEventDrawer.vue"), { silent: true });
 import PlatformAuditTable from "./PlatformAuditTable.vue";
 import PlatformAuditFilters from "./PlatformAuditFilters.vue";
 import PlatformAuditCategories from "./PlatformAuditCategories.vue";

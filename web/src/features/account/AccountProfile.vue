@@ -7,7 +7,7 @@ import { AccountClient, AuthError, type AccountView } from '../../shared/api/acc
 import { accountErrorMessage } from '../../shared/api/errors.ts';
 import './profile.css';
 
-const AvatarCropper = lazyComponent(() => import('./AvatarCropper.vue'));
+const AvatarCropper = lazyComponent(() => import('./AvatarCropper.vue'), { silent: true });
 const { client } = useAccountContext();
 const props = defineProps<{
   user: NonNullable<AccountView['user']>;

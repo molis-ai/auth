@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors } = billingPanelContext.use();
@@ -11,7 +12,7 @@ const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, c
         {{ balance?.currentCreditPeriod ? `本期到期：${localTime(balance.currentCreditPeriod.expiresAt)}` : "未激活月度额度" }}
       </span>
     </div>
-    <p v-if="loading.has('balance')" class="billing-loading" role="status">正在读取余额…</p>
+    <LoadingSkeleton v-if="loading.has('balance')" variant="section" :rows="3" label="正在读取余额…" />
     <div v-else-if="errors.balance" class="billing-issue" role="alert">
       <span>{{ errors.balance.message }}</span>
       <button type="button" @click="errors.balance.retry">重试余额</button>

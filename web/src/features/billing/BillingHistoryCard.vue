@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime, errors, money, interval, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderPlanName, viewerId } = billingPanelContext.use();
@@ -76,7 +77,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           </div>
         </li>
       </ul>
-      <p v-if="loading.has('orders')" class="billing-loading billing-padded" role="status">正在读取订单…</p>
+      <LoadingSkeleton v-if="loading.has('orders')" class="billing-padded" variant="rows" :rows="orderRows.length ? 2 : 3" label="正在读取订单…" />
       <div v-else-if="errors.orders" class="billing-issue billing-padded" role="alert">
         <span>{{ errors.orders.message }}</span>
         <button type="button" @click="errors.orders.retry">重试订单</button>
@@ -114,7 +115,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, localTime,
           </div>
         </li>
       </ul>
-      <p v-if="loading.has('ledger')" class="billing-loading billing-padded" role="status">正在读取流水…</p>
+      <LoadingSkeleton v-if="loading.has('ledger')" class="billing-padded" variant="rows" :rows="visibleLedger.length ? 2 : 3" label="正在读取流水…" />
       <div v-else-if="errors.ledger" class="billing-issue billing-padded" role="alert">
         <span>{{ errors.ledger.message }}</span>
         <button type="button" @click="errors.ledger.retry">重试流水</button>

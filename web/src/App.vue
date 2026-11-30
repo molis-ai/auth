@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { lazyComponent } from "./shared/components/lazy-component.ts";
+import LoadingSkeleton from "./shared/components/LoadingSkeleton.vue";
 import { onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from "vue";
 import { reportBrowserError } from "./shared/telemetry.ts";
 import AuthEntry from "./features/auth-entry/AuthEntry.vue";
@@ -8,16 +9,41 @@ import { entryText } from "./features/auth-entry/entry-copy.ts";
 import { entryLanguage } from "./features/auth-entry/entry-preferences.ts";
 import { useAccountSession } from "./app/use-account-session.ts";
 import { provideAccountContext } from "./shared/api/account-context.ts";
-const ConsoleShell = lazyComponent(() => import("./shared/components/ConsoleShell.vue"));
-const AccountProfile = lazyComponent(() => import("./features/account/AccountProfile.vue"));
-const AccountSecurityPage = lazyComponent(() => import("./features/account/AccountSecurityPage.vue"));
-const PlatformUsers = lazyComponent(() => import("./features/platform/PlatformUsers.vue"));
-const PlatformTenants = lazyComponent(() => import("./features/platform/PlatformTenants.vue"));
-const PlatformAudit = lazyComponent(() => import("./features/platform/PlatformAudit.vue"));
-const PlatformApplicationsPage = lazyComponent(() => import("./features/platform/PlatformApplicationsPage.vue"));
-const PendingPage = lazyComponent(() => import("./features/team/PendingPage.vue"));
-const TenantPage = lazyComponent(() => import("./features/team/TenantPage.vue"));
-const BillingCenterPage = lazyComponent(() => import("./features/billing/BillingCenterPage.vue"));
+
+const shellLoader = () => import("./shared/components/ConsoleShell.vue");
+const pageLoaders = {
+  account: () => import("./features/account/AccountProfile.vue"),
+  security: () => import("./features/account/AccountSecurityPage.vue"),
+  users: () => import("./features/platform/PlatformUsers.vue"),
+  "platform-tenants": () => import("./features/platform/PlatformTenants.vue"),
+  audit: () => import("./features/platform/PlatformAudit.vue"),
+  applications: () => import("./features/platform/PlatformApplicationsPage.vue"),
+  pending: () => import("./features/team/PendingPage.vue"),
+  tenants: () => import("./features/team/TenantPage.vue"),
+  subscriptions: () => import("./features/billing/BillingCenterPage.vue"),
+} as const;
+
+type ConsolePage = keyof typeof pageLoaders;
+
+const ConsoleShell = lazyComponent(shellLoader, { variant: "shell", delay: 0 });
+const AccountProfile = lazyComponent(pageLoaders.account, { variant: "page" });
+const AccountSecurityPage = lazyComponent(pageLoaders.security, { variant: "page" });
+const PlatformUsers = lazyComponent(pageLoaders.users, { variant: "workspace" });
+const PlatformTenants = lazyComponent(pageLoaders["platform-tenants"], { variant: "workspace" });
+const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "table" });
+const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { variant: "workspace" });
+const PendingPage = lazyComponent(pageLoaders.pending, { variant: "workspace" });
+const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "workspace" });
+const BillingCenterPage = lazyComponent(pageLoaders.subscriptions, { variant: "workspace" });
+
+function preloadPage(target: string) {
+  if (!(target in pageLoaders)) return;
+  void pageLoaders[target as ConsolePage]().catch(() => undefined);
+}
+function preloadConsole(target: string) {
+  void shellLoader().catch(() => undefined);
+  preloadPage(target);
+}
 const environmentLabel = document.querySelector<HTMLMetaElement>('meta[name="molis-environment"]')?.content;
 const toast = ref("");
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,6 +85,12 @@ provideAccountContext({
   client, mutate, submitWrite, submitBusyWrite, discard, run, expireAccount, expireWithToast,
 });
 
+if (location.pathname === "/console") preloadConsole(initial.target);
+
+watch(() => account.value?.state, state => {
+  if (state === "AUTHENTICATED") preloadConsole(page.value);
+}, { flush: "sync" });
+
 watch(() => account.value?.user?.userId, (id, previous) => {
   if (id && id !== previous && page.value === "security") void run(refreshLoginMethods);
 });
@@ -79,6 +111,7 @@ function resetConsole() {
 
 async function navigate(target: string, subjectId?: string, updateHistory = true) {
   if (!consolePages.has(target)) return;
+  preloadPage(target);
   const version = ++navigationVersion;
   await securityPage.value?.cancelSecurity();
   if (version !== navigationVersion) return;
@@ -120,13 +153,14 @@ function openPlatformTenant(tenantId: string) {
   <AuthEntryShell v-if="account?.state !== 'AUTHENTICATED'" :show-chrome="onLoginEntry || !starting" v-slot="{ language, t }">
     <component :is="onLoginEntry ? 'section' : 'main'" v-if="starting" class="session-startup" :class="{ 'panel login-panel': onLoginEntry }" :aria-label="onLoginEntry ? t('登录') : undefined">
       <div v-if="onLoginEntry" class="login-welcome"><p>{{ t('欢迎回来') }}</p></div>
-      <div v-if="startup === 'error'" :class="{ 'entry-content entry-load-error': onLoginEntry }">
-        <p role="alert" :class="{ 'notice error': onLoginEntry }">{{ t('账号服务暂时不可用，请稍后再试。') }}</p>
+      <div v-if="startup === 'error'" :class="onLoginEntry ? 'entry-content entry-load-error' : 'session-startup-error'">
+        <p role="alert" class="notice error">{{ t('账号服务暂时不可用，请稍后再试。') }}</p>
         <button type="button" :class="{ 'entry-primary': onLoginEntry }" @click="initializeSession">{{ t('重试') }}</button>
       </div>
-      <p v-else :class="{ 'entry-content entry-login-content': onLoginEntry }" role="status">
-        <span :class="{ 'visually-hidden': onLoginEntry }">{{ t('正在检查登录状态…') }}</span>
+      <p v-else-if="onLoginEntry" class="entry-content entry-login-content" role="status">
+        <span class="visually-hidden">{{ t('正在检查登录状态…') }}</span>
       </p>
+      <LoadingSkeleton v-else variant="shell" :label="t('正在检查登录状态…')" />
     </component>
     <AuthEntry v-else :key="accountScope" :client="client" :busy="busy" :language="language" :prefetched-capabilities="prefetchedCapabilities" @authenticating="authenticating = $event" @complete="loggedIn" />
   </AuthEntryShell>
@@ -137,6 +171,7 @@ function openPlatformTenant(tenantId: string) {
     :busy="busy"
     :current-page="page"
     @navigate="navigate"
+    @prefetch="preloadPage"
     @logout="logout()"
   >
     <div class="workspace-body">

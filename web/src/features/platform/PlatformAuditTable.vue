@@ -1,12 +1,11 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { platformAuditContext } from "./use-platform-audit.ts";
 
 const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, resetFilters, isFiltered, auditActorLabel, auditOperationMeta, targetKindTone, eventRows } = platformAuditContext.use();
 </script>
 <template>
-  <div v-if="busy && !allEvents.length" class="pa-empty-state" role="status">
-    <div class="pa-empty-title">正在读取平台审计日志…</div>
-  </div>
+  <LoadingSkeleton v-if="busy && !allEvents.length" variant="table" :rows="5" label="正在读取平台审计日志…" />
 
   <template v-else-if="allEvents.length">
     <div class="pa-table-wrap">

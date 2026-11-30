@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { tenantMembersContext } from "./use-tenant-members.ts";
 
 const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
@@ -35,7 +36,7 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
           </tr>
         </thead>
         <tbody>
-          <tr v-if="loading"><td colspan="4" class="tm-empty" data-collection-status>正在加载成员…</td></tr>
+          <tr v-if="loading"><td colspan="4" class="tm-empty" data-collection-status><LoadingSkeleton variant="rows" :rows="4" label="正在加载成员…" /></td></tr>
           <tr v-else-if="!rows.length">
             <td colspan="4" class="tm-empty" data-collection-status>
               {{ query || roleFilter !== 'ALL' ? '没有匹配的成员' : active ? '暂无成员' : '团队已停用' }}

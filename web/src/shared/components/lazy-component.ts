@@ -1,20 +1,41 @@
 import { defineAsyncComponent, defineComponent, h, shallowRef, type AsyncComponentLoader, type Component } from "vue";
 
 import { reportBrowserError } from "../telemetry.ts";
+import LoadingSkeleton, { type SkeletonVariant } from "./LoadingSkeleton.vue";
 
-export function lazyComponent<T extends Component>(loader: AsyncComponentLoader<T>) {
+export interface LazyComponentOptions {
+  variant?: SkeletonVariant;
+  label?: string;
+  rows?: number;
+  delay?: number;
+  silent?: boolean;
+}
+
+export function lazyComponent<T extends Component>(
+  loader: AsyncComponentLoader<T>,
+  options: LazyComponentOptions = {},
+) {
   const retryLoad = shallowRef<() => void>();
   const status = defineComponent({
-    setup: () => () => retryLoad.value
-      ? h("div", { role: "alert" }, [
+    setup: () => () => {
+      if (retryLoad.value) {
+        return h("div", { class: "lazy-load-error", role: "alert" }, [
           h("p", "页面内容加载失败。"),
           h("button", { type: "button", onClick: () => retryLoad.value?.() }, "重试"),
-        ])
-      : h("p", { role: "status" }, "正在加载…"),
+        ]);
+      }
+      if (options.silent) return null;
+      return h(LoadingSkeleton, {
+        variant: options.variant ?? "page",
+        label: options.label ?? "正在加载…",
+        rows: options.rows,
+      });
+    },
   });
   return defineAsyncComponent({
     loader,
     loadingComponent: status,
+    delay: options.delay ?? 120,
     onError: (error, retry) => {
       reportBrowserError("chunk_load", error);
       retryLoad.value = () => {

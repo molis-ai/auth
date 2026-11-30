@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, ownerName } = billingPanelContext.use();
@@ -37,7 +38,7 @@ const { ownerKind, saving, openingOrder, loading, canManage, credits, errors, su
       </div>
     </div>
 
-    <p v-if="loading.has('catalog')" class="billing-loading" role="status">正在读取套餐…</p>
+    <LoadingSkeleton v-if="loading.has('catalog')" variant="section" :rows="4" label="正在读取套餐…" />
     <div v-else-if="errors.catalog" class="billing-issue" role="alert">
       <span>{{ errors.catalog.message }}</span>
       <button type="button" @click="errors.catalog.retry">重试套餐</button>

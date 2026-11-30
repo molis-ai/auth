@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
-const BillingPanel = lazyComponent(() => import('../billing/index.ts'));
+const BillingPanel = lazyComponent(() => import('../billing/index.ts'), { variant: "page" });
 import TenantMemberDialog from "./TenantMemberDialog.vue";
 import TenantMemberTable from "./TenantMemberTable.vue";
 import { tenantMembersContext, useTenantMembers, type Props, type Events } from "./use-tenant-members.ts";

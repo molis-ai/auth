@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { platformTenantsContext } from "./use-platform-tenants.ts";
 
 const { canCreate, tenantCollection, tenants, nextCursor, loadingMore, directoryLoading, busy, selectedTenant, search, statusFilter, dialogs, hasFilters, tenantOwner, selectTenant, reportError, run, load } = platformTenantsContext.use();
@@ -112,7 +113,7 @@ const { canCreate, tenantCollection, tenants, nextCursor, loadingMore, directory
         </span>
       </button>
 
-      <p v-if="(busy || directoryLoading) && !tenants.length" class="pt-list-hint" role="status">正在读取团队目录…</p>
+      <LoadingSkeleton v-if="(busy || directoryLoading) && !tenants.length" variant="list" :rows="4" label="正在读取团队目录…" />
       <p v-else-if="!tenants.length" class="pt-list-hint">
         {{ hasFilters ? "未找到匹配的团队" : "当前平台尚未创建任何团队" }}
       </p>

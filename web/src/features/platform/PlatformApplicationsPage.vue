@@ -2,11 +2,12 @@
 import { readPages } from "../../shared/api/read-pages.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 
-const PlatformClients = lazyComponent(() => import("./PlatformClients.vue"));
+const PlatformClients = lazyComponent(() => import("./PlatformClients.vue"), { variant: "section", rows: 3 });
 const { client, run, submitWrite, submitBusyWrite, mutate, discard, expireAccount, expireWithToast } = useAccountContext();
 const props = defineProps<{
   capabilities: string[];
@@ -155,12 +156,14 @@ function editApplication() {
               </span>
             </span>
           </button>
-          <p v-if="applicationSearch.trim() && !filteredApplications.length" class="app-list-hint">没有匹配的应用</p>
+          <LoadingSkeleton v-if="busy && !applications.length" variant="list" :rows="3" label="正在读取应用…" />
+          <p v-else-if="applicationSearch.trim() && !filteredApplications.length" class="app-list-hint">没有匹配的应用</p>
         </div>
       </aside>
 
       <div class="applications-detail">
-        <p v-if="!selectedApplication && !busy" class="app-list-hint">暂无可管理的应用</p>
+        <LoadingSkeleton v-if="!selectedApplication && busy" variant="page" label="正在读取应用详情…" />
+        <p v-else-if="!selectedApplication" class="app-list-hint">暂无可管理的应用</p>
         <div v-if="selectedApplication" class="applications-detail-inner">
           <header class="app-page-head">
             <div class="app-head-left">
