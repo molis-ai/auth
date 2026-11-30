@@ -14,6 +14,7 @@ export type Props = {
   client: AccountClient;
   viewerId: string;
   billingEnabled: boolean;
+  billingDenied: boolean;
   tenant: Tenant;
   members: Member[];
   loading: boolean;
@@ -32,6 +33,7 @@ export type Events = {
   left: [tenantId: string];
   expired: [error: unknown];
   orderAccessDenied: [];
+  revalidateTenant: [];
   openBilling: [tenantId: string];
   previous: [];
   next: [];

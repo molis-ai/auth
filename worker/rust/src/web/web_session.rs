@@ -53,6 +53,7 @@ fn central_failure(status: u16, code: &str) -> Failure {
         "RATE_LIMITED",
         "OWNER_TRANSFER_REQUIRED",
         "NOT_FOUND",
+        "TENANT_DISABLED",
         "POLICY_MISMATCH",
         "CAPACITY_CONFLICT",
     ];

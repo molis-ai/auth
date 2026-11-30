@@ -93,17 +93,27 @@ async function loadTenants(append = false) {
       cachedDirectory.value = client.hasCachedRead("/tenants?limit=20");
       await tenantDirectory.first("/tenants", 20, { revalidate: true });
     }
-    if (lifetime.signal.aborted) return;
     const key = selectedKey.value;
-    if (key !== "personal") {
-      const listed = tenants.value.find(tenant => tenant.tenantId === key);
-      if (listed) {
-        focusedTenant.value = listed;
-        validatedSubject.value = key;
-      } else {
+    if (lifetime.signal.aborted || key === "personal") return;
+    const findListed = () => tenants.value.find(tenant => tenant.tenantId === key);
+    let listed = findListed();
+    if (!listed) {
+      try {
         await validateTenant(key, lifetime.signal);
+        return;
+      } catch (error) {
+        if (!(error instanceof AuthError && error.code === "TENANT_DISABLED")) throw error;
+        // A full-screen link can target a disabled team beyond the first directory page.
+        while (!listed && selectedKey.value === key && !lifetime.signal.aborted &&
+          moreTenants.value && await tenantDirectory.more()) {
+          listed = findListed();
+        }
+        if (lifetime.signal.aborted || selectedKey.value !== key) return;
+        if (!listed) throw error;
       }
     }
+    focusedTenant.value = listed;
+    validatedSubject.value = key;
   } catch (error) {
     if (lifetime.signal.aborted || (error instanceof AuthError && error.code === "CANCELLED")) return;
     if (error instanceof AuthError && error.status === 401) {
@@ -115,7 +125,7 @@ async function loadTenants(append = false) {
 }
 
 watch([selectedKey, cachedDirectory, tenantDisabled], async ([key, cached, disabled], _, onCleanup) => {
-  if (!cached || key === "personal" || disabled || validatedSubject.value === key) return;
+  if (!cached || key === "personal" || disabled || !selectedTenant.value || validatedSubject.value === key) return;
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   try {

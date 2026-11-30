@@ -444,11 +444,24 @@ try {
   assert.deepEqual(trace.slice(retryTraceStart).map(item => item.path), ["/credits/balance"]);
   await run(authDb, "UPDATE auth_tenant SET status='DISABLED' WHERE id=?", managerTeam);
   await click("刷新账单");
-  await waitText(".billing-panel > [role=alert]", "团队已停用");
-  await assertAbsent(".billing-credit");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
   assert.ok(trace.some(item => item.code === "TENANT_DISABLED" && item.status === 403));
-  await nav("订阅与账单");
-  await selectLedger("账单验收团队");
+  await nav("个人资料");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await waitText(".tm-heading", "已停用");
+  const disabledDetailFromTeam = tenantDetails.length;
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  assert.ok(tenantDetails.slice(disabledDetailFromTeam).includes(managerTeam));
+  await assertAbsent(".tm-billing-body .billing-order-actions");
+  await openHistoryTab("Credit 流水");
+  await waitText(".tm-billing-body .billing-ledger", "发放");
+  await click("账单中心全屏查看 →");
+  await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
+  console.log("PASS disabled owner opens read-only history from My Teams and expands the same ledger");
   await waitText(".billing-readonly-banner", "该团队已停用");
   await waitText(".billing-orders", teamPending.id);
   await waitText(".billing-subscription .billing-card-head", "已停用");
@@ -568,14 +581,41 @@ try {
   await waitText(".billing-panel > [role=alert]", "团队已停用");
   await assertAbsent(".billing-orders");
   await assertAbsent(".billing-credit");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-card [role=alert]", "仅团队所有者和管理员");
+  await assertAbsent(panel);
+  await assertAbsent(".tm-topbar-action");
   await run(authDb, "UPDATE auth_tenant_membership SET role='ADMIN' WHERE tenant_id=? AND user_id=?", managerTeam, admin);
   await nav("个人资料");
-  await nav("订阅与账单");
-  await selectLedger("账单验收团队");
-  await waitText(".billing-readonly-banner", "该团队已停用");
+  await nav("团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
   await waitText(".billing-orders", teamPending.id);
   await assertAbsent(".billing-order-actions");
   console.log("PASS disabled team hides history for MEMBER and keeps history for ADMIN");
+
+  // The console link preserves a disabled team even when its entry is on page two.
+  for (let index = 0; index < 20; index++) {
+    const id = "0-browser-ledger-" + index;
+    await run(authDb, "INSERT INTO auth_tenant(id,name,status,managed_by,created_at,managed_at,updated_at) VALUES (?,?,'ACTIVE',?,0,0,0)", id, "验收分页团队 " + index, admin);
+    await run(authDb, "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES (?,?,?,'OWNER','ACTIVE',0)", "member-" + id, id, admin);
+  }
+  await nav("个人资料");
+  await nav("团队");
+  await waitText(".tenant-directory", "验收分页团队");
+  assert.equal(await page.evaluate(includes(".tenant-directory", "账单验收团队")), false);
+  await click("加载更多团队");
+  await selectTeam("账单验收团队");
+  await click("套餐与账单");
+  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  await click("账单中心全屏查看 →");
+  await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
+  await waitText(".billing-orders", teamPending.id);
+  console.log("PASS disabled team full-screen ledger resolves a team beyond the first directory page");
+
 
   assert.ifError(handlerError);
   assert.deepEqual(applicationErrors, []);

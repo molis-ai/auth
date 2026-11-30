@@ -63,11 +63,17 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
           :tenant-id="tenant.tenantId"
           :owner-name="tenant.name"
           :can-read-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
-          :can-manage-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
+          :can-manage-orders="manager"
+          :tenant-disabled="!active"
           @expired="emit('expired', $event)"
           @order-access-denied="emit('orderAccessDenied')"
+          @revalidate-tenant="emit('revalidateTenant')"
         />
       </div>
+
+      <p v-else-if="tab === 'billing' && billingDenied" class="tm-alert" role="alert">
+        团队已停用。仅团队所有者和管理员可以查看历史账单。
+      </p>
 
       <TenantMemberTable />
     </div>

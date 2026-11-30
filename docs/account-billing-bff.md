@@ -10,4 +10,4 @@ test/prod 经同环境 `BILLING` Service Binding 调用 `BillingInternal`。本�
 
 已取得中央会话的产品 Host 或 CLI 可以带 `Authorization: Bearer <access token>` 直接访问 Billing 公网的订阅、Credit 余额、Credit 流水和权益检查接口。Billing 通过 `AuthInternal` 的 `sessionScope: "ANY"` 核验会话与账务主体。浏览器账号中心继续使用同源 BFF，订单读取和管理走私有 `BillingInternal`。新接口不需要修改 Work 或 Club 的统一账号合同。
 
-停用团队的当前 OWNER 和 ADMIN 可以在订阅与账单页读取订单明细、订阅、Credit 余额与流水。控制台使用团队目录的状态保留所选账本。普通成员访问停用团队的账务返回 `403 TENANT_DISABLED`。Billing 对购买、付款、退款和团队 Credit 写入拒绝停用主体。当前 Billing v1 的订单数据包含支付和退款记录，独立发票需要后续的发票合同。
+停用团队的当前 OWNER 和 ADMIN 可以在「订阅与账单」和「我的团队 → 套餐与账单」读取订单明细、订阅、Credit 余额与流水。控制台使用团队目录的状态保留所选账本。普通成员访问停用团队的账务返回 `403 TENANT_DISABLED`。停用团队无法主动购买、付款、退款或发起新的 Credit 预扣与直扣。Billing 继续处理已有预扣的结算与释放，以及验签通过的渠道支付与退款回调。当前 Billing v1 的订单数据包含支付和退款记录，独立发票需要后续的发票合同。
