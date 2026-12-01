@@ -49,7 +49,6 @@ function showOwnPermissions() {
         <nav class="tm-tabs" aria-label="团队管理">
           <div class="tm-tab-item" :class="{ 'is-active': tab === 'members' }">
             <button type="button" :aria-current="tab === 'members' ? 'page' : undefined" @click="tab = 'members'">成员管理</button>
-            <span class="tm-tab-badge" aria-hidden="true" @click="tab = 'members'">{{ members.length }}</span>
           </div>
           <div class="tm-tab-item" :class="{ 'is-active': tab === 'billing' }">
             <button type="button" :aria-current="tab === 'billing' ? 'page' : undefined" @click="tab = 'billing'">套餐与账单</button>
