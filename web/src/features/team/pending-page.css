@@ -27,10 +27,16 @@
   background: transparent; box-shadow: none; color: var(--ink); text-align: left;
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-.pending-page button.pending-rail-item:enabled:hover { background: #efeff4; border-color: transparent; }
-.pending-page button.pending-rail-item.is-active,
-.pending-page button.pending-rail-item.is-active:enabled:hover {
+@media (hover: hover) {
+  .pending-page button.pending-rail-item:enabled:hover { background: #efeff4; border-color: transparent; }
+}
+.pending-page button.pending-rail-item.is-active {
   background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+}
+@media (hover: hover) {
+  .pending-page button.pending-rail-item.is-active:enabled:hover {
+  background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
+}
 }
 .pending-page .pending-rail-icon { width: 17px; height: 17px; flex-shrink: 0; stroke-width: 1.7; color: var(--muted); }
 .pending-page .pending-rail-item.is-active .pending-rail-icon { color: var(--ink); }
@@ -62,23 +68,21 @@
   border: 1px solid #d5d5db; background: var(--surface); color: var(--ink);
   font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
-.pending-page button.pending-btn:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+@media (hover: hover) {
+  .pending-page button.pending-btn:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+}
 .pending-page button.pending-btn svg { width: 14px; height: 14px; stroke-width: 1.8; }
 .pending-page button.pending-btn.pending-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.pending-page button.pending-btn.pending-primary:enabled:hover { background: #343439; border-color: #343439; }
+@media (hover: hover) {
+  .pending-page button.pending-btn.pending-primary:enabled:hover { background: #343439; border-color: #343439; }
+}
 .pending-page button.pending-btn.pending-danger-soft { background: var(--surface); border-color: #f4d3d6; color: #a62b33; }
-.pending-page button.pending-btn.pending-danger-soft:enabled:hover { background: #fdf1f2; }
+@media (hover: hover) {
+  .pending-page button.pending-btn.pending-danger-soft:enabled:hover { background: #fdf1f2; }
+}
 .pending-page .is-spinning { animation: pending-spin 700ms linear infinite; }
 @keyframes pending-spin { to { transform: rotate(360deg); } }
 
-.pending-page .pending-handled-bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
-  padding: 11px 16px; border-radius: 10px; background: #ecf7f0;
-  border: 1px solid #cbe8d7; color: #216b46; font-size: 12.5px;
-}
-.pending-page .pending-handled-left { display: flex; align-items: center; gap: 8px; }
-.pending-page .pending-handled-left svg { width: 15px; height: 15px; stroke-width: 2; flex-shrink: 0; }
-.pending-page .pending-handled-actions { display: flex; align-items: center; gap: 10px; }
 .pending-page button.pending-link-btn {
   min-height: 0; height: auto; padding: 2px 4px; border: 0; background: transparent; box-shadow: none;
   color: #216b46; font-size: 12.5px; font-weight: 600;
@@ -138,7 +142,9 @@
   background: var(--surface); transition: background-color 140ms ease;
 }
 .pending-page .pending-item:last-child { border-bottom: 0; }
-.pending-page .pending-item:hover { background: #fafafc; }
+@media (hover: hover) {
+  .pending-page .pending-item:hover { background: #fafafc; }
+}
 .pending-page .pending-item.is-urgent { box-shadow: inset 3px 0 0 #d9822b; }
 
 .pending-page .pending-row-icon {
@@ -210,7 +216,9 @@
   border: 0; background: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; min-height: 28px;
   border-radius: 7px; font-size: 18px; display: grid; place-items: center; padding: 0;
 }
-.pending-page button.pending-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+@media (hover: hover) {
+  .pending-page button.pending-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+}
 .pending-page .pending-dialog-body { padding: 18px 22px; display: grid; gap: 12px; font-size: 13.5px; color: #3f3f46; }
 .pending-page .pending-dialog-body p { margin: 0; }
 .pending-page .pending-dialog-callout {
@@ -237,3 +245,8 @@
   .pending-page .pending-item-actions { grid-column: 1 / -1; justify-content: flex-end; padding-top: 4px; }
   .pending-page .pending-btn { min-height: 38px; height: 38px; }
 }
+
+.pending-page .pending-table { --table-min-width: 560px; }
+.pending-page .pending-table tr.pending-item { display: table-row; }
+.pending-page .pending-table td { padding-block: 6px; }
+.pending-page .pending-table .pending-item-actions { justify-content: flex-start; padding: 0; white-space: nowrap; }

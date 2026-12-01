@@ -81,6 +81,6 @@ export interface WriteOptions<T> {
   action?: string;
   method?: string;
   editGeneration?: number;
-  success?: string;
+  success?: string | false;
   refreshMessage?: string;
 }

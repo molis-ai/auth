@@ -26,7 +26,9 @@
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 44px;
   padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left;
 }
-.platform-users-page button.pu-user-item:enabled:hover { background: #efeff4; }
+@media (hover: hover) {
+  .platform-users-page button.pu-user-item:enabled:not([aria-current]):hover { background: #efeff4; }
+}
 .platform-users-page button.pu-user-item[aria-current] {
   background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
 }
@@ -85,14 +87,22 @@
   height: 36px; min-height: 36px; padding: 0 14px; border: 1px solid #d5d5db; border-radius: 8px;
   background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.platform-users-page button.pu-button:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+@media (hover: hover) {
+  .platform-users-page button.pu-button:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+}
 .platform-users-page button.pu-button.is-small { min-height: 30px; height: 30px; padding: 0 11px; border-radius: 7px; font-size: 12px; }
 .platform-users-page button.pu-button.is-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.platform-users-page button.pu-button.is-primary:enabled:hover { background: #343439; border-color: #343439; }
+@media (hover: hover) {
+  .platform-users-page button.pu-button.is-primary:enabled:hover { background: #343439; border-color: #343439; }
+}
 .platform-users-page button.pu-button.is-danger-soft { color: #a62b33; border-color: #f4d3d6; }
-.platform-users-page button.pu-button.is-danger-soft:enabled:hover { background: #fdf1f2; border-color: #f4d3d6; }
+@media (hover: hover) {
+  .platform-users-page button.pu-button.is-danger-soft:enabled:hover { background: #fdf1f2; border-color: #f4d3d6; }
+}
 .platform-users-page button.pu-button.is-danger { background: #a62b33; border-color: #a62b33; color: #fff; }
-.platform-users-page button.pu-button.is-danger:enabled:hover { background: #8d242b; border-color: #8d242b; }
+@media (hover: hover) {
+  .platform-users-page button.pu-button.is-danger:enabled:hover { background: #8d242b; border-color: #8d242b; }
+}
 .pu-alert {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 10px 14px; border: 1px solid #f4d3d6; border-radius: 10px; background: #fdf1f2; color: #a62b33; font-size: 13px;
@@ -108,7 +118,9 @@
 .pu-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
 .pu-dialog-head h3 { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
 .platform-users-page .pu-dialog-close { flex: none; width: 30px; min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 18px; }
-.platform-users-page .pu-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+@media (hover: hover) {
+  .platform-users-page .pu-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+}
 .pu-dialog-body { display: grid; gap: 14px; padding: 18px 22px; }
 .pu-dialog-body p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .pu-email-warning { padding: 10px 13px; border: 1px solid #f2dfb3; border-radius: 10px; background: #fff8e6; color: #8a5a10; }
@@ -121,7 +133,7 @@
 @media (max-width: 1080px) {
   .pu-shell { grid-template-columns: 1fr; min-height: 0; }
   .pu-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 20px; }
-  .pu-list { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; }
+  .pu-list { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; align-content: start; }
   .pu-rail-note { display: none; }
   .pu-detail { padding: 20px 20px 68px; }
   .pu-cap-grid { grid-template-columns: 1fr; }

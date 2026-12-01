@@ -1,7 +1,9 @@
 import { defineAsyncComponent, defineComponent, h, shallowRef, type AsyncComponentLoader, type Component } from "vue";
 
 import { reportBrowserError } from "../telemetry.ts";
-import LoadingSkeleton, { type SkeletonVariant } from "./LoadingSkeleton.vue";
+import type { SkeletonVariant } from "./LoadingSkeleton.vue";
+
+const LoadingSkeleton = defineAsyncComponent(() => import("./LoadingSkeleton.vue"));
 
 export interface LazyComponentOptions {
   variant?: SkeletonVariant;
@@ -37,7 +39,7 @@ export function lazyComponent<T extends Component>(
   return defineAsyncComponent({
     loader,
     loadingComponent: status,
-    delay: options.delay ?? 180,
+    delay: options.delay ?? 0,
     onError: (error, retry) => {
       reportBrowserError("chunk_load", error);
       retryLoad.value = () => {

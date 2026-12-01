@@ -531,26 +531,24 @@
 /* Billing exact card skeletons */
 .sk-billing-balance {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 0.72fr));
+  grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 0.72fr));
   gap: 12px;
-  align-items: stretch;
+  align-items: center;
 }
 
 .sk-billing-credit-main {
   display: grid;
-  gap: 10px;
-  align-content: center;
-  padding: 14px 16px;
-  background: #fafafb;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  grid-template-rows: 45px 14px 18px;
+  align-items: start;
+  min-width: 0;
 }
 
 .sk-billing-credit-mini {
   display: grid;
-  gap: 8px;
-  align-content: center;
-  padding: 14px;
+  grid-template-rows: 17px 24px;
+  gap: 3px;
+  align-items: center;
+  padding: 10px 12px;
   background: #fafafb;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -705,8 +703,10 @@
   min-height: 36px;
 }
 
-.lazy-load-error button:hover {
+@media (hover: hover) {
+  .lazy-load-error button:hover {
   background: var(--accent-soft);
+}
 }
 
 .session-startup-error {
@@ -754,11 +754,11 @@
   .sk-billing-balance {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .sk-billing-credit-main { grid-column: 1 / -1; }
   .sk-billing-timeline,
   .sk-perm-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sk-profile-tiles,
   .sk-summary-strip,
   .sk-kpi-strip {
     grid-template-columns: 1fr;
@@ -788,22 +788,7 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .sk-shell-footer {
-    display: none;
-  }
-  .sk-rail-shell,
-  .sk-rail-shell.is-244,
-  .sk-rail-shell.is-268 {
-    grid-template-columns: 1fr;
-    min-height: 0;
-  }
-  .sk-rail-aside {
-    position: static;
-    height: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 16px 20px;
-  }
+  .sk-shell-footer { margin-top: 0; min-height: 50px; }
 }
 
 @media (max-width: 760px) {
@@ -835,3 +820,49 @@
     display: none;
   }
 }
+
+.sk-billing-body { gap: 18px; }
+.sk-rail-shell.is-billing .sk-rail-detail { padding: 24px 12px; }
+.sk-billing-catalog { display: grid; gap: 12px; padding: 16px; }
+.sk-billing-catalog:not(.sk-card) { padding: 0; }
+.sk-billing-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sk-billing-plan-grid > .sk-card { min-height: 120px; }
+.sk-billing-history-row { display: grid; grid-template-columns: 1.5fr 1fr .7fr 1.3fr .8fr; align-items: center; gap: 8px; min-height: 46px; padding: 8px 12px; }
+.sk-billing-history-row.sk-table-head { min-height: 34px; background: #fafafb; }
+.sk-rail-shell:is(.is-platform-tenants,.is-audit) :is(.sk-rail-detail-inner,.sk-detail),
+.sk-detail.is-wide { width: 100%; max-width: 1040px; margin: 0 auto; }
+.sk-clients-card .sk-billing-history-row { grid-template-columns: 1.5fr .65fr .9fr .7fr 1.6fr 1fr; }
+@media(max-width:1080px) {
+  .sk-rail-shell:is(.is-users,.is-platform-tenants,.is-applications,.is-audit) { grid-template-columns: 1fr; min-height: 0; }
+  .sk-rail-shell:is(.is-users,.is-platform-tenants,.is-applications,.is-audit) .sk-rail-aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside { padding: 16px 20px; }
+  .sk-rail-shell.is-platform-tenants .sk-rail-aside { max-height: 260px; overflow: hidden; }
+  .sk-directory { grid-column: 1/-1; }
+  :is(.sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside,.sk-directory) .sk-list {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 6px; padding: 0;
+  }
+  :is(.sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside,.sk-directory) .sk-list-item {
+    height: 58px; min-width: 0;
+  }
+  :is(.sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside,.sk-directory) .sk-list-item:nth-child(n+3) {
+    display: none;
+  }
+}
+@media(max-width:1060px) {
+  .sk-rail-shell.is-billing { grid-template-columns: 1fr; min-height: 0; }
+  .sk-rail-shell.is-billing .sk-rail-aside { position: static; height: auto; max-height: 260px; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media(max-width:1040px) {
+  .sk-rail-shell.is-pending { grid-template-columns: 1fr; min-height: 0; }
+  .sk-rail-shell.is-pending .sk-rail-aside { position: static; height: auto; padding: 16px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media(max-width:960px) {
+  .sk-rail-shell.is-tenants { grid-template-columns: 1fr; min-height: 0; }
+  .sk-rail-shell.is-tenants .sk-rail-aside { position: static; height: auto; max-height: 260px; padding: 16px; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media(max-width:900px) { .sk-profile-tiles { grid-template-columns: 1fr; } }
+@media(max-width:760px) {
+  .sk-rail-shell.is-security { grid-template-columns: 1fr; min-height: 0; }
+  .sk-rail-shell.is-security .sk-rail-aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media(max-width:560px) { .sk-billing-plan-grid { grid-template-columns: 1fr; } }

@@ -116,6 +116,7 @@ async fn dispatch(a: &mut Auth, env: &Env, url: Url) -> Result<ResponseWithError
         && a.http()?.inner().method() != "GET"
         && (path == "/api/v1"
             || path.starts_with("/api/v1/")
+            || web::web_session::matches(path)
             || auth::sync_read_proof::matches(path)
             || auth::management_handoff::matches(path))
     {

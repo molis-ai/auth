@@ -18,31 +18,34 @@
   min-height:36px; padding:0 14px; border:1px solid #d5d5db; border-radius:8px;
   background:var(--surface); color:var(--ink); font-size:13px; font-weight:500;
 }
-.auth-console .logout-confirm button:enabled:hover { background:#fafafb; border-color:#c2c2cb; }
+@media (hover: hover) {
+  .auth-console .logout-confirm button:enabled:hover { background:#fafafb; border-color:#c2c2cb; }
+}
 .auth-console .logout-confirm button.logout-confirm-close {
   flex-shrink:0; min-height:30px; padding:0 8px; border:0; border-radius:7px; font-size:12px;
 }
 .auth-console .logout-confirm button.logout-confirm-submit { background:#a62b33; border-color:#a62b33; color:#fff; }
-.auth-console .logout-confirm button.logout-confirm-submit:enabled:hover { background:#8d232a; border-color:#8d232a; }
+@media (hover: hover) {
+  .auth-console .logout-confirm button.logout-confirm-submit:enabled:hover { background:#8d232a; border-color:#8d232a; }
+}
 
 .security-nav { display:flex; flex-direction:column; align-items:stretch; gap:16px; }
 .security-rail-list { display:grid; gap:4px; }
-.security-rail-item {
+.auth-console .security-nav .security-rail-item {
   display:flex; align-items:center; gap:10px; min-height:48px; padding:8px 10px;
-  border:1px solid transparent; border-radius:10px; background:transparent; cursor:pointer;
+  border:1px solid transparent; border-radius:10px; background:transparent; cursor:pointer; text-align:left;
   transition:background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-.security-rail-item:hover { background:#efeff4; }
-.security-rail-item.is-active { background:var(--surface); border-color:var(--line); box-shadow:0 1px 2px rgba(25,25,27,.04); }
+@media (hover:hover) { .auth-console .security-nav .security-rail-item:enabled:not(.is-active):hover { background:#efeff4; } }
+.auth-console .security-nav .security-rail-item.is-active { background:var(--surface); border-color:var(--line); box-shadow:0 1px 2px rgba(25,25,27,.04); }
 .security-rail-icon { width:17px; height:17px; flex-shrink:0; stroke-width:1.7; color:var(--muted); }
 .security-rail-item.is-active .security-rail-icon { color:var(--ink); }
 .security-rail-body { min-width:0; flex:1; display:grid; gap:2px; }
-.auth-console .security-nav button.security-rail-btn {
+.security-rail-btn {
   display:block; width:100%; min-height:0; padding:0; margin:0; border:0; border-radius:0;
   background:transparent; box-shadow:none; color:var(--ink); font-size:13px; font-weight:600;
   text-align:left;
 }
-.auth-console .security-nav button.security-rail-btn:enabled:hover { background:transparent; }
 .security-rail-sub { font-size:11.5px; color:var(--muted); }
 
 .security-detail-inner { max-width:940px; margin:0 auto; display:grid; gap:16px; }
@@ -63,12 +66,16 @@
   height:36px; min-height:36px; padding:0 14px; border-radius:8px;
   border:1px solid var(--primary); background:var(--primary); color:#fff; font-size:13px; font-weight:500;
 }
-.auth-console .console-card button.security-primary-btn:enabled:hover { background:#343439; border-color:#343439; }
+@media (hover: hover) {
+  .auth-console .console-card button.security-primary-btn:enabled:hover { background:#343439; border-color:#343439; }
+}
 .auth-console .console-card button.security-danger-btn {
   height:36px; min-height:36px; padding:0 14px; border-radius:8px;
   border:1px solid #f4d3d6; background:var(--surface); color:#a62b33; font-size:13px; font-weight:500;
 }
-.auth-console .console-card button.security-danger-btn:enabled:hover { background:#fdf1f2; }
+@media (hover: hover) {
+  .auth-console .console-card button.security-danger-btn:enabled:hover { background:#fdf1f2; }
+}
 
 .security-method {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:14px 20px;
@@ -89,9 +96,13 @@
 .security-status-dot { width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
 .security-method-actions { display:flex; align-items:center; gap:8px; }
 .auth-console .security-method-actions button { box-sizing:border-box; height:30px; min-height:30px; padding:0 11px; border:1px solid #d5d5db; border-radius:7px; background:var(--surface); color:var(--ink); font-size:12px; font-weight:500; white-space:nowrap; }
-.auth-console .security-method-actions button:enabled:hover { background:#fafafb; border-color:#c2c2cb; }
+@media (hover: hover) {
+  .auth-console .security-method-actions button:enabled:hover { background:#fafafb; border-color:#c2c2cb; }
+}
 .auth-console .security-method-actions button.is-bind-primary { background:var(--primary); border-color:var(--primary); color:#fff; }
-.auth-console .security-method-actions button.is-bind-primary:enabled:hover { background:#343439; border-color:#343439; }
+@media (hover: hover) {
+  .auth-console .security-method-actions button.is-bind-primary:enabled:hover { background:#343439; border-color:#343439; }
+}
 .security-method > .security-editor { grid-column:1 / -1; width:100%; margin-top:0; padding-top:14px; border-top:1px solid var(--line); }
 @media (max-width:640px) {
   .security-method { grid-template-columns:minmax(0,1fr); padding:16px; }
@@ -114,12 +125,6 @@
 }
 
 .auth-console .security-method h3 { display:flex; align-items:center; gap:6px; }
-.security-info { position:relative; display:inline-flex; }
-.auth-console .console-card button.security-info-trigger { display:grid; place-items:center; width:20px; height:20px; min-height:0; padding:2px; border:0; border-radius:50%; background:transparent; box-shadow:none; color:var(--muted); }
-.security-info-trigger svg { width:16px; height:16px; stroke-width:1.2; }
-.security-info-trigger:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.security-info-tip { display:none; position:absolute; z-index:10; top:calc(100% + 6px); left:-32px; width:max-content; white-space:nowrap; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--muted); box-shadow:0 4px 16px #00000012; font-size:12px; line-height:1.5; font-weight:400; }
-.security-info:hover .security-info-tip, .security-info:focus-within .security-info-tip { display:block; }
 
 .security-editor { margin-top:12px; max-width:400px; }
 .auth-console .security-editor .console-card { margin:0; padding:0; border:0; background:transparent; box-shadow:none; }
@@ -139,7 +144,9 @@
 .security-editor:has(.phone-binding) { max-width:520px; }
 .auth-console .console-card .phone-binding-line > button { box-sizing:border-box; height:40px; min-height:40px; padding:0 14px; border:1px solid #dedee4; border-radius:8px; font-size:14px; font-weight:400; line-height:20px; box-shadow:none; }
 .auth-console .console-card .phone-binding-line > button:not(.phone-bind-cancel) { background:var(--accent-soft); border-color:#cbd2ef; color:var(--accent); }
-.auth-console .console-card .phone-binding-line > button:enabled:hover:not(:disabled) { background:#e5e8f3; border-color:#aeb8dc; }
+@media (hover: hover) {
+  .auth-console .console-card .phone-binding-line > button:enabled:hover:not(:disabled) { background:#e5e8f3; border-color:#aeb8dc; }
+}
 .auth-console .console-card .phone-number input::placeholder { color:#94949d; }
 .auth-console .console-card .phone-number input:focus, .auth-console .console-card .phone-code input:focus { outline:none; border-color:#5269bd40; }
 
@@ -148,7 +155,9 @@
 .phone-delivery { display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12px; }
 .phone-resend { color:var(--muted); font-size:12px; line-height:20px; }
 .auth-console .console-card .phone-binding button.phone-text-action { padding:0; min-height:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--accent); font-size:12px; font-weight:400; line-height:20px; }
-.auth-console .console-card .phone-binding button.phone-text-action:hover:not(:disabled) { text-decoration:underline; }
+@media (hover: hover) {
+  .auth-console .console-card .phone-binding button.phone-text-action:hover:not(:disabled) { text-decoration:underline; }
+}
 
 /* Edit the phone value cleanly in place below the method header. */
 .security-method.is-editing-phone { row-gap:12px; }

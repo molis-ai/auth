@@ -49,7 +49,7 @@ const { hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succee
             <div class="pa-context-left">
               <span class="pa-pill is-team">团队上下文筛选</span>
               <span>
-                当前仅显示团队 <strong>{{ scopedName }}</strong>（<span class="pa-mono">{{ tenantScope }}</span>）相关事件
+                当前仅显示 <strong>{{ scopedName === tenantScope ? "所选团队" : scopedName }}</strong> 的相关事件
               </span>
             </div>
             <div class="pa-context-actions">
@@ -71,19 +71,17 @@ const { hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succee
           <div class="pa-kpi-grid">
             <div class="pa-kpi-card">
               <span class="pa-kpi-label">当前匹配事件</span>
-              <div class="pa-kpi-value pa-num">
-                {{ allEvents.length }}
-              </div>
+              <div class="pa-kpi-value pa-num"><span v-if="busy && !allEvents.length" class="sk-bone" style="width:42px;height:22px" aria-hidden="true"/><template v-else>{{ allEvents.length }}</template></div>
               <span class="pa-kpi-sub">支持游标分页继续加载更早记录</span>
             </div>
             <div class="pa-kpi-card">
-              <span class="pa-kpi-label">执行成功（SUCCEEDED）</span>
-              <div class="pa-kpi-value is-success pa-num">{{ succeededCount }}</div>
+              <span class="pa-kpi-label">成功</span>
+              <div class="pa-kpi-value is-success pa-num"><span v-if="busy && !allEvents.length" class="sk-bone" style="width:42px;height:22px" aria-hidden="true"/><template v-else>{{ succeededCount }}</template></div>
               <span class="pa-kpi-sub">已写入状态变更与前后快照</span>
             </div>
             <div class="pa-kpi-card">
-              <span class="pa-kpi-label">被拒绝（DENIED）</span>
-              <div class="pa-kpi-value pa-num" :class="{ 'is-danger': deniedCount > 0 }">{{ deniedCount }}</div>
+              <span class="pa-kpi-label">已拒绝</span>
+              <div class="pa-kpi-value pa-num" :class="{ 'is-danger': deniedCount > 0 }"><span v-if="busy && !allEvents.length" class="sk-bone" style="width:42px;height:22px" aria-hidden="true"/><template v-else>{{ deniedCount }}</template></div>
               <span class="pa-kpi-sub">权限不足或风控/前置校验拦截</span>
             </div>
           </div>

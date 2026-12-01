@@ -34,7 +34,7 @@ const { loading, canManage, canReadOrders, credits, localTime, errors, subscript
             <span v-if="!tenantDisabled" class="billing-pill is-success is-compact">使用中</span>
           </div>
           <p class="billing-feature">{{ subscription.currentPeriod.planName }}</p>
-          <p class="billing-node-meta">{{ intervalName(subscription.currentPeriod.interval) }} · 每月 {{ credits.format(subscription.currentPeriod.monthlyCredits) }} Credit</p>
+          <p class="billing-node-meta">{{ intervalName(subscription.currentPeriod.interval) }} · 每月 {{ credits.format(subscription.currentPeriod.monthlyCredits) }} 积分</p>
           <p v-if="subscription.currentPeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.currentPeriod.entitlements) }}</p>
           <dl class="billing-facts">
             <div><dt>服务开始</dt><dd>{{ localTime(subscription.currentPeriod.startsAt) }}</dd></div>
@@ -48,7 +48,7 @@ const { loading, canManage, canReadOrders, credits, localTime, errors, subscript
             <span class="billing-pill is-accent is-compact">已锁定</span>
           </div>
           <p class="billing-feature">{{ subscription.futurePeriod.planName }}</p>
-          <p class="billing-node-meta">{{ intervalName(subscription.futurePeriod.interval) }} · 每月 {{ credits.format(subscription.futurePeriod.monthlyCredits) }} Credit</p>
+          <p class="billing-node-meta">{{ intervalName(subscription.futurePeriod.interval) }} · 每月 {{ credits.format(subscription.futurePeriod.monthlyCredits) }} 积分</p>
           <p v-if="subscription.futurePeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.futurePeriod.entitlements) }}</p>
           <dl class="billing-facts">
             <div><dt>下期开始</dt><dd>{{ localTime(subscription.futurePeriod.startsAt) }}</dd></div>
@@ -72,7 +72,7 @@ const { loading, canManage, canReadOrders, credits, localTime, errors, subscript
       <div v-else class="billing-empty-inline">
         <p class="billing-empty-title">暂无生效套餐</p>
         <p v-if="!tenantDisabled" class="billing-empty-desc">
-          {{ canManage ? "可在下方直接选购套餐，支付成功后立即生效并到账首月 Credit。" : "请联系团队所有者或管理员开通团队套餐。" }}
+          {{ canManage ? "可在下方直接选购套餐，支付成功后立即生效并到账首月积分。" : "请联系团队所有者或管理员开通团队套餐。" }}
         </p>
       </div>
 

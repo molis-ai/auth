@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tenantMembersContext } from "./use-tenant-members.ts";
 
-const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
+const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
 </script>
 <template>
   <div v-show="tab === 'members'">
@@ -24,7 +24,7 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
 
     <p v-if="error && !dialog?.open" class="tm-alert" role="alert">{{ error }}</p>
 
-    <div class="tm-table-wrap">
+    <div class="tm-table-wrap console-table-wrap is-scrollable" tabindex="0" role="region" aria-label="团队成员列表">
       <table>
         <thead>
           <tr>
@@ -36,8 +36,8 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
         </thead>
         <tbody>
           <template v-if="loading">
-            <tr v-for="i in 4" :key="'sk-' + i" aria-busy="true">
-              <td :data-collection-status="i === 1 ? '' : undefined">
+            <tr v-for="i in 4" :key="'sk-' + i" aria-busy="true" data-collection-status>
+              <td data-collection-status>
                 <span v-if="i === 1" class="sk-sr-only" role="status">正在加载成员…</span>
                 <div class="sk-cell-person" aria-hidden="true">
                   <span class="sk-bone is-circle" style="width: 32px; height: 32px;" />
@@ -52,13 +52,13 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
               <td class="tm-actions"><span class="sk-bone is-block" aria-hidden="true" style="width: 68px; height: 28px; margin-left: auto;" /></td>
             </tr>
           </template>
-          <tr v-else-if="!rows.length">
+          <tr v-else-if="!rows.length" data-collection-status>
             <td colspan="4" class="tm-empty" data-collection-status>
               {{ query || roleFilter !== 'ALL' ? '没有匹配的成员' : active ? '暂无成员' : '团队已停用' }}
               <button v-if="query || roleFilter !== 'ALL'" type="button" class="tm-clear-btn" @click="query = ''; roleFilter = 'ALL'">清除筛选</button>
             </td>
           </tr>
-          <tr v-for="(m, index) in loading ? [] : rows" :key="m.membershipId">
+          <tr v-for="m in loading ? [] : rows" :key="m.membershipId">
             <td>
               <div class="tm-person">
                 <span class="tm-initial">{{ (m.displayName || '未').slice(0,1).toUpperCase() }}</span>
@@ -81,7 +81,7 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
                       aria-label="更多操作"
                       :aria-expanded="openMoreId === m.membershipId"
                       :disabled="saving || busy || refreshPending"
-                      @click.stop="toggleMore(m.membershipId)"
+                      @click.stop="toggleMore(m.membershipId, $event)"
                     >
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="5" cy="12" r="1.6" fill="currentColor" />
@@ -89,12 +89,9 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
                         <circle cx="19" cy="12" r="1.6" fill="currentColor" />
                       </svg>
                     </button>
-                    <div
-                      v-if="openMoreId === m.membershipId"
-                      class="tm-more-menu"
-                      :class="{ 'is-up': rows.length > 1 && index >= rows.length - 1 }"
-                    >
-                      <button type="button" @click="open('transfer', m)">交接所有权</button>
+                    <Teleport to="body" v-if="openMoreId === m.membershipId">
+                    <div class="tm-more-menu" :style="morePlacement">
+                      <button type="button" @click="open('transfer', m)">移交所有权</button>
                       <button
                         v-if="m.role === 'MEMBER' && m.membershipId !== tenant.membershipId"
                         type="button"
@@ -102,6 +99,7 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
                         @click="open('remove', m)"
                       >移除</button>
                     </div>
+                    </Teleport>
                   </div>
                 </template>
                 <button
@@ -157,3 +155,23 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
     </footer>
   </div>
 </template>
+
+<style scoped>
+.tm-more-menu {
+  position: fixed; z-index: 30; min-width: 132px; box-sizing: border-box;
+  padding: 5px; border-radius: 10px; background: var(--surface);
+  border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(25, 25, 27, 0.1);
+  display: grid; gap: 2px; text-align: left;
+}
+.tm-more-menu button {
+  width: 100%; height: 32px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px;
+  background: transparent; text-align: left; font-size: 12.5px; color: var(--ink); box-shadow: none;
+}
+@media (hover: hover) {
+  .tm-more-menu button:hover:not(:disabled) { background: #f2f2f6; }
+}
+.tm-more-menu button.is-danger { color: #a62b33; }
+@media (hover: hover) {
+  .tm-more-menu button.is-danger:hover:not(:disabled) { background: #fdf1f2; }
+}
+</style>

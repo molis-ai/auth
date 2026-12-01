@@ -1,6 +1,6 @@
 //! Product-local email/password and phone transactions; verification never accepts a claimed actor.
 use crate::{
-    auth::login_sessions::{client, client_guard},
+    auth::login_sessions::{self as sessions, client, client_guard},
     core::contracts::unified_policy::default_integer as delivery_limit,
     core::http::*,
     core::identity::Auth,
@@ -24,36 +24,86 @@ pub(crate) fn boundary(a: &Auth, t: &Value, user: &str, epoch: i64) -> Result<D1
     a.s.guard("EXISTS(SELECT 1 FROM auth_user u WHERE u.id=? AND u.status='ACTIVE' AND u.session_epoch=? AND COALESCE(u.revoked_before_seq,0)<?)",vec![user.into(),epoch.into(),t["created_seq"].clone()])
 }
 pub(crate) async fn transaction(a: &Auth, id: &str) -> Result<(Value, Value)> {
-    let t =
-        a.s.one(
-            "SELECT * FROM auth_product_transaction WHERE id=?",
-            vec![id.into()],
-        )
-        .await?;
-    check_transaction(a, t).await
+    let (t, c, _) = transaction_with(a, id, vec![]).await?;
+    Ok((t, c))
+}
+pub(crate) async fn transaction_with(
+    a: &Auth,
+    id: &str,
+    additional: Vec<D1PreparedStatement>,
+) -> Result<(Value, Value, Vec<Vec<Value>>)> {
+    transaction_snapshot(a, id, "?", additional).await
 }
 pub(crate) async fn challenge_transaction(a: &Auth, challenge_id: &str) -> Result<(Value, Value)> {
-    let t = a.s.one(
-        "SELECT t.* FROM auth_verification_challenge q JOIN auth_product_transaction t ON t.id=q.transaction_id WHERE q.id=?",
-        vec![challenge_id.into()],
-    ).await?;
-    check_transaction(a, t).await
+    let (t, c, _) = transaction_snapshot(
+        a,
+        challenge_id,
+        "(SELECT transaction_id FROM auth_verification_challenge WHERE id=?)",
+        vec![],
+    )
+    .await?;
+    Ok((t, c))
 }
-async fn check_transaction(a: &Auth, mut t: Value) -> Result<(Value, Value)> {
+async fn transaction_snapshot(
+    a: &Auth,
+    id: &str,
+    transaction_id: &str,
+    additional: Vec<D1PreparedStatement>,
+) -> Result<(Value, Value, Vec<Vec<Value>>)> {
+    let mut queries = vec![
+        a.s.statement(
+            &format!("SELECT * FROM auth_product_transaction WHERE id={transaction_id}"),
+            vec![id.into()],
+        )?,
+        sessions::registered_client_by(
+            a,
+            &format!("(SELECT client_id FROM auth_product_transaction WHERE id={transaction_id})"),
+            id,
+        )?,
+    ];
+    let authorization = a.header("Authorization");
+    let bearer = sessions::bearer(&authorization);
+    let digest = if token(bearer) {
+        let (digest, credential) = sessions::active_lookup(a, bearer)?;
+        queries.push(credential);
+        Some(digest)
+    } else {
+        None
+    };
+    queries.extend(additional);
+    let mut rows = a.s.batch_read(queries).await?.into_iter();
+    let mut next = || {
+        rows.next()
+            .and_then(|rows| rows.into_iter().next())
+            .unwrap_or_default()
+    };
+    let mut t = next();
     let proof = a.header("X-Auth-Initiator-Proof");
     ensure(
-        token(&proof) && !t.is_null() && t["initiator_hash"] == challenge(&proof),
+        token(&proof) && !t.is_null() && ct_eq(&text(&t, "initiator_hash"), &challenge(&proof)),
         401,
         "INVALID_CREDENTIALS",
     )?;
-    let c = client(a, &text(&t, "client_id")).await?;
-    if crate::auth::sensitive_transactions::protected(&t) {
-        let (s, _) = crate::auth::login_sessions::active(a).await?;
-        t["_access_hash"] = s["access_hash"].clone();
+    let c = next();
+    let origin = a.header("Origin");
+    sessions::validate_registered_client(a, &c)?;
+    sessions::check_origin(&c, &origin)?;
+    if let Some(digest) = digest {
+        let credential = next();
+        if crate::auth::sensitive_transactions::protected(&t) {
+            let (s, _) = sessions::active_result(a, credential, digest, &origin)?;
+            t["_access_hash"] = s["access_hash"].clone();
+            ensure(
+                s["id"] == t["login_session_id"] && s["user_id"] == t["user_id"],
+                403,
+                "FORBIDDEN",
+            )?;
+        }
+    } else {
         ensure(
-            s["id"] == t["login_session_id"] && s["user_id"] == t["user_id"],
-            403,
-            "FORBIDDEN",
+            !crate::auth::sensitive_transactions::protected(&t),
+            401,
+            "INVALID_CREDENTIALS",
         )?;
     }
     ensure(
@@ -62,7 +112,7 @@ async fn check_transaction(a: &Auth, mut t: Value) -> Result<(Value, Value)> {
         403,
         "POLICY_MISMATCH",
     )?;
-    Ok((t, c))
+    Ok((t, c, rows.collect()))
 }
 pub(crate) async fn begin(a: &Auth, b: &Value) -> Result<Value> {
     shape("CreateTransactionRequest", b)?;
@@ -197,7 +247,15 @@ pub(crate) async fn send(a: &Auth, t: &Value, c: &Value, b: &Value) -> Result<Va
         credential: &credential,
         expires,
     };
-    let mut writes=vec![client_guard(a,c)?,tx_guard(a,t,n,"PENDING")?,a.s.statement("UPDATE auth_verification_challenge SET invalidated_at=? WHERE transaction_id=? AND invalidated_at IS NULL",vec![n.into(),t["id"].clone()])?,a.s.statement("UPDATE auth_identity_proof SET consumed_at=? WHERE transaction_id=? AND kind='VERIFICATION' AND consumed_at IS NULL",vec![n.into(),t["id"].clone()])?,a.s.statement("INSERT INTO auth_verification_challenge(id,transaction_id,channel,canonical_target,credential_hash,delivery_id,delivery_status,max_attempts,created_at,expires_at) VALUES (?,?,?,?,?,?,'ACCEPTED',5,?,?)",vec![id.clone().into(),t["id"].clone(),channel.clone().into(),target.clone().into(),hash(&format!("{id}:{credential}")).into(),delivery.clone().into(),n.into(),expires.into()])?];
+    let live_delivery = c["delivery_mode"] == "LIVE";
+    let remote_sms = live_delivery && channel == "SMS";
+    let (verifier, credential_hash) = if remote_sms {
+        ("ALIYUN", String::new())
+    } else {
+        ("LOCAL", hash(&format!("{id}:{credential}")))
+    };
+    let delivery_status = if live_delivery { "PENDING" } else { "ACCEPTED" };
+    let mut writes=vec![client_guard(a,c)?,tx_guard(a,t,n,"PENDING")?,a.s.statement("UPDATE auth_verification_challenge SET invalidated_at=? WHERE transaction_id=? AND invalidated_at IS NULL",vec![n.into(),t["id"].clone()])?,a.s.statement("UPDATE auth_identity_proof SET consumed_at=? WHERE transaction_id=? AND kind='VERIFICATION' AND consumed_at IS NULL",vec![n.into(),t["id"].clone()])?,a.s.statement("INSERT INTO auth_verification_challenge(id,transaction_id,channel,canonical_target,credential_hash,delivery_id,delivery_status,verifier,max_attempts,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,5,?,?)",vec![id.clone().into(),t["id"].clone(),channel.clone().into(),target.clone().into(),credential_hash.into(),delivery.clone().into(),delivery_status.into(),verifier.into(),n.into(),expires.into()])?];
     // Unknown reset targets get the same accepted response, without delivery or account creation.
     let password_reset = t["purpose"] == "PASSWORD_RESET";
     let deliver = if password_reset {
@@ -206,15 +264,7 @@ pub(crate) async fn send(a: &Auth, t: &Value, c: &Value, b: &Value) -> Result<Va
         true
     };
     let receipt = json!({"challengeId":id,"expiresAt":iso(&json!(expires)),"retryAfterSeconds":60});
-    if c["delivery_mode"] == "LIVE" {
-        if channel == "SMS" {
-            writes.push(a.s.statement("UPDATE auth_verification_challenge SET verifier='ALIYUN',credential_hash='',delivery_status='PENDING' WHERE id=?",vec![id.clone().into()])?);
-        } else {
-            writes.push(a.s.statement(
-                "UPDATE auth_verification_challenge SET delivery_status='PENDING' WHERE id=?",
-                vec![id.clone().into()],
-            )?);
-        }
+    if live_delivery {
         a.s.batch(writes, "VERSION_CONFLICT").await?;
         if !deliver {
             return Ok(receipt);
@@ -339,7 +389,10 @@ async fn check_challenge(
     let matched = if remote {
         crate::delivery::sms_auth::verify(a, id, &text(q, "canonical_target"), credential).await?
     } else {
-        q["credential_hash"] == hash(&format!("{id}:{}", credential))
+        ct_eq(
+            &text(q, "credential_hash"),
+            &hash(&format!("{id}:{credential}")),
+        )
     };
     ensure(matched, 401, "INVALID_CREDENTIALS")?;
     Ok(())
@@ -517,7 +570,7 @@ async fn identify_once(
     allow_new_code_identity: bool,
 ) -> Result<bool> {
     let n = now();
-    let mut writes = vec![client_guard(a, c)?, tx_guard(a, t, n, "PENDING")?];
+    let mut writes = vec![client_guard(a, c)?];
     let mut creating_code_identity = false;
     let user: String;
     let epoch: i64;
@@ -745,7 +798,13 @@ pub async fn route(a: &Auth, path: &str, method: Method, b: Value) -> Result<Val
             } else {
                 text(&t, "status")
             };
-            let q=a.s.one("SELECT consumed_at,canonical_target FROM auth_verification_challenge WHERE transaction_id=? AND invalidated_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1",vec![t["id"].clone(),n.into()]).await?;
+            let q = if status == "PENDING"
+                && (t["method"] == "PHONE_OTP" || t["method"] == "EMAIL_CODE")
+            {
+                a.s.one("SELECT consumed_at,canonical_target FROM auth_verification_challenge WHERE transaction_id=? AND invalidated_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1",vec![t["id"].clone(),n.into()]).await?
+            } else {
+                Value::Null
+            };
             let next = if status == "VERIFIED" {
                 "COMPLETE"
             } else if status != "PENDING" {

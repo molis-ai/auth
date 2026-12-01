@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
-const BillingPanel = lazyComponent(() => import('../billing/index.ts'), { variant: "detail" });
+const BillingPanel = lazyComponent(() => import('../billing/index.ts'), { variant: "billing-body" });
 import TenantMemberDialog from "./TenantMemberDialog.vue";
 import TenantMemberTable from "./TenantMemberTable.vue";
 import { tenantMembersContext, useTenantMembers, type Props, type Events } from "./use-tenant-members.ts";
@@ -65,6 +65,7 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
           :can-read-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
           :can-manage-orders="manager"
           :tenant-disabled="!active"
+          :members-page="billingMembersPage"
           @expired="emit('expired', $event)"
           @order-access-denied="emit('orderAccessDenied')"
           @revalidate-tenant="emit('revalidateTenant')"
@@ -79,7 +80,7 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
     </div>
 
     <div v-if="tab === 'members'" class="tm-role-footnote">
-      <strong>权限说明：</strong>所有者可调整角色、交接所有权并管理账单；管理员可邀请或移除普通成员；成员可使用团队共享资源。
+      <strong>权限说明：</strong>所有者可调整角色、移交所有权并管理账单；管理员可邀请或移除普通成员；成员可使用团队共享资源。
     </div>
 
     <TenantMemberDialog />

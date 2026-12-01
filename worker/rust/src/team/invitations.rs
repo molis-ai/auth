@@ -82,16 +82,20 @@ impl Service<'_> {
     pub async fn invitation_context(&self, ctx: &mut Context, id: &str) -> Result<()> {
         let args = vec![id.into(), self.user(), self.user(), self.user()];
         let target = target("?");
-        ctx.record = self
-            .a
-            .s
-            .one(
+        let [record, tenant] = <[_; 2]>::try_from(self.a.s.batch_read(vec![
+            self.a.s.statement(
                 &format!("SELECT i.* FROM auth_tenant_invitation i WHERE i.id=? AND {target}"),
                 args.clone(),
-            )
-            .await?;
-        ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
-        ctx.tenant = self.tenant(&text(&ctx.record, "tenant_id")).await?;
+            )?,
+            self.a.s.statement(
+                &format!("{} WHERE t.id=(SELECT tenant_id FROM auth_tenant_invitation WHERE id=?)", super::TENANTS),
+                vec![id.into()],
+            )?,
+        ]).await?).map_err(|_| Failure::unavailable())?
+            .map(|rows| rows.into_iter().next().unwrap_or_default());
+        ensure(!record.is_null() && !tenant.is_null(), 404, "NOT_FOUND")?;
+        ctx.record = record;
+        ctx.tenant = tenant;
         ensure(ctx.tenant["status"] == "ACTIVE", 403, "TENANT_DISABLED")?;
         ctx.guards.extend([
             self.tenant_guard(&ctx.tenant, true)?,
@@ -230,12 +234,20 @@ impl Service<'_> {
         let mut w = vec![self.record_guard("auth_tenant_invitation", &row, true)?];
         let mut membership = Value::Null;
         if action.op == "invitation.accept" {
-            membership=self.a.s.one("SELECT * FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE'",vec![row["tenant_id"].clone(),self.user()]).await?;
+            let state = self.a.s.one(
+                "SELECT (SELECT json_object('id',id,'tenant_id',tenant_id,'user_id',user_id,'role',role,'status',status,'version',version)
+                   FROM auth_tenant_membership WHERE tenant_id=?1 AND user_id=?2 AND status='ACTIVE') AS membership,
+                   (SELECT COALESCE(MAX(version)+1,0) FROM auth_tenant_membership WHERE tenant_id=?1 AND user_id=?2) AS next_version",
+                vec![row["tenant_id"].clone(), self.user()],
+            ).await?;
+            if !state["membership"].is_null() {
+                membership = parsed(&state, "membership")?;
+            }
             if membership.is_null() {
                 let id = uuid();
                 // Keep optimistic versions distinct across membership incarnations so
                 // a stale leave request cannot target a newly joined membership.
-                let version = number(&self.a.s.one("SELECT COALESCE(MAX(version)+1,0) AS version FROM auth_tenant_membership WHERE tenant_id=? AND user_id=?",vec![row["tenant_id"].clone(),self.user()]).await?, "version");
+                let version = number(&state, "next_version");
                 membership = json!({"id":id,"tenant_id":row["tenant_id"],"user_id":self.user(),"role":"MEMBER","status":"ACTIVE","version":version});
                 w.push(self.a.s.guard("NOT EXISTS(SELECT 1 FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE')",vec![row["tenant_id"].clone(),self.user()])?);
                 w.push(self.a.s.guard("(SELECT COALESCE(MAX(version)+1,0) FROM auth_tenant_membership WHERE tenant_id=? AND user_id=?)=?",vec![row["tenant_id"].clone(),self.user(),version.into()])?);

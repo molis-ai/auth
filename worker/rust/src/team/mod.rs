@@ -140,13 +140,14 @@ const PLATFORM_TENANTS: &str = "SELECT t.id,t.name,t.status,t.version,
     (SELECT canonical_email FROM auth_user_email e WHERE e.user_id=m.user_id AND e.verified_at IS NOT NULL
      ORDER BY e.created_at,e.id LIMIT 1) owner_email
     FROM auth_tenant t
-    CROSS JOIN auth_tenant_membership m ON m.tenant_id=t.id AND m.status='ACTIVE' AND m.role='OWNER'
+    CROSS JOIN auth_tenant_membership m INDEXED BY uk_tenant_current_owner ON m.tenant_id=t.id AND m.status='ACTIVE' AND m.role='OWNER'
     JOIN auth_user u ON u.id=m.user_id";
 const ACTIVE_OWNER_PROFILE: &str = "SELECT u.id,u.display_name,
     (SELECT canonical_email FROM auth_user_email e WHERE e.user_id=u.id AND e.verified_at IS NOT NULL
      ORDER BY e.created_at,e.id LIMIT 1) email
     FROM auth_user u WHERE u.id=? AND u.status='ACTIVE'";
 
+const MEMBER_WITH_USER: &str = "SELECT m.*,u.status user_status FROM auth_tenant_membership m JOIN auth_user u ON u.id=m.user_id";
 impl Service<'_> {
     pub async fn tenant(&self, id: &str) -> Result<Value> {
         let t = self
@@ -158,22 +159,27 @@ impl Service<'_> {
         Ok(t)
     }
     pub async fn membership(&self, id: &str, tenant: &str) -> Result<Value> {
-        let m=self.a.s.one("SELECT m.*,u.status user_status FROM auth_tenant_membership m JOIN auth_user u ON u.id=m.user_id WHERE m.id=? AND m.tenant_id=?",vec![id.into(),tenant.into()]).await?;
+        let m = self
+            .a
+            .s
+            .one(
+                &format!("{MEMBER_WITH_USER} WHERE m.id=? AND m.tenant_id=?"),
+                vec![id.into(), tenant.into()],
+            )
+            .await?;
         ensure(!m.is_null(), 404, "NOT_FOUND")?;
         Ok(m)
     }
     pub async fn member_context(&self, ctx: &mut Context, id: &str, roles: &[&str]) -> Result<()> {
-        ctx.tenant = self.tenant(id).await?;
-        ctx.member = self
-            .a
-            .s
-            .one(
-                &format!(
-                    "SELECT * FROM auth_tenant_membership WHERE user_id=? AND {ACTIVE_MEMBER}"
-                ),
+        let [tenant, member] = <[_; 2]>::try_from(self.a.s.batch_read(vec![
+            self.a.s.statement(&format!("{TENANTS} WHERE t.id=?"), vec![id.into()])?,
+            self.a.s.statement(
+                &format!("SELECT * FROM auth_tenant_membership WHERE user_id=? AND {ACTIVE_MEMBER}"),
                 vec![self.user(), id.into()],
-            )
-            .await?;
+            )?,
+        ]).await?).map_err(|_| Failure::unavailable())?;
+        ctx.tenant = tenant.into_iter().next().unwrap_or_default();
+        ctx.member = member.into_iter().next().unwrap_or_default();
         require_member(ctx, roles)?;
         ctx.guards.extend([
             self.tenant_guard(&ctx.tenant, true)?,
@@ -601,7 +607,7 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
             Access::Session,
             None,
             Read::page(
-                format!("SELECT t.id,t.name,t.status,t.version,m.id membership_id,m.version membership_version,m.role
+                format!("SELECT m.tenant_id id,t.name,t.status,t.version,m.id membership_id,m.version membership_version,m.role
                          FROM auth_tenant t
                          JOIN auth_tenant_membership m ON m.tenant_id=t.id
                          WHERE m.user_id={ACTOR} AND m.status='ACTIVE'"),
@@ -670,10 +676,12 @@ pub async fn route(a: &Auth, path: &str, method: Method, b: Value) -> Result<Val
     let runner = protocol::MutationRunner::new(a)?;
     let (service, receipt, _) = runner.load(action.op, &action.path, false, vec![]).await?;
     let leave = action.op == "member.leave";
-    if leave
-        && let Some(result) = membership::replay_leave(&service, &action, &b, &runner.key).await?
-    {
-        return Ok(result);
+    if leave {
+        let replay = protocol::MutationRunner::replay_data(&receipt, &b)?
+            .map(|mut data| data["data"].take());
+        if let Some(result) = membership::verify_leave_receipt(&service, &action, replay).await? {
+            return Ok(result);
+        }
     }
     let ctx = match service.authorize(&action).await {
         Ok(ctx) => ctx,

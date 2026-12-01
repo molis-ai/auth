@@ -31,7 +31,7 @@ const TABLES: [(&str, &str); 18] = [
     ("auth_ownership_transfer", "id"),
     ("auth_browser_transaction", "rowid"),
     ("auth_product_transaction", "id"),
-    ("auth_login_session", "id"),
+    ("auth_login_session", "rowid"),
 ];
 const LAYERS: [(usize, usize); 3] = [(0, 16), (16, 17), (17, 18)];
 

@@ -38,6 +38,8 @@ interface Transaction {
 }
 const phoneBinding = props.identityType === "PHONE" && ["BIND", "REPLACE"].includes(props.purpose ?? "");
 const phoneInput = ref<HTMLInputElement>(), codeInput = ref<HTMLInputElement>();
+const loginAddressInput = ref<HTMLInputElement>();
+const phoneDigits = (value: string) => value.trim().replace(/[\s-]/g, "").replace(/^\+86/, "");
 const method = ref("EMAIL_PASSWORD"),
   address = ref(props.entry ? rememberedEmail() : ""),
   password = ref(""),
@@ -152,7 +154,7 @@ const attemptedPopups = new Set<string>();
 async function submit(reserved?: Window | null) {
   if (loginFlow && (capabilitiesState.value !== 'ready' || !available(method.value))) return;
   if (busy.value || props.blocked || providerPending.value) return;
-  if (phoneBinding && !challenge.value && !/^1[3-9]\d{9}$/.test(address.value.trim())) {
+  if (phoneBinding && !challenge.value && !/^1[3-9]\d{9}$/.test(phoneDigits(address.value))) {
     failure.value = "请输入正确的 11 位手机号";
     phoneInput.value?.focus();
     return;
@@ -179,8 +181,10 @@ async function submit(reserved?: Window | null) {
         const result = await request('/auth/login/code',{verificationId:challenge.value,code:code.value});
         clear(); finished = true; emit('complete',{...result,handle:''});
       } else if (method.value === 'EMAIL_PASSWORD') {
-        const raw=address.value.trim();
-        const result=await request('/auth/login/password',{identifier:/^1[3-9][0-9]{9}$/.test(raw)?'+86'+raw:raw,password:password.value});
+        const raw = address.value.trim();
+        const digits = phoneDigits(raw);
+        const identifier = /^1[3-9][0-9]{9}$/.test(digits) ? "+86" + digits : raw;
+        const result = await request('/auth/login/password', { identifier, password: password.value });
         clear(); finished=true; emit('complete',{...result,handle:''});
       } else {
         await sendLoginVerification();
@@ -239,7 +243,7 @@ async function submit(reserved?: Window | null) {
         step: "REQUEST_CHALLENGE",
         address:
           method.value === "PHONE_OTP"
-            ? "+86" + address.value.trim()
+            ? "+86" + phoneDigits(address.value)
             : address.value.trim(),
       });
       challenge.value = result.challengeHandle!;
@@ -291,8 +295,16 @@ async function changePhone() {
   await nextTick();
   phoneInput.value?.focus();
 }
+async function changeLoginAddress() {
+  if (busy.value || props.blocked) return;
+  await cancel();
+  failure.value = "";
+  retryAt.value = 0;
+  await nextTick();
+  loginAddressInput.value?.focus();
+}
 async function sendLoginVerification() {
-  const result=await request<{verificationId:string;retryAfterSeconds:number}>('/auth/verification-codes',{purpose:'LOGIN',channel:method.value==='PHONE_OTP'?'SMS':'EMAIL',address:method.value==='PHONE_OTP'?'+86'+address.value.trim():address.value.trim()});
+  const result=await request<{verificationId:string;retryAfterSeconds:number}>('/auth/verification-codes',{purpose:'LOGIN',channel:method.value==='PHONE_OTP'?'SMS':'EMAIL',address:method.value==='PHONE_OTP'?'+86'+phoneDigits(address.value):address.value.trim()});
   challenge.value=result.verificationId;
   retryAt.value=Date.now()+result.retryAfterSeconds*1000;
 }
@@ -386,7 +398,7 @@ method.value = initialOperationMethod(props) ?? method.value;
     <template v-if="entry">
       <div class="login-welcome"><p v-if="purpose === 'LOGIN'">{{ t('欢迎回来') }}</p><div v-else class="panel-heading"><h2>{{ t(purpose === 'EMAIL_SIGNUP' ? '邮箱注册' : '找回密码') }}</h2><p>{{ t(purpose === 'EMAIL_SIGNUP' ? '输入邮箱，验证后设置密码。' : '验证邮箱后，重新设置你的密码。') }}</p></div></div>
     </template>
-    <div v-if="loginFlow && capabilitiesState === 'loading'" class="entry-capabilities-loading entry-content entry-login-content" role="status">
+    <div v-if="loginFlow && capabilitiesState === 'loading'" class="entry-capabilities-loading entry-content entry-login-content entry-placeholder" role="status">
       <span class="visually-hidden">{{ t('正在获取登录方式…') }}</span>
     </div>
     <div v-else-if="loginFlow && capabilitiesState === 'error'" class="entry-capabilities-error entry-content entry-load-error">
@@ -398,11 +410,11 @@ method.value = initialOperationMethod(props) ?? method.value;
     <div v-else-if="operation" class="session-check-placeholder" aria-busy="true"></div>
     <div v-else-if="phoneBinding" class="phone-binding">
       <div v-if="challenge" class="phone-delivery">
-        <span role="status">验证码已发送至 +86 {{ address.trim().slice(0,3) }}****{{ address.trim().slice(-4) }}</span>
+        <span role="status">验证码已发送至 +86 {{ phoneDigits(address).slice(0,3) }}****{{ phoneDigits(address).slice(-4) }}</span>
         <button type="button" class="phone-text-action" :disabled="busy || blocked" @click="changePhone">更换号码</button>
       </div>
       <div class="phone-binding-line" :class="{'phone-verification-line':challenge}">
-        <label v-if="!challenge" class="phone-number"><span class="visually-hidden">手机号</span><span aria-hidden="true" class="phone-prefix">+86</span><input ref="phoneInput" v-model="address" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="请输入手机号" maxlength="11" :disabled="busy || blocked" required></label>
+        <label v-if="!challenge" class="phone-number"><span class="visually-hidden">手机号</span><span aria-hidden="true" class="phone-prefix">+86</span><input ref="phoneInput" v-model="address" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="请输入手机号" maxlength="32" :disabled="busy || blocked" required></label>
         <label v-else class="phone-code"><span class="visually-hidden">验证码</span><input ref="codeInput" v-model="code" placeholder="输入 6 位验证码" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" :disabled="busy || blocked" required></label>
         <button v-if="!challenge" type="submit" :disabled="busy || blocked">{{ busy ? '发送中…' : '获取验证码' }}</button>
         <button v-else type="submit" class="phone-bind-submit" :disabled="busy || blocked || code.length !== 6">{{ busy || blocked ? '绑定中…' : purpose === 'REPLACE' ? '确认换绑' : '绑定' }}</button>
@@ -420,7 +432,7 @@ method.value = initialOperationMethod(props) ?? method.value;
         <button v-for="[value,label] in loginAccountMethods" :key="value" type="button" class="text-button" :aria-pressed="method === value" :disabled="busy || blocked || providerPending" @click="chooseMethod(value)">{{ t(label) }}</button>
       </div>
       <template v-if="method && !['GOOGLE', 'GITHUB'].includes(method)">
-        <label class="field login-field"><span :class="{ 'visually-hidden': entry && purpose === 'LOGIN' }">{{ t(method === 'PHONE_OTP' ? '手机号（+86）' : method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? '邮箱或手机号' : '邮箱') }}</span><input v-model="address" :type="method === 'PHONE_OTP' ? 'tel' : method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? 'text' : 'email'" :autocomplete="method === 'PHONE_OTP' ? 'tel-national' : 'username'" :placeholder="entry && purpose === 'PASSWORD_RESET' ? undefined : method === 'PHONE_OTP' ? t('手机号（+86）') : t(method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? '邮箱或手机号' : '邮箱')" :disabled="busy || blocked || !!challenge" required></label>
+        <label class="field login-field"><span :class="{ 'visually-hidden': entry && purpose === 'LOGIN' }">{{ t(method === 'PHONE_OTP' ? '手机号（+86）' : method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? '邮箱或手机号' : '邮箱') }}</span><input ref="loginAddressInput" v-model="address" :type="method === 'PHONE_OTP' ? 'tel' : method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? 'text' : 'email'" :autocomplete="method === 'PHONE_OTP' ? 'tel-national' : 'username'" :placeholder="entry && purpose === 'PASSWORD_RESET' ? undefined : method === 'PHONE_OTP' ? t('手机号（+86）') : t(method === 'EMAIL_PASSWORD' && purpose === 'LOGIN' ? '邮箱或手机号' : '邮箱')" :disabled="busy || blocked || !!challenge" required></label>
         <p v-if="method === 'PHONE_OTP' && !entry && !operation && !parent" class="field-hint">{{ t('未注册手机号验证后将自动注册。') }}</p>
         <template v-if="method === 'EMAIL_PASSWORD' || transaction?.nextStep === 'EMAIL_SIGNUP'">
           <label class="field login-field"><span :class="{ 'visually-hidden': entry && purpose === 'LOGIN' }">{{ t('密码') }}</span><span class="password-input"><input v-model="password" :placeholder="t('密码')" :type="showPassword ? 'text' : 'password'" :autocomplete="transaction?.nextStep === 'EMAIL_SIGNUP' ? 'new-password' : 'current-password'" :disabled="busy || blocked" required><button v-if="entry" type="button" class="password-toggle" :aria-label="t(showPassword ? '隐藏密码' : '显示密码')" :aria-pressed="showPassword" @click="showPassword = !showPassword"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path v-if="showPassword" d="m3 3 18 18"/></svg></button></span></label>
@@ -440,6 +452,7 @@ method.value = initialOperationMethod(props) ?? method.value;
       <div v-if="method" :class="entry ? 'entry-actions' : 'console-actions'">
         <button type="submit" :class="{'entry-primary':entry}" :disabled="busy || blocked || providerPending || !available(method)">{{ t(providerPending ? '正在等待授权…' : busy ? '正在处理…' : challenge ? '验证' : transaction?.nextStep === 'EMAIL_SIGNUP' ? '完成注册' : entry && purpose === 'LOGIN' && method === 'EMAIL_PASSWORD' ? '登录' : entry && purpose === 'PASSWORD_RESET' ? '发送验证码' : '继续') }}</button>
         <button v-if="challenge" type="button" :class="{'text-button':entry}" :disabled="busy || blocked || now < retryAt" @click="resend">{{ t('重新发送') }}<span v-if="now < retryAt"> ({{ Math.ceil((retryAt-now)/1000) }}s)</span></button>
+        <button v-if="loginFlow && challenge" type="button" class="text-button" :disabled="busy || blocked" @click="changeLoginAddress">{{ t(method === 'PHONE_OTP' ? '更换手机号' : '更换邮箱') }}</button>
         <button v-if="!entry || transaction" type="button" :class="{'text-button':entry}" :disabled="busy || blocked" @click="cancel().then(() => entry && loginFlow ? chooseMethod(firstLoginMethod) : emit('cancel'))">{{ t(entry ? '使用其他方式' : '取消') }}</button>
       </div>
     </div>

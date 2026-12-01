@@ -29,21 +29,6 @@ pub async fn begin(a: &Auth, b: &Value) -> Result<Value> {
         400,
         "INVALID_REQUEST",
     )?;
-    if b["purpose"] == "REPLACE"
-        || b["purpose"] == "REAUTH"
-            && (b["operation"] == "REPLACE_METHOD" || b["operation"] == "UNLINK_METHOD")
-    {
-        binding(
-            a,
-            &text(&s, "user_id"),
-            &if b["purpose"] == "REPLACE" {
-                text(b, "bindingId")
-            } else {
-                text(&b["target"], "bindingId")
-            },
-        )
-        .await?;
-    }
     if b["purpose"] == "BIND" || b["purpose"] == "REPLACE" {
         ensure(b["method"] != "EMAIL_CODE", 403, "FORBIDDEN")?;
     }
@@ -66,29 +51,29 @@ pub async fn begin(a: &Auth, b: &Value) -> Result<Value> {
         )?;
     }
     a.rate_ip("auth:sensitive-start", 60).await?;
-    let us =
-        a.s.one(
-            "SELECT identity_version FROM auth_user WHERE id=?",
-            vec![s["user_id"].clone()],
-        )
-        .await?;
     let id = uuid();
     let n = now();
     let use_session = b["purpose"] == "REAUTH" && b["useSession"] == true;
-    a.s.batch(vec![login_sessions::client_guard(a,&c)?,login_sessions::active_guard(a,&s)?,
-        a.s.guard("EXISTS(SELECT 1 FROM auth_user WHERE id=? AND identity_version=?)",vec![s["user_id"].clone(),us["identity_version"].clone()])?,
-        a.s.statement("INSERT INTO auth_security_sequence(kind,created_at) VALUES ('TRANSACTION',?)",vec![n.into()])?,
-        a.s.statement("INSERT INTO auth_product_transaction(id,client_id,environment_id,purpose,method,initiator_hash,redirect_uri,product_state,product_state_hash,pkce_challenge,user_id,login_session_id,user_epoch,session_revision,identity_version,operation,target,binding_id,created_seq,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT MAX(seq) FROM auth_security_sequence),?,?)",vec![id.clone().into(),s["client_id"].clone(),c["environment_id"].clone(),b["purpose"].clone(),b["method"].clone(),b["initiatorChallenge"].clone(),b["redirectUri"].clone(),b["state"].clone(),hash(&text(b,"state")).into(),b["codeChallenge"].clone(),s["user_id"].clone(),s["id"].clone(),s["user_epoch"].clone(),s["session_revision"].clone(),us["identity_version"].clone(),b["operation"].clone(),b.get("target").map(|x|Value::String(x.to_string())).unwrap_or(Value::Null),b["bindingId"].clone(),n.into(),(n+600000).into()])?],"VERSION_CONFLICT").await?;
+    let status = if use_session { "VERIFIED" } else { "PENDING" };
+    let mut writes = vec![
+        login_sessions::client_guard(a, &c)?,
+        login_sessions::active_guard(a, &s)?,
+    ];
+    let mut identity = Value::Null;
     if use_session {
-        // Session authorization remains operation-scoped; no second identity challenge.
-        let identity = json!({"type":"SESSION","sessionId":s["id"]});
-        a.s.batch(vec![login_sessions::client_guard(a,&c)?,login_sessions::active_guard(a,&s)?,
-            owner_guard(a,&text(&s,"user_id"),&identity)?,
-            a.s.guard("EXISTS(SELECT 1 FROM auth_user WHERE id=? AND identity_version=?)",vec![s["user_id"].clone(),us["identity_version"].clone()])?,
-            a.s.statement("UPDATE auth_product_transaction SET status='VERIFIED',verified_identity=? WHERE id=? AND status='PENDING'",vec![identity.to_string().into(),id.clone().into()])?
-        ],"VERSION_CONFLICT").await?;
+        let verified = json!({"type":"SESSION","sessionId":s["id"]});
+        writes.push(owner_guard(a, &text(&s, "user_id"), &verified)?);
+        identity = verified.to_string().into();
+    }
+    writes.extend([
+        a.s.guard("EXISTS(SELECT 1 FROM auth_user WHERE id=? AND identity_version=?)",vec![s["user_id"].clone(),s["identity_version"].clone()])?,
+        a.s.statement("INSERT INTO auth_security_sequence(kind,created_at) VALUES ('TRANSACTION',?)",vec![n.into()])?,
+        a.s.statement("INSERT INTO auth_product_transaction(id,client_id,environment_id,purpose,method,initiator_hash,redirect_uri,product_state,product_state_hash,pkce_challenge,user_id,login_session_id,user_epoch,session_revision,identity_version,operation,target,binding_id,created_seq,created_at,expires_at,status,verified_identity) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT MAX(seq) FROM auth_security_sequence),?,?,?,?)",vec![id.clone().into(),s["client_id"].clone(),c["environment_id"].clone(),b["purpose"].clone(),b["method"].clone(),b["initiatorChallenge"].clone(),b["redirectUri"].clone(),b["state"].clone(),hash(&text(b,"state")).into(),b["codeChallenge"].clone(),s["user_id"].clone(),s["id"].clone(),s["user_epoch"].clone(),s["session_revision"].clone(),s["identity_version"].clone(),b["operation"].clone(),b.get("target").map(|x|Value::String(x.to_string())).unwrap_or(Value::Null),b["bindingId"].clone(),n.into(),(n+600000).into(),status.into(),identity])?,
+    ]);
+    a.s.batch(writes, "VERSION_CONFLICT").await?;
+    if use_session {
         return Ok(
-            json!({"transactionId":id,"status":"VERIFIED","expiresAt":iso(&json!(n+600000)),"nextStep":"COMPLETE"}),
+            json!({"transactionId":id,"status":status,"expiresAt":iso(&json!(n+600000)),"nextStep":"COMPLETE"}),
         );
     }
     Ok(
@@ -160,8 +145,11 @@ pub async fn identify(a: &Auth, t: &Value, c: &Value, op: &str, b: &Value) -> Re
     )?;
     shape("PasswordLoginRequest", b)?;
     let address = email(&b["email"])?;
-    a.rate_ip("auth:password", 30).await?;
-    a.rate("auth:password-target", &address, 10, 300000).await?;
+    a.rate_batch(&[
+        ("auth:password", &a.client_ip, 30, 60_000),
+        ("auth:password-target", &address, 10, 300_000),
+    ])
+    .await?;
     let candidate=a.s.one("SELECT l.password_hash FROM auth_local_credential l JOIN auth_user_email e ON e.user_id=l.user_id WHERE l.user_id=? AND e.canonical_email=? AND e.verified_at IS NOT NULL",vec![t["user_id"].clone(),address.clone().into()]).await?;
     let encoded = candidate["password_hash"]
         .as_str()

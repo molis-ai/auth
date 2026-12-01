@@ -11,7 +11,7 @@ const { invitations, loading, showInvitations, invitationsLoading, moreInvitatio
         <h3 id="pending-invitations-title">团队邀请</h3>
         <span class="pending-count-badge">{{ invitations.length }}</span>
       </div>
-      <span class="pending-group-sub">接受后将自动出现在「团队」目录中</span>
+      <span class="pending-group-sub">接受后将自动出现在「我的团队」中</span>
     </div>
 
     <div v-if="errors.invitations" class="pending-section-error" role="alert">
@@ -24,43 +24,24 @@ const { invitations, loading, showInvitations, invitationsLoading, moreInvitatio
 
     <LoadingSkeleton v-else-if="invitationsLoading && !invitations.length" variant="pending-items" :rows="2" label="正在加载邀请…" />
 
-    <div v-if="invitations.length" class="pending-list">
-      <div
-        v-for="invitation in invitationRows"
-        :key="invitation.invitationId"
-        class="console-row pending-item is-info"
-        :class="{ 'is-urgent': invitation.expiry?.urgent }"
-      >
-        <div class="pending-row-icon is-invite" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v 2" />
-            <circle cx="8.5" cy="7" r="3.5" />
-            <path d="M19 8v6M16 11h6" />
-          </svg>
-        </div>
-        <div class="pending-row-main">
-          <div class="pending-row-title-line">
-            <span class="pending-item-text">团队加入邀请</span>
-            <span class="pending-pill is-accent">团队邀请</span>
-            <span v-if="invitation.expiry?.urgent" class="pending-pill is-warning"><i class="pending-pill-dot" aria-hidden="true"></i>即将过期</span>
-          </div>
-          <p class="pending-row-desc">收到指向你的团队邀请，接受后你将以成员身份加入该团队。</p>
-          <div class="pending-row-meta">
-            <span class="pending-meta-item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3 7 9 6 9-6" /></svg>
-              <span>匹配方式：<code class="pending-meta-code">{{ invitation.targetSummary }}</code></span>
-            </span>
-            <span v-if="invitation.expiry" class="pending-meta-item" :class="{ 'is-urgent': invitation.expiry?.urgent }">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-              <span>{{ invitation.expiry?.remaining }}（{{ invitation.expiry?.formatted }} 到期）</span>
-            </span>
-          </div>
-        </div>
-        <div class="pending-item-actions">
-          <button type="button" class="pending-btn" :disabled="busy" @click="updateInvitation(invitation, 'decline')">拒绝</button>
-          <button type="button" class="pending-btn pending-primary" :disabled="busy" @click="updateInvitation(invitation, 'accept')">接受</button>
-        </div>
-      </div>
+    <div v-if="invitations.length" class="console-table-wrap pending-table" :class="{ 'is-scrollable': invitations.length > 10 }" tabindex="0" role="region" aria-label="待处理团队邀请">
+      <table class="console-table">
+        <thead><tr><th>团队</th><th>匹配方式</th><th>有效期</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="invitation in invitationRows" :key="invitation.invitationId" class="pending-item is-info" :class="{ 'is-urgent': invitation.expiry?.urgent }">
+            <td><strong class="pending-item-text">团队加入邀请</strong></td>
+            <td><span class="pending-meta-code">{{ invitation.targetSummary }}</span></td>
+            <td><template v-if="invitation.expiry"><span v-if="invitation.expiry.urgent" class="pending-pill is-warning">即将过期</span>
+              <small class="table-secondary">{{ invitation.expiry.remaining }}（{{ invitation.expiry.formatted }} 到期）</small></template><span v-else>—</span></td>
+            <td>
+              <div class="pending-item-actions">
+                <button type="button" class="pending-btn" :disabled="busy" @click="updateInvitation(invitation, 'decline')">拒绝</button>
+                <button type="button" class="pending-btn pending-primary" :disabled="busy" @click="updateInvitation(invitation, 'accept')">接受</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <div v-if="moreInvitations && !errors.invitations" class="pending-group-footer">

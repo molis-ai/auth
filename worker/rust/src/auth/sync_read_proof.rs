@@ -68,6 +68,7 @@ pub(crate) async fn route(a: &Auth, path: &str, method: Method) -> Result<Respon
             .set("Cache-Control", "public, max-age=60")?;
         return Ok(response);
     }
+    a.rate_ip("auth:sync-read-proof", 120).await?;
     let (session, client) = login_sessions::active(a).await?;
     let issued = now() / 1000;
     let expires = (issued + 30).min(number(&session, "access_expires_at") / 1000);

@@ -45,6 +45,14 @@ test('AUTH-05 isolated Google/GitHub authorization through real transactions and
       )
       return { status: r.status, ...(await r.json()) }
     }
+    await suite.test('external callback enforces its HTTP method', async () => {
+      const response = await p.fetch(
+        new Request(origin + '/api/v1/auth/external/google/callback', { method: 'PUT' }),
+      )
+      assert.equal(response.status, 405)
+      assert.equal((await response.json()).error.code, 'METHOD_NOT_ALLOWED')
+      assert.deepEqual(response.headers.getSetCookie(), [])
+    })
     async function begin(provider = 'google', club = false) {
       // Keep individual security scenarios independent of the per-IP quota.
       await db.prepare('DELETE FROM auth_rate_bucket').run()

@@ -21,14 +21,17 @@ const emit = defineEmits<{ more: [] }>();
     </div>
     <span class="pt-pill is-neutral">只读</span>
   </header>
-  <div v-if="members.length" class="pt-kv-list">
-    <div v-for="member in members" :key="member.membershipId" class="pt-member-row">
-      <div class="pt-member-identity">
-        <strong class="pt-kv-strong">{{ member.displayName || member.userId }}</strong>
-        <span v-if="member.email" class="pt-kv-sub">{{ member.email }}</span>
-      </div>
-      <div class="pt-member-role"><span class="pt-pill is-neutral">{{ roleLabel(member.role) }}</span></div>
-    </div>
+  <div v-if="members.length" class="console-table-wrap is-scrollable" style="--table-max-height:360px" tabindex="0" role="region" aria-label="团队成员列表">
+    <table class="console-table">
+      <thead><tr><th>成员姓名</th><th>邮箱</th><th>角色</th></tr></thead>
+      <tbody>
+        <tr v-for="member in members" :key="member.membershipId">
+          <td><strong>{{ member.displayName || member.userId }}</strong></td>
+          <td><span class="pt-member-email" :title="member.email ?? undefined">{{ member.email ?? "—" }}</span></td>
+          <td><span class="pt-pill is-neutral">{{ roleLabel(member.role) }}</span></td>
+        </tr>
+      </tbody>
+    </table>
   </div>
   <div v-else-if="loading" class="pt-kv-list">
     <LoadingSkeleton variant="member-list" :rows="3" label="正在加载成员…" />
@@ -44,6 +47,8 @@ const emit = defineEmits<{ more: [] }>();
 </template>
 
 <style scoped>
+.console-table td { padding-block: 7px; }
+.pt-member-email { display: block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04); overflow: hidden;
@@ -54,14 +59,6 @@ const emit = defineEmits<{ more: [] }>();
 }
 .pt-card-head h3 { margin: 0; font-size: 14.5px; font-weight: 650; color: var(--ink); }
 .pt-card-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-.pt-member-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center;
-  padding: 13px 20px; border-bottom: 1px solid var(--line);
-}
-.pt-member-row:last-child { border-bottom: 0; }
-.pt-member-identity { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.pt-kv-strong { font-weight: 600; color: var(--ink); }
-.pt-kv-sub { font-size: 12.5px; color: var(--muted); }
 .pt-pill {
   display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
   font-size: 11.5px; font-weight: 600; white-space: nowrap;
@@ -73,5 +70,7 @@ const emit = defineEmits<{ more: [] }>();
   min-height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; border-radius: 7px;
   background: var(--surface); border: 1px solid #d5d5db; color: var(--ink);
 }
-.pt-members-more button:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+@media (hover: hover) {
+  .pt-members-more button:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+}
 </style>

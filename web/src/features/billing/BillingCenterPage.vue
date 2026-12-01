@@ -6,7 +6,9 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
-import BillingPanel from "./BillingPanel.vue";
+import { lazyComponent } from "../../shared/components/lazy-component.ts";
+
+const BillingPanel = lazyComponent(() => import("./index.ts"), { variant: "billing-body" });
 
 interface TenantLedger {
   tenantId: string;
@@ -187,7 +189,7 @@ onBeforeUnmount(() => {
                 <span class="billing-rail-sub">
                   <span>本人</span>
                   <span v-if="typeof summaries.personal?.available === 'number'" class="billing-rail-cr">
-                    {{ credits.format(summaries.personal.available) }} Cr
+                    {{ credits.format(summaries.personal.available) }} 积分
                   </span>
                 </span>
               </span>
@@ -228,7 +230,7 @@ onBeforeUnmount(() => {
                 <span class="billing-rail-sub">
                   <span>{{ roleLabel(tenant.myRole) ?? tenant.myRole }}{{ tenant.status !== "ACTIVE" ? " · 已停用" : "" }}</span>
                   <span v-if="typeof summaries[tenant.tenantId]?.available === 'number'" class="billing-rail-cr">
-                    {{ credits.format(summaries[tenant.tenantId]!.available!) }} Cr
+                    {{ credits.format(summaries[tenant.tenantId]!.available!) }} 积分
                   </span>
                 </span>
               </span>
@@ -260,6 +262,7 @@ onBeforeUnmount(() => {
             @summary="updateSummary"
           />
           <p v-else-if="tenantsError" role="alert">{{ tenantsError }}</p>
+          <LoadingSkeleton v-else variant="billing-body" label="正在读取团队账单…" />
         </div>
       </div>
     </div>
@@ -296,7 +299,9 @@ onBeforeUnmount(() => {
   padding: 9px 10px; border: 1px solid transparent; border-radius: 10px;
   background: transparent; text-align: left; color: var(--ink); cursor: pointer;
 }
-.billing-rail .billing-rail-item:hover { background: #efeff4; }
+@media (hover: hover) {
+  .billing-rail .billing-rail-item:hover { background: #efeff4; }
+}
 .billing-rail .billing-rail-item.is-active {
   background: var(--surface); border-color: var(--line);
   box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
@@ -333,13 +338,13 @@ onBeforeUnmount(() => {
   min-height: 32px; height: 32px; margin-top: 2px; padding: 0 10px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px;
 }
-.billing-directory-detail { min-width: 0; padding: 28px 36px 72px; }
+.billing-directory-detail { min-width: 0; min-height: 220px; padding: 28px 36px 72px; }
 .billing-directory-inner { max-width: 940px; margin: 0 auto; }
 
 @media (max-width: 1060px) {
   .billing-directory-shell { grid-template-columns: 1fr; min-height: 0; }
   .billing-rail {
-    position: static; height: auto; overflow-y: visible;
+    position: static; height: auto; max-height: 260px; overflow-y: auto;
     border-right: 0; border-bottom: 1px solid var(--line);
     padding: 18px 20px; gap: 12px;
   }

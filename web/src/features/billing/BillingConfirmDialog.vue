@@ -24,7 +24,7 @@ const { ownerKind, avatarText, saving, actionError, confirmation, credits, local
           <div><dt>订单</dt><dd class="billing-mono">{{ confirmation.order.id }}</dd></div>
           <div><dt>{{ confirmation.action === "refund" ? "退款金额" : "应付金额" }}</dt><dd>{{ money(confirmation.order.amountMinor, confirmation.order.currency) }}</dd></div>
           <template v-if="confirmation.action === 'mock-pay'">
-            <div><dt>每月到账</dt><dd>{{ credits.format(confirmation.order.monthlyCredits) }} Credit</dd></div>
+            <div><dt>每月到账</dt><dd>{{ credits.format(confirmation.order.monthlyCredits) }} 积分</dd></div>
             <div><dt>付款截止</dt><dd>{{ localTime(confirmation.order.paymentExpiresAt) }}</dd></div>
           </template>
           <div v-else-if="confirmation.order.servicePeriod"><dt>下期开始</dt><dd>{{ localTime(confirmation.order.servicePeriod.startsAt) }}</dd></div>

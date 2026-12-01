@@ -219,3 +219,123 @@ test('deployment preflight requires every migration record and the deployed sche
     db.close()
   }
 })
+
+test('high-volume Auth list and cleanup plans use existing indexes', () => {
+  const db = database()
+  function query(file: string, anchor: string) {
+    const source = readFileSync(new URL('../rust/src/' + file, import.meta.url), 'utf8')
+    const start = source.indexOf('"' + anchor)
+    assert.notEqual(start, -1, anchor)
+    const end = source.indexOf('"', start + 1)
+    assert.ok(end > start, anchor)
+    return source.slice(start + 1, end)
+  }
+  try {
+    db.exec(`
+      CREATE TEMP TABLE fixture_numbers(n INTEGER PRIMARY KEY);
+      INSERT INTO fixture_numbers WITH RECURSIVE nums(n) AS
+        (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<2000) SELECT n FROM nums;
+      INSERT INTO auth_user(id,display_name,status,created_at,updated_at)
+        SELECT 'u'||n,'User '||n,'ACTIVE',0,0 FROM fixture_numbers WHERE n<=500;
+      INSERT INTO auth_user_email(id,user_id,canonical_email,created_at,verified_at)
+        SELECT 'e'||n,'u'||((n-1)%500+1),'user-'||n||'@example.test',n,n FROM fixture_numbers;
+      INSERT INTO auth_tenant(id,name,created_at,status,managed_by,managed_at,updated_at)
+        SELECT 't'||n,'Team '||n,0,'ACTIVE','u'||n,n,0 FROM fixture_numbers WHERE n<=50;
+      INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at)
+        SELECT 'm'||n,'t'||((n-1)%50+1),'u'||n,CASE WHEN n<=50 THEN 'OWNER' ELSE 'MEMBER' END,'ACTIVE',0
+        FROM fixture_numbers WHERE n<=500;
+      INSERT INTO auth_environment(id,kind,auth_origin,delivery_mode,provider_mode,created_at,updated_at)
+        SELECT 'dev'||n,'TEST','https://dev'||n||'.example.test','MOCK','MOCK',0,0 FROM fixture_numbers WHERE n<=50;
+      INSERT INTO auth_application(id,name)
+        SELECT 'app'||n,'App '||n FROM fixture_numbers WHERE n<=50;
+      INSERT INTO auth_client(id,client_id,application_id,client_type,environment_id,allowed_origins,redirects)
+        SELECT 'c'||n,'c'||n,'app'||n,'WEB','dev'||n,'[]','[]' FROM fixture_numbers WHERE n<=50;
+      INSERT INTO auth_security_sequence(seq,kind,created_at) VALUES (1,'LOGIN',0);
+      INSERT INTO auth_login_session(id,user_id,client_id,authenticated_at,last_active_at,absolute_expires_at,user_epoch,created_seq)
+        SELECT 's'||n,'u'||n,'c'||((n-1)%50+1),0,0,7776000000,0,1 FROM fixture_numbers WHERE n<=500;
+      INSERT INTO auth_login_access_token(token_hash,login_session_id,session_revision,user_epoch,expires_at)
+        SELECT 'a'||n,'s'||n,0,0,100 FROM fixture_numbers WHERE n<=500;
+      INSERT INTO auth_management_audit(id,actor_user_id,client_id,tenant_id,operation,target_type,target_id,outcome,request_id,occurred_at)
+        SELECT 'audit'||n,'u1','c1','t1','fixture','TENANT','t1','SUCCESS','request',n FROM fixture_numbers;
+      ANALYZE;
+    `)
+    const subjects = JSON.stringify(Array.from({ length: 200 }, (_, index) => 'u' + (index + 1)))
+    const plans: [string, string, (string | number)[], RegExp, RegExp][] = [
+      [
+        'USER_VIEW',
+        query('account/management.rs', 'SELECT u.display_name,u.avatar_data') + '?',
+        ['u4'],
+        /ix_user_email_verified_order/,
+        /auth_user_email[^\n]*\nUSE TEMP B-TREE/,
+      ],
+      [
+        'tenant.list',
+        query('team/mod.rs', 'SELECT m.tenant_id id').replace('{ACTOR}', '?') +
+          ' ORDER BY id LIMIT 20',
+        ['u3'],
+        /ix_tenant_membership_user/,
+        /TEMP B-TREE/,
+      ],
+      [
+        'PLATFORM_TENANTS',
+        query('team/mod.rs', 'SELECT t.id,t.name,t.status,t.version,\n    t.managed_at') +
+          ' WHERE t.id=?',
+        ['t2'],
+        /uk_tenant_current_owner/,
+        /^SCAN m\b/m,
+      ],
+      [
+        'web_login_sessions',
+        query('auth/login_sessions.rs', 'SELECT app.name product_name').replace(
+          '{LIVE}',
+          query('auth/login_sessions.rs', 's.revoked_at IS NULL'),
+        ),
+        ['a1', 1, 1, 20],
+        /ix_login_session_user/,
+        /^SCAN (app|e|c)\b/m,
+      ],
+      [
+        'bridge.tenant',
+        query('internal/bridge.rs', 'SELECT id,status FROM auth_tenant'),
+        ['t1'],
+        /SEARCH auth_tenant.*\(id=\?\)/,
+        /^SCAN auth_tenant\b/m,
+      ],
+      [
+        'bridge.members',
+        query('internal/bridge.rs', 'SELECT user_id AS userId'),
+        ['t1', subjects],
+        /SEARCH auth_tenant_membership USING.*INDEX/,
+        /^SCAN auth_tenant_membership\b/m,
+      ],
+      [
+        'cleanup.login_sessions',
+        query('core/cleanup.rs', 'DELETE FROM {table}')
+          .replaceAll('{table}', 'auth_login_session')
+          .replaceAll('{key}', 'rowid')
+          .replace('{source}', '')
+          .replaceAll('{expiry}', 't.absolute_expires_at')
+          .replace(
+            '{retain}',
+            query('core/cleanup.rs', ' AND NOT EXISTS(SELECT 1 FROM auth_login_access_token a'),
+          )
+          .replace('{ROWS_PER_TABLE}', '200'),
+        [7776000000],
+        /INTEGER PRIMARY KEY \(rowid=\?\).*\n[\s\S]*ix_login_session_expiry/,
+        /^SCAN (auth_login_session|t)\b/m,
+      ],
+    ]
+    for (const [name, sql, bindings, expected, rejected] of plans) {
+      const plan = db
+        .prepare('EXPLAIN QUERY PLAN ' + sql)
+        .all(...bindings)
+        .map((row) => row.detail)
+        .join('\n')
+      console.log('QUERY_PLAN', name, plan)
+      assert.match(plan, expected, name)
+      assert.doesNotMatch(plan, rejected, name)
+    }
+  } finally {
+    db.close()
+  }
+})

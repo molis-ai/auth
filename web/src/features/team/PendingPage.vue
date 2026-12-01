@@ -8,7 +8,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<Events>();
 const state = usePending(props, emit);
 pendingPageContext.provide(state);
-const { category, invitations, transfers, initialLoading, refreshing, loading, headingCopy, emptyCopy, lastHandled, needMeCount, waitingOthersCount, urgentCount, totalCount, refreshAll, showInvitations, showTransfers, transferTitle, confirmingTransfer, confirmDialog, closeConfirmDialog, confirmAcceptTransfer } = state;
+const { category, invitations, transfers, initialLoading, refreshing, loading, headingCopy, emptyCopy, needMeCount, waitingOthersCount, urgentCount, totalCount, refreshAll, showInvitations, showTransfers, transferTitle, confirmingTransfer, confirmDialog, closeConfirmDialog, confirmAcceptTransfer } = state;
 </script>
 
 <template>
@@ -78,10 +78,10 @@ const { category, invitations, transfers, initialLoading, refreshing, loading, h
             </svg>
             <span class="pending-rail-body">
               <span class="pending-rail-top">
-                <span class="pending-rail-name">所有权交接</span>
+                <span class="pending-rail-name">所有权移交</span>
                 <span class="pending-rail-count" :class="{ 'is-zero': transfers.length === 0 }">{{ transfers.length }}</span>
               </span>
-              <span class="pending-rail-sub">接收或取消交接</span>
+              <span class="pending-rail-sub">接收或取消移交</span>
             </span>
           </button>
         </nav>
@@ -108,16 +108,7 @@ const { category, invitations, transfers, initialLoading, refreshing, loading, h
             </button>
           </header>
 
-          <div v-if="lastHandled" class="pending-handled-bar" role="status">
-            <div class="pending-handled-left">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-              <span>{{ lastHandled.message }}</span>
-            </div>
-            <div class="pending-handled-actions">
-              <button v-if="lastHandled.jumpToTeams" type="button" class="pending-link-btn" @click="emit('navigate', 'tenants')">前往团队查看 →</button>
-              <button type="button" class="pending-link-btn is-subtle" @click="lastHandled = null">关闭</button>
-            </div>
-          </div>
+
 
           <div v-if="!initialLoading && category === 'all' && totalCount > 0" class="pending-summary-strip">
             <div class="pending-summary-chip">
@@ -183,15 +174,15 @@ const { category, invitations, transfers, initialLoading, refreshing, loading, h
       </div>
       <div class="pending-dialog-body">
         <p>
-          确认接收 <strong>{{ confirmingTransfer ? transferTitle(confirmingTransfer) : "该团队所有权交接" }}</strong> 后，你的团队角色将立即升级为 <strong>所有者</strong>。
+          确认接收 <strong>{{ confirmingTransfer ? transferTitle(confirmingTransfer) : "该团队所有权移交" }}</strong> 后，你的团队角色将立即升级为 <strong>所有者</strong>。
         </p>
         <div class="pending-dialog-callout">
-          你将承接该团队的成员角色管理、所有权再次交接以及团队订阅与账单结算权限；原所有者将自动转为管理员。
+          你将承接该团队的成员角色管理、所有权再次移交以及团队订阅与账单结算权限；原所有者将自动转为管理员。
         </div>
       </div>
       <footer class="pending-dialog-foot">
         <button type="button" class="pending-btn" :disabled="busy" @click="closeConfirmDialog">取消</button>
-        <button type="button" class="pending-btn pending-primary" :disabled="busy" @click="confirmAcceptTransfer">确认接受交接</button>
+        <button type="button" class="pending-btn pending-primary" :disabled="busy" @click="confirmAcceptTransfer">确认接受移交</button>
       </footer>
     </dialog>
   </section>

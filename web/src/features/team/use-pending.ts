@@ -50,7 +50,6 @@ export function usePending(props: Props, emit: Emit) {
   const refreshing = ref(false);
   const loading = computed(() => initialLoading.value || refreshing.value || invitationsLoading.value || transfersLoading.value);
   const category = ref<Category>("all");
-  const lastHandled = ref<{ message: string; jumpToTeams: boolean } | null>(null);
   const confirmingTransfer = ref<Transfer | null>(null);
   const confirmDialog = ref<HTMLDialogElement>();
   const lifetime = new AbortController();
@@ -111,9 +110,9 @@ export function usePending(props: Props, emit: Emit) {
       return { title: "团队邀请", sub: "查看发给你的团队加入邀请，接受后将立即加入对应团队" };
     }
     if (category.value === "transfers") {
-      return { title: "所有权交接", sub: "接收他人转交的团队所有权，或撤回你发起且尚未确认的交接" };
+      return { title: "所有权移交", sub: "接收他人转交的团队所有权，或撤回你发起且尚未确认的移交" };
     }
-    return { title: "全部待处理", sub: "集中处理团队加入邀请与所有权交接请求，及时响应避免过期失效" };
+    return { title: "全部待处理", sub: "集中处理团队加入邀请与所有权移交请求，及时响应避免过期失效" };
   });
 
   const emptyCopy = computed(() => {
@@ -125,13 +124,13 @@ export function usePending(props: Props, emit: Emit) {
     }
     if (category.value === "transfers") {
       return {
-        title: "暂无所有权交接",
-        desc: "当前没有待你接收或等待对方确认的团队所有权交接记录。",
+        title: "暂无所有权移交",
+        desc: "当前没有待你接收或等待对方确认的团队所有权移交记录。",
       };
     }
     return {
       title: "暂无待处理事项",
-      desc: "当前没有待确认的团队邀请或所有权交接。收到新的协作邀请或交接请求时，会在这里集中展示。",
+      desc: "当前没有待确认的团队邀请或所有权移交。收到新的协作邀请或移交请求时，会在这里集中展示。",
     };
   });
 
@@ -177,7 +176,7 @@ export function usePending(props: Props, emit: Emit) {
   }
 
   function transferTitle(transfer: Transfer): string {
-    return `「${transfer.tenantName}」的所有权交接`;
+    return `「${transfer.tenantName}」的所有权移交`;
   }
 
   function handleTransferClick(transfer: Transfer) {
@@ -214,16 +213,10 @@ export function usePending(props: Props, emit: Emit) {
       {
         committed: () => {
           ownership.remove(item => item.transferId === transfer.transferId);
-          lastHandled.value = {
-            message: operation === "accept"
-              ? `已接受「${label}」的所有权交接，你现在是该团队所有者。`
-              : `已取消「${label}」的所有权交接，团队所有权保持不变。`,
-            jumpToTeams: operation === "accept",
-          };
         },
         after: async () => { await loadTransfers(); },
-        success: operation === "accept" ? "已接受所有权交接" : "已取消所有权交接",
-        refreshMessage: "交接已更新，但待处理列表暂未刷新。",
+        success: operation === "accept" ? `已接受「${label}」的所有权移交，你现在是该团队所有者。` : "已取消所有权移交",
+        refreshMessage: "移交已更新，但待处理列表暂未刷新。",
       },
     );
   }
@@ -235,13 +228,9 @@ export function usePending(props: Props, emit: Emit) {
       {
         committed: () => {
           received.remove(item => item.invitationId === invitation.invitationId);
-          lastHandled.value = {
-            message: operation === "accept" ? "已接受团队邀请，可在「团队」中查看该团队。" : "已拒绝该团队邀请。",
-            jumpToTeams: operation === "accept",
-          };
         },
         after: async () => { await refreshInvitations(); },
-        success: operation === "accept" ? "已接受团队邀请" : "已拒绝团队邀请",
+        success: operation === "accept" ? "已接受团队邀请，可在「我的团队」中查看。" : "已拒绝团队邀请",
         refreshMessage: "邀请已处理，但待处理列表暂未刷新。",
       },
     );
@@ -264,7 +253,7 @@ export function usePending(props: Props, emit: Emit) {
   const transferRows = computed(() => transfers.value.map(item => ({
     ...item, expiry: expiryMeta(item.expiresAt), operation: transferOperation(item), title: transferTitle(item),
   })));
-  return { category, emit, invitations, transfers, initialLoading, refreshing, loading, headingCopy, emptyCopy, lastHandled, needMeCount, waitingOthersCount, urgentCount, totalCount, refreshAll, showInvitations, showTransfers, invitationsLoading, transfersLoading, moreInvitations, moreTransfers, errors, read, refreshInvitations, received, transferTitle, loadTransfers, updateInvitation, handleTransferClick, invitationRows, transferRows, confirmingTransfer, confirmDialog, closeConfirmDialog, confirmAcceptTransfer, busy };
+  return { category, emit, invitations, transfers, initialLoading, refreshing, loading, headingCopy, emptyCopy, needMeCount, waitingOthersCount, urgentCount, totalCount, refreshAll, showInvitations, showTransfers, invitationsLoading, transfersLoading, moreInvitations, moreTransfers, errors, read, refreshInvitations, received, transferTitle, loadTransfers, updateInvitation, handleTransferClick, invitationRows, transferRows, confirmingTransfer, confirmDialog, closeConfirmDialog, confirmAcceptTransfer, busy };
 }
 
 export const pendingPageContext = createRequiredContext<ReturnType<typeof usePending>>("PendingPage");

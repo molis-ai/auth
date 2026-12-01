@@ -220,6 +220,10 @@ test('account Billing routes reuse HttpOnly login and enforce current Auth ident
     assert.doesNotMatch(raw, /accessToken|refreshToken|Bearer /)
     const cookie = response.headers.get('Set-Cookie')
     if (path.startsWith('/billing')) assert.equal(cookie, null)
+    if (['ORDER_EXPIRED', 'ORDER_NOT_REFUNDABLE'].includes(reply.error?.code)) {
+      assert.equal(response.headers.get('X-CSRF-Token'), browser.csrf)
+      assert.ok(browser.csrf)
+    }
     if (cookie) {
       assert.match(cookie, /; HttpOnly; SameSite=Lax;/)
       assert.match(cookie, /; Secure/)

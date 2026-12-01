@@ -126,6 +126,15 @@ export function formatDiffValue(value: unknown): string | null {
   }
 }
 
+const targetKindLabels = new Map([
+  ["USER", "用户"], ["TENANT", "团队"], ["APPLICATION", "应用"], ["CLIENT", "客户端"],
+  ["MEMBERSHIP", "成员"], ["INVITATION", "邀请"], ["TRANSFER", "移交"], ["PERMISSION", "权限"],
+  ["SUBSCRIPTION", "订阅"], ["SEAT", "席位"], ["CATALOG", "套餐"], ["ORDER", "订单"],
+]);
+export function targetKindLabel(kind: string): string {
+  return targetKindLabels.get(kind.toUpperCase()) ?? "其他目标";
+}
+
 export function targetKindTone(kind: string): "tenant" | "app" | "user" | "billing" | "neutral" {
   const normalized = String(kind ?? "").toUpperCase();
   if (normalized === "TENANT" || normalized === "MEMBERSHIP" || normalized === "INVITATION" || normalized === "TRANSFER") {

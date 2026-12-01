@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useAccountContext } from "../../shared/api/account-context.ts";
+import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
+import InfoTip from "../../shared/components/InfoTip.vue";
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AccountClient, AccountView } from "../../shared/api/account-client.ts";
@@ -20,6 +22,7 @@ const { client, run, mutate, submitBusyWrite, discard, expireWithToast } = useAc
 const props = defineProps<{
   user?: AccountView["user"];
   methods: LoginMethod[];
+  methodsLoading: boolean;
   boundMethodCount: number;
   busy: boolean;
   refreshAccount: () => Promise<void>;
@@ -98,8 +101,7 @@ async function verified(value: { handle: string }) {
   else if (securityAction.value === "UNLINK_METHOD") await finishSecurity();
 }
 async function refreshSecurityAccount() {
-  await props.refreshAccount();
-  await props.refreshLoginMethods();
+  await Promise.all([props.refreshAccount(), props.refreshLoginMethods()]);
 }
 async function finishSecurity(identityHandle?: string) {
   const operation = securityAction.value;
@@ -132,11 +134,13 @@ async function finishSecurity(identityHandle?: string) {
 }
 
 function resetPage() {
-  disposed = true;
-  resetSecurity();
+  void cancelSecurity();
 }
 
-onBeforeUnmount(resetPage);
+onBeforeUnmount(() => {
+  disposed = true;
+  resetPage();
+});
 defineExpose({ cancelSecurity, resetPage });
 </script>
 
@@ -146,7 +150,8 @@ defineExpose({ cancelSecurity, resetPage });
       <aside class="collection-list security-nav" aria-label="账号安全分类">
         <h1>账号安全</h1>
         <div class="security-rail-list">
-          <div
+          <button
+            type="button"
             v-for="[id,label,sub] in [
               ['methods','登录方式',`${boundMethodCount}/4 已绑定`],
               ['password','登录密码','密码安全管理'],
@@ -155,7 +160,12 @@ defineExpose({ cancelSecurity, resetPage });
             :key="id"
             class="security-rail-item"
             :class="{ 'is-active': securityTab === id }"
-            @click="!busy && selectSecurityTab(id)"
+            :aria-label="label"
+            :aria-current="securityTab === id ? 'page' : undefined"
+            :disabled="busy"
+            @pointerenter="prefetchSecurityTab(id)"
+            @focus="prefetchSecurityTab(id)"
+            @click="selectSecurityTab(id)"
           >
             <svg class="security-rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <path v-if="id === 'methods'" d="M4 5h16v14H4zM4 6l8 6 8-6"/>
@@ -163,18 +173,10 @@ defineExpose({ cancelSecurity, resetPage });
               <path v-else d="M3 4h18v13H3zM8 21h8M12 17v4"/>
             </svg>
             <span class="security-rail-body">
-              <button
-                type="button"
-                class="security-rail-btn" data-local-hover
-                :aria-current="securityTab === id ? 'page' : undefined"
-                :disabled="busy"
-                @pointerenter="prefetchSecurityTab(id)"
-                @focus="prefetchSecurityTab(id)"
-                @click.stop="selectSecurityTab(id)"
-              >{{ label }}</button>
+              <span class="security-rail-btn">{{ label }}</span>
               <span class="security-rail-sub">{{ sub }}</span>
             </span>
-          </div>
+          </button>
         </div>
       </aside>
       <div class="collection-detail">
@@ -234,7 +236,8 @@ defineExpose({ cancelSecurity, resetPage });
                 <p>绑定多种方式可避免账号失联，建议至少保留 2 种可用登录凭证</p>
               </div>
             </header>
-            <div v-for="[type,label,action] in [['EMAIL','邮箱','绑定邮箱'],['PHONE','手机号','绑定手机'],['GOOGLE','Google','绑定 Google'],['GITHUB','GitHub','绑定 GitHub']]" :key="type" class="security-method" :class="{ 'is-editing-phone': type === 'PHONE' && binding?.type === 'PHONE' && securityAction === 'BIND_METHOD' }">
+            <LoadingSkeleton v-if="methodsLoading" variant="rows" :rows="4" label="正在加载登录方式…" />
+            <div v-else v-for="[type,label,action] in [['EMAIL','邮箱','绑定邮箱'],['PHONE','手机号','绑定手机'],['GOOGLE','Google','绑定 Google'],['GITHUB','GitHub','绑定 GitHub']]" :key="type" class="security-method" :class="{ 'is-editing-phone': type === 'PHONE' && binding?.type === 'PHONE' && securityAction === 'BIND_METHOD' }">
               <div class="security-method-head">
                 <span class="security-method-icon" aria-hidden="true">
                   <svg v-if="type === 'EMAIL'" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 7 9 6 9-6"/></svg>
@@ -242,7 +245,7 @@ defineExpose({ cancelSecurity, resetPage });
                   <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
                 </span>
                 <div class="security-method-info">
-                  <h3>{{ label }}<span v-if="type === 'EMAIL'" class="security-info"><button type="button" class="security-info-trigger" aria-label="邮箱维护说明" aria-describedby="email-management-tip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7v4"/><circle cx="8" cy="4.8" r=".6" fill="currentColor" stroke="none"/></svg></button><span id="email-management-tip" role="tooltip" class="security-info-tip">邮箱由管理员维护，如需修改请联系管理员。</span></span></h3>
+                  <h3>{{ label }}<InfoTip v-if="type === 'EMAIL'" label="邮箱维护说明" text="邮箱由管理员维护，如需修改请联系管理员。" /></h3>
                   <p v-for="m in methods.filter(item => item.type === type)" :key="m.bindingId" class="security-method-account">{{ type === 'EMAIL' ? user?.email : m.maskedLabel }}</p>
                   <p v-if="!methods.some(item => item.type === type)" class="security-method-account">尚未绑定，绑定后可直接用于一键登录</p>
                 </div>

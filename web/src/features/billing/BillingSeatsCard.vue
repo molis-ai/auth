@@ -3,14 +3,15 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
+import InfoTip from "../../shared/components/InfoTip.vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { roleLabel } from "../../shared/format/role-label.ts";
 import type { BillingSeat } from "./billing-types.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 type Member = { userId: string; displayName: string; email: string | null; role: string; status: string };
-const props = defineProps<{ client: AccountClient; tenantId: string }>();
-const { seats, canReadOrders, canManage, loading, errors, saving, seatNotice, seatError, changeSeat, localTime } =
+const props = defineProps<{ client: AccountClient; tenantId: string; membersPage?: { items: Member[]; nextCursor: string | null } }>();
+const { seats, canReadOrders, canManage, loading, errors, saving, seatError, changeSeat, localTime } =
   billingPanelContext.use();
 const directory = cursorCollection<Member>(props.client);
 const { items: members, loading: membersLoading, nextCursor: moreMembers } = directory;
@@ -28,12 +29,12 @@ const full = computed(() => Boolean(seats.value?.seatLimit && seats.value.usedSe
 const canAssign = computed(() => canManage.value && seats.value?.subscriptionActive &&
   seats.value.seatLimit !== null && !full.value);
 
-async function loadMembers(append = false) {
+async function loadMembers(append = false, fromTeam = false) {
   if (!canManage.value || membersLoading.value) return;
   memberError.value = "";
   try {
     if (append) await directory.more();
-    else await directory.first("/tenants/" + encodeURIComponent(props.tenantId) + "/members");
+    else await directory.first("/tenants/" + encodeURIComponent(props.tenantId) + "/members", 10, { initialPage: fromTeam ? props.membersPage : undefined });
   } catch (error) {
     if (canManage.value && !(error instanceof AuthError && error.code === "CANCELLED")) {
       memberError.value = accountErrorMessage(error);
@@ -42,7 +43,7 @@ async function loadMembers(append = false) {
 }
 
 watch(canManage, allowed => {
-  if (allowed) void loadMembers();
+  if (allowed) void loadMembers(false, true);
   else {
     directory.clear();
     memberId.value = "";
@@ -89,12 +90,18 @@ async function revoke() {
 <template>
   <section class="billing-card billing-seats" aria-label="团队席位">
     <div class="billing-card-head">
-      <h3>团队席位</h3>
+      <h3 class="billing-label-with-tip">
+        团队席位
+        <InfoTip
+          align="start"
+          label="什么是团队席位"
+          text="有席位的成员可以使用套餐包含的团队云同步和共享积分。成员离队后，席位会自动回收，可重新分配。"
+        />
+      </h3>
       <span v-if="seats && canReadOrders" class="billing-pill is-neutral">
         已分配 {{ seats.usedSeats }}{{ seats.seatLimit === null ? "" : " / " + seats.seatLimit }} 席位
       </span>
     </div>
-    <p v-if="seatNotice" class="billing-notice" role="status">{{ seatNotice }}</p>
     <p v-if="seatError" class="billing-issue" role="alert">{{ seatError }}</p>
     <LoadingSkeleton v-if="loading.has('seats') && !seats" variant="billing-history" :rows="2" label="正在读取席位…" />
     <div v-else-if="errors.seats" class="billing-issue" role="alert">
@@ -133,16 +140,22 @@ async function revoke() {
         <button v-else-if="canManage && moreMembers" class="billing-refresh" type="button" :disabled="membersLoading"
           @click="loadMembers(true)">加载更多成员</button>
 
-        <ul v-if="seats.items.length" class="billing-list billing-seat-list">
-          <li v-for="seat in seats.items" :key="seat.seatId" class="billing-seat-row">
-            <div>
-              <strong>{{ memberName(seat.userId) }}</strong>
-              <p class="billing-card-sub">{{ localTime(seat.assignedAt) }}</p>
-            </div>
-            <button v-if="canManage" class="billing-action-danger" type="button" :disabled="saving"
-              :aria-label="'回收 ' + memberName(seat.userId) + ' 的席位'" @click="confirmRevoke(seat)">回收</button>
-          </li>
-        </ul>
+        <div v-if="seats.items.length" class="console-table-wrap billing-seat-list" :class="{ 'is-scrollable': seats.items.length > 8 }" tabindex="0" role="region" aria-label="已分配的团队席位">
+          <table class="console-table">
+            <thead><tr><th>成员</th><th>账号</th><th>分配时间</th><th v-if="canManage">操作</th></tr></thead>
+            <tbody>
+              <tr v-for="seat in seats.items" :key="seat.seatId" class="billing-seat-row">
+                <td><strong>{{ memberName(seat.userId) }}</strong></td>
+                <td>{{ memberById.get(seat.userId)?.email ?? "—" }}</td>
+                <td><time class="billing-seat-time" :title="localTime(seat.assignedAt)" :datetime="new Date(seat.assignedAt).toISOString()">{{ localTime(seat.assignedAt).split("（", 1)[0] }}</time></td>
+                <td v-if="canManage">
+                  <button class="billing-action-danger" type="button" :disabled="saving"
+                    :aria-label="'回收 ' + memberName(seat.userId) + ' 的席位'" @click="confirmRevoke(seat)">回收</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-else class="billing-card-sub">暂无已分配席位。</p>
       </template>
     </template>
@@ -150,7 +163,7 @@ async function revoke() {
     <dialog ref="dialog" class="billing-dialog" aria-label="回收团队席位" @close="pending = undefined">
       <form v-if="pending" class="billing-seat-confirm" @submit.prevent="revoke">
         <h3>回收团队席位</h3>
-        <p>回收 {{ memberName(pending.userId) }} 的席位后，该成员将无法发起新的共享 Credit 消耗。</p>
+        <p>回收 {{ memberName(pending.userId) }} 的席位后，该成员将无法发起新的共享积分消耗。</p>
         <div class="billing-seat-form">
           <button type="button" class="billing-refresh" @click="dialog?.close()">取消</button>
           <button type="submit" class="billing-action-danger">确认回收</button>

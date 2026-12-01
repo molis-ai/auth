@@ -72,8 +72,8 @@ function currentView() {
   const page = new URLSearchParams(location.search).get("page") ?? "";
   if (page === "subscriptions") return "billing";
   if (page === "security") return "security";
-  if (page.startsWith("platform-") || page === "audit") return "platform";
-  if (page === "tenant" || page === "pending") return "team";
+  if (page.startsWith("platform-") || ["audit", "users", "applications"].includes(page)) return "platform";
+  if (page === "tenants" || page === "pending") return "team";
   return "account";
 }
 

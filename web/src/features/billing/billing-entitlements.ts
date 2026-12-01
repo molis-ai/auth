@@ -1,5 +1,7 @@
 import type { BillingEntitlements } from "./billing-types.ts";
 
+const sizeFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
+
 export function formatBytes(bytes: number): string {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let index = 0;
@@ -7,7 +9,7 @@ export function formatBytes(bytes: number): string {
     bytes /= 1024;
     index++;
   }
-  return `${new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 }).format(bytes)} ${units[index]}`;
+  return `${sizeFormat.format(bytes)} ${units[index]}`;
 }
 
 export function entitlementSummary(entitlements: BillingEntitlements | undefined): string {

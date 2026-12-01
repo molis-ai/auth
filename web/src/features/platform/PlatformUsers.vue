@@ -101,9 +101,13 @@ function userPath(user: User) {
   return "/platform/users/" + encodeURIComponent(user.userId);
 }
 
+let selection: AbortController | undefined;
 async function select(user: User) {
+  selection?.abort();
+  const request = new AbortController();
+  selection = request;
   const version = ++selectionVersion;
-  const data = canManagePermissions.value ? await readPages<Grant>(client, userPath(user) + "/permissions", () => active) : [];
+  const data = canManagePermissions.value ? await readPages<Grant>(client, userPath(user) + "/permissions", request.signal) : [];
   if (!active || version !== selectionVersion) return;
   selected.value = user;
   emailDraft.value = user.email ?? "";
@@ -136,7 +140,7 @@ async function load(append = false) {
 }
 watch(search, () => {
   clearTimeout(searchTimer);
-  directory.clear();
+  selection?.abort();
   selectionVersion++;
   searchTimer = setTimeout(() => void load(), 200);
 });
@@ -212,6 +216,7 @@ async function submitAudit() {
 onMounted(() => void load());
 onBeforeUnmount(() => {
   active = false;
+  selection?.abort();
   clearTimeout(searchTimer);
   directory.clear();
   auditDialog.value?.close();
@@ -237,7 +242,7 @@ onBeforeUnmount(() => {
             class="pu-user-item"
             :aria-current="selected?.userId === user.userId ? 'true' : undefined"
             :disabled="busy"
-            @click="run(() => select(user))"
+            @click="selected?.userId !== user.userId && run(() => select(user))"
           >
             <span class="pu-avatar" aria-hidden="true">{{ user.displayName.slice(0, 1) || "U" }}</span>
             <span class="pu-user-copy">
@@ -248,7 +253,7 @@ onBeforeUnmount(() => {
               <span class="pu-user-meta">{{ user.email ?? "未绑定邮箱" }}</span>
             </span>
           </button>
-          <LoadingSkeleton v-if="usersLoading && !users.length" variant="list" :rows="4" label="正在读取用户…" />
+          <LoadingSkeleton v-if="usersLoading && !users.length" class="sk-directory" variant="list" :rows="4" label="正在读取用户…" />
           <p v-else-if="search.trim() && !users.length" class="pu-list-hint">没有匹配的用户</p>
           <button v-if="nextCursor" type="button" :disabled="usersLoading" @click="load(true)">加载更多用户</button>
         </div>
@@ -298,12 +303,12 @@ onBeforeUnmount(() => {
                 <h3>维护登录邮箱</h3>
                 <p>修改后该用户在所有产品与设备上的登录会话都会立即失效，请先核实归属</p>
               </header>
-              <form class="pu-email-form" @submit.prevent="openAudit({ kind: 'email', user: selected!, email: emailDraft.trim() })">
+              <form class="pu-email-form" @submit.prevent="emailDraft.trim() !== (selected.email ?? '') && openAudit({ kind: 'email', user: selected, email: emailDraft.trim() })">
                 <label class="pu-field pu-email-field">
                   邮箱地址
                   <input v-model="emailDraft" type="email" required maxlength="254" :disabled="busy" />
                 </label>
-                <button type="submit" class="pu-button is-primary" :disabled="busy">保存邮箱并撤销登录</button>
+                <button type="submit" class="pu-button is-primary" :disabled="busy || emailDraft.trim() === (selected.email ?? '')">保存邮箱并撤销登录</button>
               </form>
             </section>
 

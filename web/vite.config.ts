@@ -23,6 +23,13 @@ export default defineConfig({
         entryFileNames: 'auth-ui/assets/[name]-[hash:8].js',
         chunkFileNames: 'auth-ui/assets/[name]-[hash:8].js',
         assetFileNames: 'auth-ui/assets/[name]-[hash:8].[ext]',
+        codeSplitting: {
+          groups: [{
+            name: 'console-shared',
+            test: /\/shared\/(?:format\/(?:date|role-label)|api\/read-pages|composables\/create-required-context)\.ts$/,
+            includeDependenciesRecursively: false,
+          }],
+        },
       },
     },
   },

@@ -1,6 +1,7 @@
 use crate::{core::http::*, core::security::uuid};
+use js_sys::WeakSet;
 use serde_json::Value;
-use std::rc::Rc;
+use std::{cell::OnceCell, rc::Rc};
 use wasm_bindgen::JsValue;
 use worker::{D1Database, D1PreparedStatement, D1Result};
 
@@ -11,6 +12,7 @@ pub(crate) struct CommitFence {
 
 pub struct Store {
     db: Rc<D1Database>,
+    guards: Rc<OnceCell<WeakSet>>,
     pub(crate) commit_fence: Option<CommitFence>,
     log_env: &'static str,
     request_id: String,
@@ -20,6 +22,7 @@ impl Store {
     pub fn new(db: D1Database, log: &RequestLog<'_>) -> Self {
         Self {
             db: Rc::new(db),
+            guards: Rc::new(OnceCell::new()),
             commit_fence: None,
             log_env: log.env,
             request_id: log.id.to_owned(),
@@ -33,6 +36,7 @@ impl Store {
     ) -> Self {
         Self {
             db: Rc::clone(&self.db),
+            guards: Rc::clone(&self.guards),
             commit_fence,
             log_env: self.log_env,
             request_id: self.request_id.clone(),
@@ -123,10 +127,14 @@ impl Store {
         denied: i32,
     ) -> Result<D1PreparedStatement> {
         values.insert(0, Value::String(uuid()));
-        self.statement(
+        let guard = self.statement(
             &format!("INSERT INTO auth_write_guard(id,ok) VALUES (?,CASE WHEN ({condition}) THEN 1 ELSE {denied} END)"),
             values,
-        )
+        )?;
+        self.guards
+            .get_or_init(WeakSet::new)
+            .add(guard.inner().as_ref());
+        Ok(guard)
     }
     pub async fn batch(
         &self,
@@ -207,7 +215,15 @@ impl Store {
         if let Some(fence) = &self.commit_fence {
             statements.insert(0, self.guard(fence.condition, fence.bindings.clone())?);
         }
-        statements.push(self.statement("DELETE FROM auth_write_guard", vec![])?);
+        // Some request paths build unused guards before deciding to replay a result.
+        // Only clean up a batch containing statements that can insert guard rows.
+        if self.guards.get().is_some_and(|guards| {
+            statements
+                .iter()
+                .any(|statement| guards.has(statement.inner().as_ref()))
+        }) {
+            statements.push(self.statement("DELETE FROM auth_write_guard", vec![])?);
+        }
         let started = now();
         match self.db.batch(statements).await {
             Ok(results) => Ok(results),

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { lazyComponent } from "./shared/components/lazy-component.ts";
-import LoadingSkeleton from "./shared/components/LoadingSkeleton.vue";
-import { onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from "vue";
+import { defineAsyncComponent, onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from "vue";
 import { reportBrowserError } from "./shared/telemetry.ts";
 import AuthEntry from "./features/auth-entry/AuthEntry.vue";
 import AuthEntryShell from "./features/auth-entry/AuthEntryShell.vue";
 import { entryText } from "./features/auth-entry/entry-copy.ts";
 import { entryLanguage } from "./features/auth-entry/entry-preferences.ts";
 import { useAccountSession } from "./app/use-account-session.ts";
+import { AuthError } from "./shared/api/account-client.ts";
+import { accountErrorMessage } from "./shared/api/errors.ts";
 import { provideAccountContext } from "./shared/api/account-context.ts";
 
+const LoadingSkeleton = defineAsyncComponent(() => import("./shared/components/LoadingSkeleton.vue"));
 const shellLoader = () => import("./shared/components/ConsoleShell.vue");
 const pageLoaders = {
   account: () => import("./features/account/AccountProfile.vue"),
@@ -50,7 +52,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 function clearToast() { clearTimeout(toastTimer); toast.value = ""; }
 function showToast(text: string) {
   clearToast();
-  toast.value = entryText(entryLanguage(), text);
+  toast.value = account.value?.state === "AUTHENTICATED" ? text : entryText(entryLanguage(), text);
   toastTimer = setTimeout(clearToast, 5000);
 }
 
@@ -83,6 +85,7 @@ const {
 
 provideAccountContext({
   client, mutate, submitWrite, submitBusyWrite, discard, run, expireAccount, expireWithToast,
+  notify: showToast, clearToast,
 });
 
 if (location.pathname === "/console") preloadConsole(initial.target);
@@ -92,7 +95,13 @@ watch(() => account.value?.state, state => {
 }, { flush: "sync" });
 
 watch(() => account.value?.user?.userId, (id, previous) => {
-  if (id && id !== previous && page.value === "security") void run(refreshLoginMethods);
+  if (id && id !== previous && page.value === "security") {
+    // The session initializer still owns the busy state when it confirms the account.
+    void refreshLoginMethods().catch(error => {
+      if (account.value?.user?.userId !== id || error instanceof AuthError && error.code === "CANCELLED") return;
+      if (!expireAccount(error)) showToast(accountErrorMessage(error));
+    });
+  }
 });
 
 function setPage(target: string, subjectId?: string) {
@@ -136,7 +145,10 @@ function restoreNavigation() {
 }
 onErrorCaptured(error => { reportBrowserError("vue_error", error); });
 onMounted(() => window.addEventListener("popstate", restoreNavigation));
-onBeforeUnmount(() => window.removeEventListener("popstate", restoreNavigation));
+onBeforeUnmount(() => {
+  window.removeEventListener("popstate", restoreNavigation);
+  clearToast();
+});
 function openTeamBilling(tenantId: string) {
   void navigate("subscriptions", tenantId);
 }
@@ -149,7 +161,7 @@ function openPlatformTenant(tenantId: string) {
 </script>
 <template>
   <p v-if="environmentLabel" class="environment-label" role="status">{{ environmentLabel }}</p>
-  <Teleport to="body"><div v-if="toast" class="account-toast" role="status" aria-live="polite"><span>{{ toast }}</span><button type="button" class="account-toast-close" :aria-label="entryLanguage() === 'en' ? 'Dismiss notification' : '关闭提示'" @click="clearToast">×</button></div></Teleport>
+  <Teleport to="body"><div v-if="toast" class="account-toast" role="status" aria-live="polite"><span>{{ toast }}</span><button type="button" class="account-toast-close" :aria-label="account?.state !== 'AUTHENTICATED' && entryLanguage() === 'en' ? 'Dismiss notification' : '关闭提示'" @click="clearToast">×</button></div></Teleport>
   <AuthEntryShell v-if="account?.state !== 'AUTHENTICATED'" :show-chrome="onLoginEntry || !starting" v-slot="{ language, t }">
     <component :is="onLoginEntry ? 'section' : 'main'" v-if="starting" class="session-startup" :class="{ 'panel login-panel': onLoginEntry }" :aria-label="onLoginEntry ? t('登录') : undefined">
       <div v-if="onLoginEntry" class="login-welcome"><p>{{ t('欢迎回来') }}</p></div>
@@ -157,7 +169,7 @@ function openPlatformTenant(tenantId: string) {
         <p role="alert" class="notice error">{{ t('账号服务暂时不可用，请稍后再试。') }}</p>
         <button type="button" :class="{ 'entry-primary': onLoginEntry }" @click="initializeSession">{{ t('重试') }}</button>
       </div>
-      <p v-else-if="onLoginEntry" class="entry-content entry-login-content" role="status">
+      <p v-else-if="onLoginEntry" class="entry-content entry-login-content entry-placeholder" role="status">
         <span class="visually-hidden">{{ t('正在检查登录状态…') }}</span>
       </p>
       <LoadingSkeleton v-else variant="shell" :page="page" :label="t('正在检查登录状态…')" />
@@ -177,7 +189,7 @@ function openPlatformTenant(tenantId: string) {
     <div class="workspace-body">
     <main>
       <template v-for="[action, issue] in refreshIssues" :key="action">
-        <p v-if="issue.page === page" role="status">
+        <p v-if="issue.page === page" class="console-refresh-issue" role="status">
           {{ issue.message }}
           <button type="button" :disabled="busy" @click="retryRefresh(action)">刷新</button>
         </p>
@@ -200,6 +212,7 @@ function openPlatformTenant(tenantId: string) {
         ref="securityPage"
         :user="account.user"
         :methods="methods"
+        :methods-loading="!methodsLoaded"
         :bound-method-count="boundMethodCount"
         :busy="busy"
         :refresh-account="refreshAccount"

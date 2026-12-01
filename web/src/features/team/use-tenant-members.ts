@@ -17,6 +17,7 @@ export type Props = {
   billingDenied: boolean;
   tenant: Tenant;
   members: Member[];
+  billingMembersPage?: { items: Member[]; nextCursor: string | null };
   loading: boolean;
   busy: boolean;
   page: number;
@@ -45,6 +46,8 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   const action = 'tenant-member:' + props.tenant.tenantId;
   const query = ref(''), roleFilter = ref<'ALL' | 'OWNER' | 'ADMIN' | 'MEMBER'>('ALL'), sort = ref('role'), dialog = ref<HTMLDialogElement>();
   const openMoreId = ref<string | null>(null);
+  const morePlacement = ref<{ right: string; top?: string; bottom?: string }>();
+  let moreTrigger: HTMLElement | undefined;
   const operation = ref(''), target = ref<Member>(), role = ref('MEMBER'), invite = ref(''), inviteKind = ref<'EMAIL' | 'PHONE'>('EMAIL'), saving = ref(false), error = ref('');
     const weights: Record<string,number> = { OWNER: 0, ADMIN: 1, MEMBER: 2 };
   const active = computed(() => props.tenant.status === 'ACTIVE');
@@ -70,10 +73,13 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   function onWindowClick(event: MouseEvent) {
     if (!openMoreId.value) return;
     const el = event.target as HTMLElement | null;
-    if (!el?.closest('.tm-more-wrap')) openMoreId.value = null;
+    if (!el?.closest('.tm-more-wrap,.tm-more-menu')) openMoreId.value = null;
   }
   function onWindowKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && openMoreId.value) openMoreId.value = null;
+    if (event.key === 'Escape' && openMoreId.value) {
+      openMoreId.value = null;
+      moreTrigger?.focus();
+    }
   }
   onMounted(() => {
     window.addEventListener('click', onWindowClick);
@@ -89,9 +95,41 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   watch([role, () => invite.value.trim(), inviteKind, () => props.tenant.version],
     () => props.discard(action), { flush: 'sync' });
   watch(tab, () => { openMoreId.value = null; });
+  watch(openMoreId, (id, _, onCleanup) => {
+    if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener('scroll', positionMore, { capture: true, passive: true, signal });
+    window.addEventListener('resize', positionMore, { passive: true, signal });
+    onCleanup(() => controller.abort());
+  });
 
-  function toggleMore(membershipId: string) {
-    openMoreId.value = openMoreId.value === membershipId ? null : membershipId;
+  function positionMore() {
+    if (!moreTrigger?.isConnected) {
+      openMoreId.value = null;
+      return;
+    }
+    const rect = moreTrigger.getBoundingClientRect();
+    const table = moreTrigger.closest('.tm-table-wrap')?.getBoundingClientRect();
+    if (rect.bottom <= Math.max(0, table?.top ?? 0) || rect.top >= Math.min(innerHeight, table?.bottom ?? innerHeight)
+      || rect.right <= Math.max(0, table?.left ?? 0) || rect.left >= Math.min(innerWidth, table?.right ?? innerWidth)) {
+      openMoreId.value = null;
+      return;
+    }
+    const right = Math.max(8, Math.min(innerWidth - rect.right, innerWidth - 144)) + "px";
+    morePlacement.value = rect.bottom + 84 <= innerHeight
+      ? { right, top: (rect.bottom + 4) + "px" }
+      : { right, bottom: (innerHeight - rect.top + 4) + "px" };
+  }
+
+  function toggleMore(membershipId: string, event: MouseEvent) {
+    if (openMoreId.value === membershipId) {
+      openMoreId.value = null;
+      return;
+    }
+    moreTrigger = event.currentTarget as HTMLElement;
+    openMoreId.value = membershipId;
+    positionMore();
   }
   function selectPageSize(size: number) {
     pageSizeMenu.value?.hidePopover();
@@ -110,7 +148,7 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
     props.discard(action);
     dialog.value?.close();
   }
-  const title = computed(() => ({ invite: '邀请成员', role: '修改角色', remove: '移除成员', transfer: '交接所有权', leave: '退出团队' })[operation.value]);
+  const title = computed(() => ({ invite: '邀请成员', role: '修改角色', remove: '移除成员', transfer: '移交所有权', leave: '退出团队' })[operation.value]);
   async function submit() {
     if (saving.value || props.busy || props.loading || props.refreshPending) return;
     saving.value = true; error.value = '';
@@ -135,7 +173,7 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
         body = { expectedVersion: member.version, ...(kind === 'role' ? { role: role.value } : {}) };
       }
       const success = kind === 'invite' ? '邀请已创建'
-        : kind === 'transfer' ? '交接已发起，可在「待处理」查看。' : '操作已完成';
+        : kind === 'transfer' ? '移交已发起，可在「待处理」查看。' : '操作已完成';
       await props.submitWrite(path, body, {
         action,
         method: kind === 'role' ? 'PATCH' : 'POST',
@@ -158,7 +196,7 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   }
 
   const { tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending } = toRefs(props);
-  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, toggleMore, open, close, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
+  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, close, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
 }
 
 export const tenantMembersContext = createRequiredContext<ReturnType<typeof useTenantMembers>>("TenantMembers");

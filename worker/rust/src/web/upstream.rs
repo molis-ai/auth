@@ -196,11 +196,22 @@ impl<'a> Target<'a> {
                     .as_deref()
                     .is_some_and(|secret| !secret.is_empty() && value.contains(secret))
         };
+        fn contains_value(value: &Value, contains: &impl Fn(&str) -> bool) -> bool {
+            match value {
+                Value::Object(map) => map
+                    .iter()
+                    .any(|(key, value)| contains(key) || contains_value(value, contains)),
+                Value::Array(items) => items.iter().any(|item| contains_value(item, contains)),
+                Value::String(text) => contains(text),
+                Value::Number(number) => contains(&number.to_string()),
+                _ => false,
+            }
+        }
         let envelope = match status {
             200..=299 if data["data"].is_object() && data.get("error").is_none() => {
                 let data = data["data"].take();
                 ensure(
-                    !contains_credentials(&data.to_string()),
+                    !contains_value(&data, &contains_credentials),
                     503,
                     self.mount.unavailable,
                 )?;

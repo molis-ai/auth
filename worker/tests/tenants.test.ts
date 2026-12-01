@@ -218,15 +218,19 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
       )
     }
     async function accept(invitation: any, actor: any, key = secret()) {
-      return ok(
-        await call(
-          '/invitations/' + invitation.invitationId + '/accept',
-          { expectedVersion: invitation.version },
-          actor,
-          key,
-        ),
-        'InvitationAcceptResult',
+      const reply = await call(
+        '/invitations/' + invitation.invitationId + '/accept',
+        { expectedVersion: invitation.version },
+        actor,
+        key,
+        'POST',
+        undefined,
+        'd1-trace',
       )
+      assert.ok([2, 3].includes(reply.d1Calls.read))
+      assert.equal(reply.d1Calls.write, 1)
+      console.log('D1_SAMPLE auth.invitation.accept', JSON.stringify(reply.d1Calls))
+      return ok(reply, 'InvitationAcceptResult')
     }
     async function role(id: string, m: any, role: string, actor = owner) {
       return ok(
@@ -680,10 +684,18 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           ).status,
           404,
         )
-        const first = ok(
-          await call('/tenants/' + alpha.tenantId + '/ownership-transfers', body, owner),
-          'OwnershipTransfer',
+        const createReply = await call(
+          '/tenants/' + alpha.tenantId + '/ownership-transfers',
+          body,
+          owner,
+          secret(),
+          'POST',
+          undefined,
+          'd1-trace',
         )
+        assert.deepEqual(createReply.d1Calls, { read: 3, write: 1 })
+        console.log('D1_SAMPLE auth.transfer.create', JSON.stringify(createReply.d1Calls))
+        const first = ok(createReply, 'OwnershipTransfer')
         assert.equal(
           (await call('/tenants/' + alpha.tenantId + '/ownership-transfers', body, owner)).status,
           409,
@@ -817,14 +829,35 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
             { expectedVersion: 0 },
             other,
             key,
+            'POST',
+            undefined,
+            'd1-trace',
           ),
           call(
             '/ownership-transfers/' + transfer.transferId + '/accept',
             { expectedVersion: 0 },
             other,
             key,
+            'POST',
+            undefined,
+            'd1-trace',
           ),
         ])
+        const budgets = results.map((result) => result.d1Calls)
+        assert.ok(
+          budgets.some(({ read, write }) => read === 2 && write === 1),
+          JSON.stringify(budgets),
+        )
+        // The loser of the atomic commit can recheck credentials, scope and the receipt.
+        for (const { read, write } of budgets)
+          assert.ok(
+            (read === 2 && write === 1) || (read === 5 && write === 2),
+            JSON.stringify(budgets),
+          )
+        console.log(
+          'D1_SAMPLE auth.transfer.accept',
+          JSON.stringify(results.map((result) => result.d1Calls)),
+        )
         const accepted = ok(results[0], 'TransferAcceptResult')
         assert.deepEqual(ok(results[1]), accepted)
         assert.equal(accepted.previousOwner.role, 'MEMBER')
@@ -929,10 +962,18 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const priorId = priorOwner.membershipId,
           leaveKey = secret()
         const exitBody = { expectedVersion: priorOwner.version }
-        const exited = ok(
-          await call('/tenants/' + alpha.tenantId + '/leave', exitBody, owner, leaveKey),
-          'Membership',
+        const leaveReply = await call(
+          '/tenants/' + alpha.tenantId + '/leave',
+          exitBody,
+          owner,
+          leaveKey,
+          'POST',
+          undefined,
+          'd1-trace',
         )
+        assert.deepEqual(leaveReply.d1Calls, { read: 2, write: 1 })
+        console.log('D1_SAMPLE auth.member.leave', JSON.stringify(leaveReply.d1Calls))
+        const exited = ok(leaveReply, 'Membership')
         assert.equal(exited.status, 'LEFT')
         assert.deepEqual(
           ok(await call('/tenants/' + alpha.tenantId + '/leave', exitBody, owner, leaveKey)),
@@ -2165,6 +2206,44 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           ),
         ).items
         assert.equal(newest[0].auditEventId, clientEvent.auditEventId)
+
+        const formerOwner = (await members(team.tenantId, initialOwner)).find(
+          (member: any) => member.userId === newOwner.userId,
+        )
+        assert.equal(formerOwner.role, 'ADMIN')
+        await call(
+          '/tenants/' + team.tenantId + '/leave',
+          { expectedVersion: formerOwner.version },
+          newOwner,
+        ).then((reply) => assert.equal(ok(reply, 'Membership').status, 'LEFT'))
+        const lastVersion = await db
+          .prepare(
+            'SELECT MAX(version) FROM auth_tenant_membership WHERE tenant_id=? AND user_id=?',
+          )
+          .bind(team.tenantId, newOwner.userId)
+          .first('MAX(version)')
+        const current = ok(await call(path, undefined, tenantReader))
+        ok(
+          await call(
+            path + '/transfer-owner',
+            {
+              newOwnerUserId: newOwner.userId,
+              expectedVersion: current.version,
+              reason: 'Returning owner keeps membership version history',
+            },
+            platform,
+          ),
+        )
+        const returned = await db
+          .prepare(
+            "SELECT id,role,version FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE'",
+          )
+          .bind(team.tenantId, newOwner.userId)
+          .first()
+        assert.notEqual(returned.id, formerOwner.membershipId)
+        assert.equal(returned.role, 'OWNER')
+        assert.equal(returned.version, Number(lastVersion) + 1)
+        assert.ok(returned.version > 0)
       },
     )
     await suite.test(

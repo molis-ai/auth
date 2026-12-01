@@ -12,16 +12,26 @@ pub(crate) fn health_response(id: &str) -> worker::Result<Response> {
 
 pub(crate) async fn check(a: &Auth, env: &Env) -> Result<Response> {
     ensure(env.var("MOLIS_LOCAL_GENERATION").is_ok(), 404, "NOT_FOUND")?;
-    for query in include_str!("../core/schema-readiness.sql")
+    let mut probes = include_str!("../core/schema-readiness.sql")
         .split(';')
         .map(str::trim)
         .filter(|statement| !statement.is_empty())
-    {
-        a.s.all(query, vec![]).await?;
-    }
-    if env.var("MOLIS_ENVIRONMENT").is_ok() {
+        .map(|query| a.s.statement(query, vec![]))
+        .collect::<Result<Vec<_>>>()?;
+    let configured = env.var("MOLIS_ENVIRONMENT").is_ok();
+    if configured {
         let client = crate::web::web_session::setting(a, "AUTH_WEB_CLIENT_ID")?;
-        let registration = crate::auth::login_sessions::registered_client(a, &client).await?;
+        probes.push(crate::auth::login_sessions::registered_client_statement(
+            a, &client,
+        )?);
+    }
+    let mut results = a.s.batch_read(probes).await?;
+    if configured {
+        let registration = results
+            .pop()
+            .and_then(|rows| rows.into_iter().next())
+            .unwrap_or_default();
+        crate::auth::login_sessions::validate_registered_client(a, &registration)?;
         ensure(
             contains(
                 &parsed(&registration, "redirects")?,

@@ -6,14 +6,20 @@
   font-size: 13px; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
 }
 .pt-dialogs button.pt-btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-.pt-dialogs button.pt-btn-primary:enabled:hover { background: #343439; border-color: #343439; }
+@media (hover: hover) {
+  .pt-dialogs button.pt-btn-primary:enabled:hover { background: #343439; border-color: #343439; }
+}
 .pt-dialogs button.pt-btn-secondary {
   background: var(--surface); border-color: #d5d5db; color: var(--ink);
   box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04);
 }
-.pt-dialogs button.pt-btn-secondary:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+@media (hover: hover) {
+  .pt-dialogs button.pt-btn-secondary:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
+}
 .pt-dialogs button.pt-btn-danger { background: #a62b33; border-color: #a62b33; color: #fff; }
-.pt-dialogs button.pt-btn-danger:enabled:hover { background: #8f222a; border-color: #8f222a; }
+@media (hover: hover) {
+  .pt-dialogs button.pt-btn-danger:enabled:hover { background: #8f222a; border-color: #8f222a; }
+}
 
 /* Dialog Modals */
 .pt-dialog {
@@ -32,7 +38,9 @@
   flex: none; width: 30px; height: 30px; min-height: 30px; padding: 0;
   border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 18px;
 }
-.pt-dialogs button.pt-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+@media (hover: hover) {
+  .pt-dialogs button.pt-dialog-close:enabled:hover { background: #f2f2f5; color: var(--ink); }
+}
 .pt-dialog-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 15px; }
 .pt-dialog-foot {
   padding: 14px 22px; border-top: 1px solid var(--line); background: #fafafb;
@@ -57,8 +65,10 @@
   min-height: 24px; padding: 3px 9px; border-radius: 999px;
   border: 1px solid var(--line); background: #fafafb; color: var(--muted); font-size: 11.5px; font-weight: 500;
 }
-.pt-dialogs button.pt-quick-chip:enabled:hover {
+@media (hover: hover) {
+  .pt-dialogs button.pt-quick-chip:enabled:hover {
   border-color: var(--accent); color: var(--accent); background: var(--accent-soft);
+}
 }
 .pt-callout-warn {
   padding: 12px 14px; border-radius: 10px;

@@ -6,6 +6,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 use unicode_normalization::UnicodeNormalization;
 use wasm_bindgen::prelude::*;
 
@@ -18,6 +19,9 @@ extern "C" {
 }
 pub fn hash(s: &str) -> String {
     hex::encode(Sha256::digest(s.as_bytes()))
+}
+pub(crate) fn ct_eq(left: &str, right: &str) -> bool {
+    bool::from(left.as_bytes().ct_eq(right.as_bytes()))
 }
 pub fn challenge(s: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(s.as_bytes()))
@@ -196,6 +200,14 @@ pub fn avatar(value: &serde_json::Value) -> Result<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compares_complete_byte_strings() {
+        assert!(ct_eq("éabc", "éabc"));
+        assert!(ct_eq("", ""));
+        assert!(!ct_eq("éabc", "êabc"));
+        assert!(!ct_eq("éabc", "éabx"));
+        assert!(!ct_eq("éabc", "éab"));
+    }
     #[test]
     fn known_sha256() {
         assert_eq!(

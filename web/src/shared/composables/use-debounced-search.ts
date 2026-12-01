@@ -5,7 +5,9 @@ export function useDebouncedSearch(query: Ref<string>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   watch(query, (value, _, onCleanup) => {
-    timer = setTimeout(() => { applied.value = value.trim(); }, 250);
+    const next = value.trim();
+    if (next === applied.value) return;
+    timer = setTimeout(() => { applied.value = next; }, 250);
     onCleanup(() => clearTimeout(timer));
   });
 

@@ -197,6 +197,25 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
     assert.equal(claims.token_sha256, hash(a.accessToken))
     assert.equal(claims.scope, 'molis-sync:read')
     assert.ok(Number(claims.exp) - Number(claims.iat) <= 30)
+    await suite.test('sync-read signing honors the per-IP request budget', async () => {
+      const ip = '192.0.2.41'
+      await db
+        .prepare('INSERT INTO auth_rate_bucket(bucket_hash,hits,expires_at) VALUES (?,119,?)')
+        .bind(hash('auth:sync-read-proof:' + ip), Date.now() + 55_000)
+        .run()
+      const issue = (clientIp: string) =>
+        p.fetch(
+          new Request(origin + '/api/v1/auth/sync-read-proof', {
+            headers: { Authorization: 'Bearer ' + a.accessToken, 'CF-Connecting-IP': clientIp },
+          }),
+        )
+      assert.equal((await issue(ip)).status, 200)
+      const limited = await issue(ip)
+      assert.equal(limited.status, 429)
+      assert.equal((await limited.json()).error.code, 'RATE_LIMITED')
+      assert.match(limited.headers.get('Retry-After') ?? '', /^[1-9][0-9]?$/)
+      assert.equal((await issue('192.0.2.42')).status, 200)
+    })
     // AC-AUTH-01/03: proof and JWKS endpoints use route templates and omit key and grant data.
     for (const route of ['/api/v1/auth/sync-read-proof', '/.well-known/molis-sync-jwks.json']) {
       const log = await logs.waitFor(
