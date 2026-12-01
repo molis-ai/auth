@@ -19,6 +19,7 @@ const pageLoaders = {
   users: () => import("./features/platform/PlatformUsers.vue"),
   "platform-tenants": () => import("./features/platform/PlatformTenants.vue"),
   audit: () => import("./features/platform/PlatformAudit.vue"),
+  "role-policies": () => import("./features/platform/PlatformRolePolicies.vue"),
   applications: () => import("./features/platform/PlatformApplicationsPage.vue"),
   pending: () => import("./features/team/PendingPage.vue"),
   tenants: () => import("./features/team/TenantPage.vue"),
@@ -33,6 +34,7 @@ const AccountSecurityPage = lazyComponent(pageLoaders.security, { variant: "rail
 const PlatformUsers = lazyComponent(pageLoaders.users, { variant: "rail-users" });
 const PlatformTenants = lazyComponent(pageLoaders["platform-tenants"], { variant: "rail-platform-tenants" });
 const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "rail-audit" });
+const PlatformRolePolicies = lazyComponent(pageLoaders["role-policies"], { variant: "rail-role-policies", delay: 0 });
 const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { variant: "rail-applications" });
 const PendingPage = lazyComponent(pageLoaders.pending, { variant: "rail-pending" });
 const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "rail-list" });
@@ -58,7 +60,7 @@ function showToast(text: string) {
 
 const consolePages = new Set([
   "account", "security", "tenants", "pending", "subscriptions", "users",
-  "platform-tenants", "audit", "applications",
+  "platform-tenants", "audit", "applications", "role-policies",
 ]);
 function readLocation() {
   const url = new URL(location.href);
@@ -272,6 +274,12 @@ function openPlatformTenant(tenantId: string) {
         @expired="expireWithToast"
         @notify="showToast"
         @open-tenant="openPlatformTenant"
+      />
+      <PlatformRolePolicies
+        v-if="page === 'role-policies'"
+        :key="accountScope"
+        :capabilities="account.capabilities ?? []"
+        :busy="busy"
       />
         <PlatformApplicationsPage
           v-if="page === 'applications'"

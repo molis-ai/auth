@@ -23,6 +23,7 @@ const platformItems = [
   { id: "users", label: "用户与权限", capability: "USER_READ" },
   { id: "platform-tenants", label: "团队管理", capability: "TENANT_READ" },
   { id: "applications", label: "应用管理", capability: "APPLICATION_READ" },
+  { id: "role-policies", label: "角色权限", capability: "APPLICATION_READ" },
   { id: "audit", label: "审计日志", capability: "AUDIT_READ" },
 ];
 const navigationGroups = computed(() => [
@@ -88,6 +89,10 @@ const navigationGroups = computed(() => [
                   <rect x="3" y="4" width="7" height="16" rx="1.5" />
                   <rect x="14" y="8" width="7" height="12" rx="1.5" />
                   <path d="M6.5 8h.01M6.5 12h.01M6.5 16h.01M17.5 12h.01M17.5 16h.01" />
+                </template>
+                <template v-else-if="id === 'role-policies'">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M3 9h18M10 9v11m5-6 2 2 3-4" />
                 </template>
                 <template v-else-if="id === 'audit'">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />

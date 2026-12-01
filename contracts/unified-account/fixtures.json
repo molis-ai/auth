@@ -4305,6 +4305,2310 @@
       "value": null
     },
     {
+      "name": "RolePolicyGrant:minimal-valid",
+      "schema": "RolePolicyGrant",
+      "valid": true,
+      "value": "NONE"
+    },
+    {
+      "name": "RolePolicyGrant:wrong-root-type",
+      "schema": "RolePolicyGrant",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyScopeId:minimal-valid",
+      "schema": "RolePolicyScopeId",
+      "valid": true,
+      "value": "team-management"
+    },
+    {
+      "name": "RolePolicyScopeId:wrong-root-type",
+      "schema": "RolePolicyScopeId",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyGrantRow:minimal-valid",
+      "schema": "RolePolicyGrantRow",
+      "valid": true,
+      "value": {
+        "OWNER": "NONE",
+        "ADMIN": "NONE",
+        "MEMBER": "NONE",
+        "SELF": "NONE"
+      }
+    },
+    {
+      "name": "RolePolicyGrantRow:wrong-root-type",
+      "schema": "RolePolicyGrantRow",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyGrants:minimal-valid",
+      "schema": "RolePolicyGrants",
+      "valid": true,
+      "value": {
+        "team.member.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.member.invite": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.role.change": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.owner.transfer": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.profile.edit": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.audit.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        }
+      }
+    },
+    {
+      "name": "RolePolicyGrants:wrong-root-type",
+      "schema": "RolePolicyGrants",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyGrants:variant-1",
+      "schema": "RolePolicyGrants",
+      "valid": true,
+      "value": {
+        "team.member.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.member.invite": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.role.change": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.owner.transfer": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.profile.edit": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "team.audit.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        }
+      }
+    },
+    {
+      "name": "RolePolicyGrants:variant-2",
+      "schema": "RolePolicyGrants",
+      "valid": true,
+      "value": {
+        "catalog.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "subscription.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "order.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "order.manage": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "credit.balance.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "credit.ledger.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "seat.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "seat.manage": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        }
+      }
+    },
+    {
+      "name": "RolePolicyGrants:variant-3",
+      "schema": "RolePolicyGrants",
+      "valid": true,
+      "value": {
+        "work.project.create": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.project.delete": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.plugin.manage": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.approval.decide": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.memory.manage": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.sync.use": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.sync.restore": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.ai.invoke": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.ai.policy": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        }
+      }
+    },
+    {
+      "name": "RolePolicyView:minimal-valid",
+      "schema": "RolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          }
+        ],
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "RolePolicyView:wrong-root-type",
+      "schema": "RolePolicyView",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyView:variant-1",
+      "schema": "RolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          }
+        ],
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "RolePolicyView:variant-2",
+      "schema": "RolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "subscription-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          }
+        ],
+        "grants": {
+          "catalog.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "subscription.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.balance.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.ledger.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "RolePolicyView:variant-3",
+      "schema": "RolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "molis-work",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          }
+        ],
+        "grants": {
+          "work.project.create": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.project.delete": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.plugin.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.approval.decide": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.memory.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.use": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.invoke": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.policy": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "PlatformRolePolicyView:minimal-valid",
+      "schema": "PlatformRolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          }
+        ],
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        },
+        "updatedAt": "2026-11-04T08:00:00Z",
+        "updatedBy": {
+          "userId": "xxxxxxxx",
+          "displayName": "xxxxxxxx"
+        }
+      }
+    },
+    {
+      "name": "PlatformRolePolicyView:wrong-root-type",
+      "schema": "PlatformRolePolicyView",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "PlatformRolePolicyView:variant-1",
+      "schema": "PlatformRolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          }
+        ],
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        },
+        "updatedAt": "2026-11-04T08:00:00Z",
+        "updatedBy": {
+          "userId": "xxxxxxxx",
+          "displayName": "xxxxxxxx"
+        }
+      }
+    },
+    {
+      "name": "PlatformRolePolicyView:variant-2",
+      "schema": "PlatformRolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "subscription-management",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          }
+        ],
+        "grants": {
+          "catalog.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "subscription.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.balance.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.ledger.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        },
+        "updatedAt": "2026-11-04T08:00:00Z",
+        "updatedBy": {
+          "userId": "xxxxxxxx",
+          "displayName": "xxxxxxxx"
+        }
+      }
+    },
+    {
+      "name": "PlatformRolePolicyView:variant-3",
+      "schema": "PlatformRolePolicyView",
+      "valid": true,
+      "value": {
+        "scopeId": "molis-work",
+        "policyVersion": 1,
+        "name": "xxxxxxxx",
+        "capabilities": [
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          }
+        ],
+        "grants": {
+          "work.project.create": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.project.delete": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.plugin.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.approval.decide": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.memory.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.use": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.invoke": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.policy": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        },
+        "updatedAt": "2026-11-04T08:00:00Z",
+        "updatedBy": {
+          "userId": "xxxxxxxx",
+          "displayName": "xxxxxxxx"
+        }
+      }
+    },
+    {
+      "name": "RolePolicyList:minimal-valid",
+      "schema": "RolePolicyList",
+      "valid": true,
+      "value": {
+        "scopes": [
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            }
+          },
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            }
+          },
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RolePolicyList:wrong-root-type",
+      "schema": "RolePolicyList",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "PlatformRolePolicyList:minimal-valid",
+      "schema": "PlatformRolePolicyList",
+      "valid": true,
+      "value": {
+        "scopes": [
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            "updatedAt": "2026-11-04T08:00:00Z",
+            "updatedBy": {
+              "userId": "xxxxxxxx",
+              "displayName": "xxxxxxxx"
+            }
+          },
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            "updatedAt": "2026-11-04T08:00:00Z",
+            "updatedBy": {
+              "userId": "xxxxxxxx",
+              "displayName": "xxxxxxxx"
+            }
+          },
+          {
+            "scopeId": "team-management",
+            "policyVersion": 1,
+            "name": "xxxxxxxx",
+            "capabilities": [
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              {
+                "code": "team.member.read",
+                "name": "xxxxxxxx",
+                "allowDisabled": true,
+                "supportsSelf": true,
+                "guards": [],
+                "defaults": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            ],
+            "grants": {
+              "team.member.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.member.invite": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.role.change": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.owner.transfer": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.profile.edit": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              },
+              "team.audit.read": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            "updatedAt": "2026-11-04T08:00:00Z",
+            "updatedBy": {
+              "userId": "xxxxxxxx",
+              "displayName": "xxxxxxxx"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PlatformRolePolicyList:wrong-root-type",
+      "schema": "PlatformRolePolicyList",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyUpdateRequest:minimal-valid",
+      "schema": "RolePolicyUpdateRequest",
+      "valid": true,
+      "value": {
+        "expectedVersion": 1,
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "RolePolicyUpdateRequest:wrong-root-type",
+      "schema": "RolePolicyUpdateRequest",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "InternalRolePolicy:minimal-valid",
+      "schema": "InternalRolePolicy",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "InternalRolePolicy:wrong-root-type",
+      "schema": "InternalRolePolicy",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "InternalRolePolicy:variant-1",
+      "schema": "InternalRolePolicy",
+      "valid": true,
+      "value": {
+        "scopeId": "team-management",
+        "policyVersion": 1,
+        "grants": {
+          "team.member.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.member.invite": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.role.change": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.owner.transfer": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.profile.edit": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "team.audit.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "InternalRolePolicy:variant-2",
+      "schema": "InternalRolePolicy",
+      "valid": true,
+      "value": {
+        "scopeId": "subscription-management",
+        "policyVersion": 1,
+        "grants": {
+          "catalog.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "subscription.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "order.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.balance.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "credit.ledger.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "seat.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "InternalRolePolicy:variant-3",
+      "schema": "InternalRolePolicy",
+      "valid": true,
+      "value": {
+        "scopeId": "molis-work",
+        "policyVersion": 1,
+        "grants": {
+          "work.project.create": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.project.delete": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.plugin.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.approval.decide": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.memory.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.use": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.invoke": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.ai.policy": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          }
+        }
+      }
+    },
+    {
+      "name": "InternalRolePolicyResponse:minimal-valid",
+      "schema": "InternalRolePolicyResponse",
+      "valid": true,
+      "value": {
+        "data": {
+          "scopeId": "team-management",
+          "policyVersion": 1,
+          "grants": {
+            "team.member.read": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.member.invite": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.role.change": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.owner.transfer": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.profile.edit": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.audit.read": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "InternalRolePolicyResponse:wrong-root-type",
+      "schema": "InternalRolePolicyResponse",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "InternalSubjectAssertion:minimal-valid",
+      "schema": "InternalSubjectAssertion",
+      "valid": true,
+      "value": {
+        "userId": "xxxxxxxx",
+        "clientId": "xxxxxxxx",
+        "clientType": "WEB",
+        "applicationId": "xxxxxxxx",
+        "isConsole": true,
+        "product": "WORK",
+        "owner": {
+          "kind": "USER",
+          "id": "xxxxxxxx"
+        },
+        "role": "OWNER"
+      }
+    },
+    {
+      "name": "InternalSubjectAssertion:wrong-root-type",
+      "schema": "InternalSubjectAssertion",
+      "valid": false,
+      "value": null
+    },
+    {
       "name": "ProductLoginResult:minimal-valid",
       "schema": "ProductLoginResult",
       "valid": true,
@@ -5227,6 +7531,811 @@
     {
       "name": "AuditEventPageResponse:wrong-root-type",
       "schema": "AuditEventPageResponse",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "RolePolicyListResponse:minimal-valid",
+      "schema": "RolePolicyListResponse",
+      "valid": true,
+      "value": {
+        "data": {
+          "scopes": [
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            },
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            },
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              }
+            }
+          ]
+        },
+        "requestId": "xxxxxxxx"
+      }
+    },
+    {
+      "name": "RolePolicyListResponse:wrong-root-type",
+      "schema": "RolePolicyListResponse",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "PlatformRolePolicyListResponse:minimal-valid",
+      "schema": "PlatformRolePolicyListResponse",
+      "valid": true,
+      "value": {
+        "data": {
+          "scopes": [
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              "updatedAt": "2026-11-04T08:00:00Z",
+              "updatedBy": {
+                "userId": "xxxxxxxx",
+                "displayName": "xxxxxxxx"
+              }
+            },
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              "updatedAt": "2026-11-04T08:00:00Z",
+              "updatedBy": {
+                "userId": "xxxxxxxx",
+                "displayName": "xxxxxxxx"
+              }
+            },
+            {
+              "scopeId": "team-management",
+              "policyVersion": 1,
+              "name": "xxxxxxxx",
+              "capabilities": [
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                },
+                {
+                  "code": "team.member.read",
+                  "name": "xxxxxxxx",
+                  "allowDisabled": true,
+                  "supportsSelf": true,
+                  "guards": [],
+                  "defaults": {
+                    "OWNER": "NONE",
+                    "ADMIN": "NONE",
+                    "MEMBER": "NONE",
+                    "SELF": "NONE"
+                  }
+                }
+              ],
+              "grants": {
+                "team.member.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.member.invite": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.role.change": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.owner.transfer": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.profile.edit": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                },
+                "team.audit.read": {
+                  "OWNER": "NONE",
+                  "ADMIN": "NONE",
+                  "MEMBER": "NONE",
+                  "SELF": "NONE"
+                }
+              },
+              "updatedAt": "2026-11-04T08:00:00Z",
+              "updatedBy": {
+                "userId": "xxxxxxxx",
+                "displayName": "xxxxxxxx"
+              }
+            }
+          ]
+        },
+        "requestId": "xxxxxxxx"
+      }
+    },
+    {
+      "name": "PlatformRolePolicyListResponse:wrong-root-type",
+      "schema": "PlatformRolePolicyListResponse",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "PlatformRolePolicyViewResponse:minimal-valid",
+      "schema": "PlatformRolePolicyViewResponse",
+      "valid": true,
+      "value": {
+        "data": {
+          "scopeId": "team-management",
+          "policyVersion": 1,
+          "name": "xxxxxxxx",
+          "capabilities": [
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            },
+            {
+              "code": "team.member.read",
+              "name": "xxxxxxxx",
+              "allowDisabled": true,
+              "supportsSelf": true,
+              "guards": [],
+              "defaults": {
+                "OWNER": "NONE",
+                "ADMIN": "NONE",
+                "MEMBER": "NONE",
+                "SELF": "NONE"
+              }
+            }
+          ],
+          "grants": {
+            "team.member.read": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.member.invite": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.role.change": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.owner.transfer": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.profile.edit": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            },
+            "team.audit.read": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          "updatedAt": "2026-11-04T08:00:00Z",
+          "updatedBy": {
+            "userId": "xxxxxxxx",
+            "displayName": "xxxxxxxx"
+          }
+        },
+        "requestId": "xxxxxxxx"
+      }
+    },
+    {
+      "name": "PlatformRolePolicyViewResponse:wrong-root-type",
+      "schema": "PlatformRolePolicyViewResponse",
       "valid": false,
       "value": null
     },

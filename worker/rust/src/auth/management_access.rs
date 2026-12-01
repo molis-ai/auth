@@ -68,7 +68,6 @@ pub(crate) fn expected(b: &Value, row: &Value) -> Result<()> {
 pub(crate) const ACTIVE_MEMBER: &str = "tenant_id=? AND status='ACTIVE'";
 pub(crate) const ACTIVE_PERMISSION: &str = "permission=? AND status='ACTIVE'";
 pub(crate) const ALL_ROLES: &[&str] = &["OWNER", "ADMIN", "MEMBER"];
-pub(crate) const MANAGER_ROLES: &[&str] = &["OWNER", "ADMIN"];
 
 pub(crate) fn require_member(ctx: &Context, roles: &[&str]) -> Result<()> {
     require_member_with_status(ctx, roles, false)
@@ -287,7 +286,7 @@ pub const ACTOR: &str = "(SELECT user_id FROM actor)";
 pub enum Access {
     Session,
     Permission(&'static str),
-    Member(&'static [&'static str]),
+    Member([&'static str; 3], bool),
 }
 
 pub struct Lookup {
@@ -419,7 +418,7 @@ struct ReadQuery<'a> {
     principal_args: Vec<Value>,
 }
 
-fn first(rows: &mut impl Iterator<Item = Vec<Value>>) -> Result<Value> {
+pub(crate) fn first(rows: &mut impl Iterator<Item = Vec<Value>>) -> Result<Value> {
     Ok(rows
         .next()
         .ok_or_else(Failure::unavailable)?
@@ -438,7 +437,7 @@ impl<'a> ReadQuery<'a> {
                 &format!("SELECT * FROM auth_platform_permission WHERE user_id={who} AND {ACTIVE_PERMISSION}"),
                 vec![self.digest.clone().into(), permission.into()],
             )?),
-            Access::Member(_) => statements.extend([
+            Access::Member(..) => statements.extend([
                 self.a.s.statement(
                     "SELECT id,status,version FROM auth_tenant WHERE id=?",
                     vec![self.action.tenant_id.clone().into()],
@@ -471,10 +470,15 @@ impl<'a> ReadQuery<'a> {
                 ctx.permission = first(rows)?;
                 ensure(!ctx.permission.is_null(), 403, "FORBIDDEN")?;
             }
-            Access::Member(roles) => {
+            Access::Member(roles, allow_disabled) => {
                 ctx.tenant = first(rows)?;
                 ctx.member = first(rows)?;
-                require_member(&ctx, roles)?;
+                let can_read_disabled = allow_disabled
+                    && serde_json::from_value::<crate::role_policy::model::Role>(
+                        ctx.member["role"].clone(),
+                    )
+                    .is_ok_and(|role| role.can_read_disabled_tenant());
+                require_member_with_status(&ctx, &roles, can_read_disabled)?;
             }
         }
         if include_lookup && self.lookup.is_some() {
@@ -504,7 +508,7 @@ impl<'a> ReadQuery<'a> {
                 }
                 required.push(sql + ")");
             }
-            Access::Member(roles) => {
+            Access::Member(roles, allow_disabled) => {
                 values.extend([self.action.tenant_id.clone().into(), json!(roles)]);
                 let mut sql = format!(
                     "EXISTS(SELECT 1 FROM auth_tenant_membership
@@ -518,10 +522,12 @@ impl<'a> ReadQuery<'a> {
                         authority["memberVersion"].clone(),
                     ]);
                 }
-                sql.push_str(
-                    " AND EXISTS(SELECT 1 FROM auth_tenant
-                    WHERE id=tenant_id AND status='ACTIVE'",
-                );
+                sql.push_str(" AND EXISTS(SELECT 1 FROM auth_tenant WHERE id=tenant_id AND ");
+                sql.push_str(if allow_disabled {
+                    "(status='ACTIVE' OR (status='DISABLED' AND auth_tenant_membership.role IN ('OWNER','ADMIN')))"
+                } else {
+                    "status='ACTIVE'"
+                });
                 if let Some(authority) = expected {
                     sql.push_str(" AND version=?");
                     values.push(authority["tenantVersion"].clone());

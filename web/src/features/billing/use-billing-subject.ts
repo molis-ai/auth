@@ -19,7 +19,7 @@ export type Props = {
   viewerId: string;
   ownerName: string;
   tenantId?: string;
-  roleLabel?: string;
+  roleLabel: string;
   canReadOrders: boolean;
   canManageOrders: boolean;
   tenantDisabled?: boolean;
@@ -131,7 +131,6 @@ export function useBillingSubject(props: Props, emit: Emit) {
     return Math.max(0, Math.min(100, Math.round((balance.value.available / grantedCredits.value) * 100)));
   });
 
-  const effectiveRoleLabel = computed(() => props.roleLabel ?? (ownerKind === "USER" ? "本人" : canReadOrders.value ? "管理员" : "成员"));
   const avatarText = computed(() => props.ownerName.trim().slice(0, 1) || "M");
   const subjectBadgeText = computed(() => (ownerKind === "USER" ? "个人账本" : "团队账本"));
 
@@ -515,7 +514,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

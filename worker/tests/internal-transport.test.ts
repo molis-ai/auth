@@ -9,6 +9,7 @@ import { hash, secret } from './fixtures.ts'
 
 const header = 'X-Molis-Internal-Secret'
 const shared = secret()
+const subscriptionPolicy = '/internal/v1/role-policies/subscription-management'
 const authOrigin = 'http://127.0.0.1:8787'
 const accessToken = secret()
 const bridgePaths = [
@@ -116,7 +117,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   t.after(() => mf.dispose())
   const direct = await mf.getWorker('auth')
   const local = await mf.getWorker('local')
-  for (const path of [...bridgePaths, '/internal/v1', '/internal/v1/other']) {
+  for (const path of [...bridgePaths, subscriptionPolicy, '/internal/v1', '/internal/v1/other']) {
     for (const method of ['GET', 'POST', 'OPTIONS']) {
       await expectError(
         await direct.fetch(origin + path, {
@@ -158,11 +159,30 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       'NOT_FOUND',
     )
   }
+  await expectError(await mf.dispatchFetch(boundOrigin + subscriptionPolicy), 404, 'NOT_FOUND')
+  const policyGet = (headers = {}) =>
+    mf.dispatchFetch(boundOrigin + subscriptionPolicy, {
+      headers: { [header]: shared, ...headers },
+    })
+  await expectError(
+    await policyGet({ Authorization: 'Bearer ' + accessToken }),
+    400,
+    'INVALID_REQUEST',
+  )
   const legacyHealth = await direct.fetch(origin + '/api/v1/health')
   assert.equal(legacyHealth.status, 200)
 
   const db = await mf.getD1Database('DB', 'auth')
   await initializeLocalRuntime({ env: { DB: db } })
+  const currentPolicy = await policyGet()
+  assert.equal(currentPolicy.status, 200)
+  assert.equal(currentPolicy.headers.get('ETag'), '"v0"')
+  const current = (await currentPolicy.json()).data
+  assert.equal(current.scopeId, 'subscription-management')
+  assert.equal(current.grants['credit.ledger.read'].MEMBER, 'SELF')
+  const unchanged = await policyGet({ 'If-None-Match': '"v0"' })
+  assert.equal(unchanged.status, 304)
+  assert.equal(await unchanged.text(), '')
   const at = Date.now() - 60_000
   const run = (sql: string, ...parameters: (string | number)[]) =>
     db
@@ -251,6 +271,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...consoleIdentity,
     owner: { kind: 'USER', id: 'user-1' },
     role: 'SELF',
+    rolePolicyVersion: 0,
   })
   for (const role of ['ADMIN', 'MEMBER', 'OWNER']) {
     await run('UPDATE auth_tenant_membership SET role=?', role)
@@ -258,6 +279,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       ...team,
       ...consoleIdentity,
       role,
+      rolePolicyVersion: 0,
       tenantStatus: 'ACTIVE',
     })
   }
@@ -295,6 +317,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...team,
     ...consoleIdentity,
     role: 'OWNER',
+    rolePolicyVersion: 0,
     tenantStatus: 'DISABLED',
   })
   await expectData(
@@ -336,6 +359,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...team,
     ...consoleIdentity,
     role: 'OWNER',
+    rolePolicyVersion: 0,
     tenantStatus: 'ACTIVE',
   })
 
@@ -410,6 +434,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       ...identity,
       ...team,
       role: 'OWNER',
+      rolePolicyVersion: 0,
       tenantStatus: 'ACTIVE',
     })
   }
@@ -468,7 +493,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       },
       body: JSON.stringify(team),
     }),
-    { ...team, ...consoleIdentity, role: 'OWNER', tenantStatus: 'ACTIVE' },
+    { ...team, ...consoleIdentity, role: 'OWNER', tenantStatus: 'ACTIVE', rolePolicyVersion: 0 },
   )
   await expectData(
     await local.fetch(authOrigin + audit, {

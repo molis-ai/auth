@@ -463,7 +463,10 @@ add(
     occurredAt: time,
     result: en('SUCCEEDED', 'DENIED'),
     changes: arr(
-      obj({ field: id, before: nullable(str(0, 1000)), after: nullable(str(0, 1000)) }),
+      obj({
+        field: id, before: nullable(str(0, 1000)), after: nullable(str(0, 1000)),
+        capability: id, role: en('OWNER', 'ADMIN', 'MEMBER', 'SELF'),
+      }, ['field', 'before', 'after']),
       100,
     ),
     reason: nullable(reason),
@@ -825,6 +828,7 @@ for (const [status, codes] of Object.entries(errorCodes)) {
       error: obj(
         {
           code: en(...codes),
+          ...(status === '400' ? { message: str(1, 500) } : {}),
           fields: arr(
             obj({
               field: id,
@@ -1222,6 +1226,62 @@ ep(
   'AuditEventPage',
   'platform:AUDIT_READ',
 )
+
+// The Auth-owned dictionary determines the set of known scopes and capabilities.
+const rolePolicyDefinitions = JSON.parse(readFileSync(new URL('role-policies.json', import.meta.url), 'utf8')) as {
+  scopeId: string
+  capabilities: { code: string }[]
+}[]
+const rolePolicyRoles = ['OWNER', 'ADMIN', 'MEMBER', 'SELF']
+const roleGrant = add('RolePolicyGrant', en('NONE', 'SELF', 'ALL'))
+add('RolePolicyScopeId', en(...rolePolicyDefinitions.map(scope => scope.scopeId)))
+const rolePolicyRow = add('RolePolicyGrantRow', obj(Object.fromEntries(rolePolicyRoles.map(role => [role, roleGrant]))))
+const policyScopes = rolePolicyDefinitions.map(scope => ({
+  id: scope.scopeId,
+  codes: scope.capabilities.map(capability => capability.code),
+  grants: obj(Object.fromEntries(scope.capabilities.map(capability => [capability.code, rolePolicyRow]))),
+}))
+const roleGrants = add('RolePolicyGrants', union(...policyScopes.map(scope => scope.grants)))
+const roleCapability = {
+  code: en(...policyScopes.flatMap(scope => scope.codes)),
+  name: str(1, 96),
+  allowDisabled: bool,
+  supportsSelf: bool,
+}
+const roleCapabilityAdmin = obj({
+  ...roleCapability,
+  guards: arr(en('owner-only', 'no-member-manage', 'no-member-finance', 'no-member-finance-all', 'no-self'), 5),
+  defaults: rolePolicyRow,
+})
+const roleScopeView = (admin: boolean) => union(...policyScopes.map(scope => obj({
+  scopeId: literal(scope.id),
+  policyVersion: version,
+  name: str(1, 96),
+  capabilities: arr(admin ? roleCapabilityAdmin : obj(roleCapability), scope.codes.length, scope.codes.length),
+  grants: scope.grants,
+  ...(admin ? {
+    updatedAt: nullable(time),
+    updatedBy: nullable(obj({ userId: id, displayName: nullable(name) })),
+  } : {}),
+})))
+add('RolePolicyView', roleScopeView(false))
+add('PlatformRolePolicyView', roleScopeView(true))
+add('RolePolicyList', obj({ scopes: arr(ref('RolePolicyView'), 3, 3) }))
+add('PlatformRolePolicyList', obj({ scopes: arr(ref('PlatformRolePolicyView'), 3, 3) }))
+add('RolePolicyUpdateRequest', obj({ ...expected, grants: roleGrants, reason }, ['expectedVersion', 'grants']))
+add('InternalRolePolicy', union(...policyScopes.map(scope => obj({
+  scopeId: literal(scope.id), policyVersion: version, grants: scope.grants,
+}))))
+add('InternalRolePolicyResponse', obj({ data: ref('InternalRolePolicy') }))
+add('InternalSubjectAssertion', obj({
+  userId: id, clientId: id, clientType: en('WEB', 'MACOS', 'CLI'), applicationId: id, isConsole: bool,
+  product: literal('WORK'),
+  owner: obj({ kind: en('USER', 'TENANT'), id }),
+  role: en(...rolePolicyRoles), rolePolicyVersion: version, tenantStatus: en('ACTIVE', 'DISABLED'),
+}, ['userId', 'clientId', 'clientType', 'applicationId', 'isConsole', 'product', 'owner', 'role']))
+ep('API-10', 'get', '/role-policies', 'listRolePolicies', undefined, 'RolePolicyList')
+ep('API-10', 'get', '/platform/role-policies', 'listPlatformRolePolicies', undefined, 'PlatformRolePolicyList', 'platform:APPLICATION_READ')
+ep('API-10', 'patch', '/platform/role-policies/{scopeId}', 'publishRolePolicy', 'RolePolicyUpdateRequest', 'PlatformRolePolicyView', 'platform:APPLICATION_WRITE', true)
 
 add('ProductLoginResult', obj({ account: ref('AccountView') }))
 ep('API-08', 'get', '/api/account/auth/capabilities', 'productLoginCapabilities', undefined, 'LoginCapabilities', 'product')
@@ -1672,6 +1732,8 @@ const policy = {
     'ClientEnvironmentConfig',
     'MigrationMapping',
     'MigrationInventoryRecord',
+    'InternalRolePolicyResponse',
+    'InternalSubjectAssertion',
   ],
 }
 for (const flow of policy.authenticationFlows)
@@ -1706,7 +1768,7 @@ for (const e of endpoints) {
     name: match[1],
     in: 'path',
     required: true,
-    schema: { $ref: './schemas.json#/$defs/Id' },
+    schema: { $ref: './schemas.json#/$defs/' + (match[1] === 'scopeId' ? 'RolePolicyScopeId' : 'Id') },
   }))
   if (e.auth === 'initiator')
     parameters.push({
@@ -1747,13 +1809,21 @@ for (const e of endpoints) {
       : e.auth === 'product'
         ? [{ productSession: [] }]
         : [{ bearerAuth: [] }]
-  const response = (schema: string) => ({
+  const response = (schema: string): { description: string; headers: Record<string, unknown>; content: unknown } => ({
     description: schema,
     headers: { 'Cache-Control': { schema: { type: 'string', const: 'no-store' } } },
     content: { 'application/json': { schema: { $ref: `./schemas.json#/$defs/${schema}` } } },
   })
   const responses: Record<string, unknown> = { '200': response(outputName) }
   for (const status of Object.keys(errorCodes)) responses[status] = response(`Error${status}`)
+  if (e.method === 'get' && path.endsWith('/role-policies')) {
+    const etag = { schema: { type: 'string' } }
+    parameters.push({ name: 'If-None-Match', in: 'header', schema: etag.schema })
+    const current = responses['200'] as ReturnType<typeof response>
+    current.headers['ETag'] = etag
+    current.headers['Cache-Control'] = { schema: { type: 'string', const: 'private, no-cache' } }
+    responses['304'] = { description: 'Current policy unchanged', headers: { ETag: etag } }
+  }
   const operation: Record<string, unknown> = {
     operationId: e.operationId,
     tags: [e.group],
@@ -1801,6 +1871,17 @@ const openapi = {
     },
   },
   'x-internal-port-schemas': policy.portSchemas.map((n) => `./schemas.json#/$defs/${n}`),
+  'x-internal-operations': {
+    'GET /internal/v1/role-policies/{scopeId}': {
+      authority: 'AuthInternal + X-Molis-Internal-Secret',
+      output: { $ref: './schemas.json#/$defs/InternalRolePolicyResponse' },
+      conditional: { request: 'If-None-Match', response: 'ETag', unchangedStatus: 304 },
+    },
+    'POST /internal/v1/subjects/verify': {
+      output: { $ref: './schemas.json#/$defs/InternalSubjectAssertion' },
+      rolePolicyVersionScope: 'subscription-management',
+    },
+  },
   'x-policy': './policy.json',
   'x-product-write-protection':
     'Origin plus session-bound CSRF (Club); loopback/Host/Origin/local-control/one-use-write-key (Work). Callback uses transaction state.',

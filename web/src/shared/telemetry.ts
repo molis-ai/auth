@@ -5,6 +5,7 @@ const FLUSH_DELAY_MS = 3000;
 const ENDPOINTS = new Set([
   "/session", "/auth/login/password", "/auth/login/code", "/auth/verification-codes",
   "/auth/transactions", "/tenants", "/tenant-creation-policy", "/login-methods",
+  "/role-policies", "/platform/role-policies", "/platform/role-policies/{scopeId}",
   "/billing/catalog/plans", "/billing/subscriptions", "/billing/orders",
   "/billing/credits/balance", "/billing/credits/ledger",
 ]);
@@ -63,6 +64,7 @@ function flushDetails() {
 function endpoint(path: string) {
   const [resource] = path.split("?", 1);
   if (ENDPOINTS.has(resource)) return resource;
+  if (/^\/platform\/role-policies\/[^/]+$/.test(resource)) return "/platform/role-policies/{scopeId}";
   const order = /^\/billing\/orders\/[^/]+(\/(?:mock-pay|refund))?$/.exec(resource);
   return order ? `/billing/orders/{id}${order[1] ?? ""}` : "other";
 }
@@ -72,7 +74,7 @@ function currentView() {
   const page = new URLSearchParams(location.search).get("page") ?? "";
   if (page === "subscriptions") return "billing";
   if (page === "security") return "security";
-  if (page.startsWith("platform-") || ["audit", "users", "applications"].includes(page)) return "platform";
+  if (page.startsWith("platform-") || ["audit", "users", "applications", "role-policies"].includes(page)) return "platform";
   if (page === "tenants" || page === "pending") return "team";
   return "account";
 }

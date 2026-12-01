@@ -5,7 +5,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { verifyDeploymentDatabase } from '../scripts/deployment-readiness.mjs'
 
 const migrationDirectory = new URL('../migrations/', import.meta.url)
-const migrations = ['0001_auth_baseline.sql', '0002_auth_security_sequence_indexes.sql']
+const migrations = [
+  '0001_auth_baseline.sql',
+  '0002_auth_security_sequence_indexes.sql',
+  '0003_auth_role_permission_policies.sql',
+]
 
 function database() {
   const db = new DatabaseSync(':memory:')
@@ -213,8 +217,39 @@ test('deployment preflight requires every migration record and the deployed sche
     assert.throws(verify, /registration is not ready/)
     db.exec("UPDATE auth_client SET status='ACTIVE' WHERE client_id='deploy-web'")
     assert.doesNotThrow(verify)
+    db.exec('SAVEPOINT absent_role_policy')
+    db.exec('DROP TABLE auth_role_permission_policy')
+    assert.throws(verify, /schema or browser client registration is not ready/)
+    db.exec('ROLLBACK TO absent_role_policy')
+    db.exec('RELEASE absent_role_policy')
+    assert.doesNotThrow(verify)
     db.exec('DROP INDEX ix_logout_receipt_proof_expiry')
     assert.throws(verify, /schema or browser client registration is not ready/)
+  } finally {
+    db.close()
+  }
+})
+
+test('role policy point reads and the three-scope listing use the primary key', () => {
+  const db = database()
+  try {
+    for (const [sql, args] of [
+      ['SELECT * FROM auth_role_permission_policy WHERE scope_id=?', ['team-management']],
+      [
+        'SELECT * FROM auth_role_permission_policy WHERE scope_id IN (?,?,?)',
+        ['team-management', 'subscription-management', 'molis-work'],
+      ],
+    ] as const) {
+      const plan = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args)
+      assert.ok(
+        plan.some((step) => /SEARCH .*USING PRIMARY KEY/.test(String(step.detail))),
+        JSON.stringify(plan),
+      )
+      assert.ok(
+        plan.every((step) => !/SCAN/.test(String(step.detail))),
+        JSON.stringify(plan),
+      )
+    }
   } finally {
     db.close()
   }

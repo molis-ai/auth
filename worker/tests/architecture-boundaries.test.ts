@@ -13,6 +13,7 @@ const domains = [
   'internal',
   'delivery',
   'platform',
+  'role_policy',
   'team',
   'web',
 ]

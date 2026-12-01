@@ -12,7 +12,7 @@ test('LOGIN-P1-06: immutable source defeats forged consumer hashes, stale revisi
     const source=join(root,'auth'), directory=join(source,'contracts/unified-account'), consumer=join(root,'club'), target=join(consumer,'lib/account/contracts');
     mkdirSync(directory,{recursive:true});mkdirSync(target,{recursive:true});mkdirSync(join(consumer,'scripts'));
     const files=['schemas.json','openapi.json','policy.json','fixtures.json','validator-profile.json','validate.ts'];
-    for(const name of [...files,'generate.ts','verify-product.mjs'])copyFileSync(new URL(name,import.meta.url),join(directory,name));
+    for(const name of [...files,'generate.ts','role-policies.json','verify-product.mjs'])copyFileSync(new URL(name,import.meta.url),join(directory,name));
     writeFileSync(join(source,'package.json'),'{"type":"module"}');
     const git=(...args)=>execFileSync('git',args,{cwd:source,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
     git('init');git('add','.');git('-c','user.name=Contract test','-c','user.email=contract@example.test','commit','-m','Fixture');

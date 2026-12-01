@@ -813,7 +813,8 @@ fn browser_response(
     } else {
         match result? {
             BrowserPayload::Account(data) => {
-                json_response(json!({"data":data,"requestId":a.request_id}), 200)?
+                let response = json_response(json!({"data":data,"requestId":a.request_id}), 200)?;
+                crate::role_policy::apply_etag(a, path, &data, response)?
             }
             BrowserPayload::Upstream(reply) => {
                 if reply.status >= 400 {

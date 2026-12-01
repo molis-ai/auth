@@ -8,8 +8,9 @@ pub(crate) mod transfers;
 
 use crate::auth::management_access::{
     self as protocol, ACTIVE_MEMBER, ACTOR, ALL_ROLES, Access, Action, Change, Context, Lookup,
-    MANAGER_ROLES, Read, Service, expected, require_member,
+    Read, Service, expected, require_member,
 };
+use crate::role_policy::{load_team, team_access, team_write_guard};
 use crate::{auth::login_sessions, core::http::*, core::identity::Auth, core::security::uuid};
 use serde_json::{Value, json};
 use worker::{D1PreparedStatement, Method};
@@ -254,14 +255,27 @@ impl Service<'_> {
                 self.transfer_context(&mut ctx, action).await?
             }
             _ => {
-                let roles: &[&str] = match action.op {
-                    "tenant.update" | "invitation.create" | "invitation.revoke"
-                    | "member.remove" => MANAGER_ROLES,
-                    "member.role" | "transfer.create" => &["OWNER"],
-                    _ => ALL_ROLES,
+                let capability = match action.op {
+                    "tenant.update" => Some("team.profile.edit"),
+                    "invitation.create" | "invitation.revoke" | "member.remove" => {
+                        Some("team.member.invite")
+                    }
+                    "member.role" => Some("team.role.change"),
+                    "transfer.create" => Some("team.owner.transfer"),
+                    _ => None,
                 };
-                self.member_context(&mut ctx, &action.tenant_id, roles)
-                    .await?;
+                if let Some(code) = capability {
+                    let policy = load_team(self.a).await?;
+                    let Access::Member(roles, _) = policy.access(code)? else {
+                        return Err(Failure::unavailable());
+                    };
+                    self.member_context(&mut ctx, &action.tenant_id, &roles)
+                        .await?;
+                    ctx.guards.push(team_write_guard(self.a, &policy)?);
+                } else {
+                    self.member_context(&mut ctx, &action.tenant_id, ALL_ROLES)
+                        .await?;
+                }
                 if action.op == "member.role" || action.op == "member.remove" {
                     ctx.record = self.membership(&action.id, &action.tenant_id).await?;
                     if action.op == "member.role" {
@@ -580,7 +594,7 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
             return Ok(json!({"mode":creation::policy(&a.env)?}));
         }
         "tenant.get" => (
-            Access::Member(ALL_ROLES),
+            Access::Member(["OWNER", "ADMIN", "MEMBER"], false),
             Some(Lookup {
                 sql: format!("{TENANTS} WHERE t.id=?"),
                 id: action.tenant_id.clone(),
@@ -616,7 +630,7 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
             ),
         ),
         op @ ("member.list" | "member.platform-list") => (
-            if op == "member.platform-list" { Access::Permission("TENANT_READ") } else { Access::Member(ALL_ROLES) },
+            if op == "member.platform-list" { Access::Permission("TENANT_READ") } else { team_access(a, "team.member.read").await? },
             (op == "member.platform-list").then(|| Lookup {
                 sql: "SELECT id FROM auth_tenant WHERE id=?".into(),
                 id: action.tenant_id.clone(),
@@ -631,7 +645,7 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
                 |row| Ok(directory_member_view(row)),
             ),
         ),
-        "invitation.list-tenant" => (Access::Member(MANAGER_ROLES), None, invitations::list(action)),
+        "invitation.list-tenant" => (team_access(a, "team.member.invite").await?, None, invitations::list(action)),
         "invitation.list-mine" => (Access::Session, None, invitations::list(action)),
         "transfer.list" => (Access::Session, None, transfers::list()),
         _ => unreachable!("only managed tenant reads reach this owner"),

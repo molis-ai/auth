@@ -102,7 +102,7 @@ export async function tabTo(page, selector, limit = 30) {
 const primary = [
   ".entry-primary", ".security-primary-btn", ".is-bind-primary", ".tm-primary",
   ".pending-primary", ".pt-btn-primary", ".app-button.is-primary", ".pu-button.is-primary",
-  ".billing-action-primary", ".billing-primary",
+  ".billing-action-primary", ".billing-primary", ".role-policy-primary",
 ].join(",");
 
 // Inspect the visible, hit-testable controls from each cold route. Screens with a

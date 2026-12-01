@@ -1,7 +1,7 @@
 use crate::core::management_protocol::{PageFilters, PageOrder};
 use crate::{
     auth::login_sessions,
-    auth::management_access::{self, Access, Action, MANAGER_ROLES, Read},
+    auth::management_access::{self, Access, Action, Read},
     core::http::*,
     core::identity::Auth,
 };
@@ -83,7 +83,7 @@ fn audit_page(a: &Auth, action: &Action) -> Result<Read> {
         let prefixes = match category {
             "account" => &["user.*", "permission.*"][..],
             "tenant" => &["tenant.*", "member.*", "invitation.*", "transfer.*"],
-            "app" => &["application.*", "client.*"],
+            "app" => &["application.*", "client.*", "role_policy.*"],
             _ => return Err(Failure::invalid_request()),
         };
         let predicate = vec!["a.operation GLOB ?"; prefixes.len()].join(" OR ");
@@ -150,9 +150,11 @@ pub async fn route(a: &Auth, path: &str, method: Method) -> Result<Value> {
         (["api", "v1", "platform", "audit-events"], Method::Get) => {
             ("audit.platform-list", "", Access::Permission("AUDIT_READ"))
         }
-        (["api", "v1", "tenants", tenant, "audit-events"], Method::Get) => {
-            ("audit.tenant-list", *tenant, Access::Member(MANAGER_ROLES))
-        }
+        (["api", "v1", "tenants", tenant, "audit-events"], Method::Get) => (
+            "audit.tenant-list",
+            *tenant,
+            crate::role_policy::team_access(a, "team.audit.read").await?,
+        ),
         _ => {
             login_sessions::active(a).await?;
             return Err(Failure {

@@ -78,6 +78,7 @@ export async function measureConsoleRoutes({ page, origin, evidence, teamId, gov
     ["platform-tenants", ".pt-workbench-inner", governedTeamId],
     ["audit", ".pa-table tbody tr", governedTeamId],
     ["applications", ".applications-detail-inner .pc-list tbody tr"],
+    ["role-policies", ".platform-role-policies .role-policy-table tbody tr"],
   ];
   await page.command("Page.enable");
   await page.command("Network.enable");

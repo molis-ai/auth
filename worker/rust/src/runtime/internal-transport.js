@@ -21,7 +21,13 @@ function validPath(path) {
   )
 }
 
-function serviceError(status, code) {
+const policyPaths = new Set([
+  '/internal/v1/role-policies/team-management',
+  '/internal/v1/role-policies/subscription-management',
+  '/internal/v1/role-policies/molis-work',
+])
+
+function serviceError(status, code, allow = 'POST') {
   const requestId = crypto.randomUUID()
   return Response.json(
     { error: { code, message: code.replaceAll('_', ' ').toLowerCase() }, requestId },
@@ -31,7 +37,7 @@ function serviceError(status, code) {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'X-Request-ID': requestId,
-        ...(status === 405 ? { Allow: 'POST' } : {}),
+        ...(status === 405 ? { Allow: allow } : {}),
       },
     },
   )
@@ -51,7 +57,9 @@ export function isLocalInternalTransport(env) {
 }
 
 export async function authBridgeTransport(request, env, authorize) {
-  if (!internalPaths.has(new URL(request.url).pathname)) return serviceError(404, 'NOT_FOUND')
+  const url = new URL(request.url)
+  const policy = policyPaths.has(url.pathname)
+  if (!policy && !internalPaths.has(url.pathname)) return serviceError(404, 'NOT_FOUND')
   const secret = sharedSecret(env)
   if (!secret) return serviceError(503, 'AUTH_UNAVAILABLE')
   const candidate = request.headers.get(internalSecretHeader) ?? ''
@@ -61,7 +69,9 @@ export async function authBridgeTransport(request, env, authorize) {
     !crypto.subtle.timingSafeEqual(utf8.encode(candidate), utf8.encode(secret))
   )
     return serviceError(404, 'NOT_FOUND')
-  if (request.method !== 'POST') return serviceError(405, 'METHOD_NOT_ALLOWED')
+  const method = policy ? 'GET' : 'POST'
+  if (request.method !== method) return serviceError(405, 'METHOD_NOT_ALLOWED', method)
+  if (policy && (url.search || request.body !== null)) return serviceError(400, 'INVALID_REQUEST')
   try {
     return await authorize(request, env)
   } catch {

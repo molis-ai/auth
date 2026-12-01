@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { tenantMembersContext } from "./use-tenant-members.ts";
 
+defineEmits<{ viewPermissions: [role: string] }>();
 const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
 </script>
 <template>
@@ -109,7 +110,7 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
                   :disabled="saving || busy || refreshPending"
                   @click="open('remove', m)"
                 >移除</button>
-                <span v-else class="tm-no-actions" aria-label="暂无可用操作">—</span>
+                <button type="button" class="tm-row-btn" @click="$emit('viewPermissions', m.role)">查看权限</button>
               </div>
             </td>
           </tr>

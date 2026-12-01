@@ -1,0 +1,43 @@
+[
+  {
+    "scopeId": "team-management",
+    "name": "团队管理",
+    "capabilities": [
+      {"code":"team.member.read","name":"查看团队成员列表","allowDisabled":true,"supportsSelf":false,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"NONE"}},
+      {"code":"team.member.invite","name":"邀请与移除普通成员","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}},
+      {"code":"team.role.change","name":"调整成员角色","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"}},
+      {"code":"team.owner.transfer","name":"移交团队所有权","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"}},
+      {"code":"team.profile.edit","name":"修改团队名称与信息","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}},
+      {"code":"team.audit.read","name":"查看团队操作记录","allowDisabled":true,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+    ]
+  },
+  {
+    "scopeId": "subscription-management",
+    "name": "订阅管理",
+    "capabilities": [
+      {"code":"catalog.read","name":"查看套餐说明","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"subscription.read","name":"查看当前订阅","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"order.read","name":"查看订单历史","allowDisabled":true,"supportsSelf":false,"guards":["no-member-finance"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"order.manage","name":"购买、续费与退款","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"credit.balance.read","name":"查看积分余额","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"credit.ledger.read","name":"查看积分变动流水","allowDisabled":true,"supportsSelf":true,"guards":["no-member-finance-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"SELF"}},
+      {"code":"seat.read","name":"查看团队席位状态","allowDisabled":true,"supportsSelf":true,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"NONE"}},
+      {"code":"seat.manage","name":"分配与回收团队席位","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+    ]
+  },
+  {
+    "scopeId": "molis-work",
+    "name": "Molis Work",
+    "capabilities": [
+      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"work.memory.manage","name":"管理团队共享记忆库","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"work.sync.use","name":"使用云同步与版本历史","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"work.sync.restore","name":"回滚或清理云端历史快照","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
+      {"code":"work.ai.invoke","name":"调用团队托管 AI 模型","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
+      {"code":"work.ai.policy","name":"配置团队可用模型与限额","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+    ]
+  }
+]

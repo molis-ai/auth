@@ -67,7 +67,19 @@ impl Service<'_> {
             "NOT_FOUND",
         )?;
         if action.op == "transfer.cancel" {
-            ensure(actor["role"] == "OWNER", 403, "FORBIDDEN")?;
+            let policy = crate::role_policy::load_team(self.a).await?;
+            let protocol::Access::Member(roles, _) = policy.access("team.owner.transfer")? else {
+                return Err(Failure::unavailable());
+            };
+            ensure(
+                actor["role"]
+                    .as_str()
+                    .is_some_and(|role| roles.contains(&role)),
+                403,
+                "FORBIDDEN",
+            )?;
+            ctx.guards
+                .push(crate::role_policy::team_write_guard(self.a, &policy)?);
         }
         ctx.guards.push(self.member_guard(actor)?);
         ensure(!tenant.is_null(), 404, "NOT_FOUND")?;

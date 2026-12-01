@@ -111,3 +111,17 @@ node sync-products.mjs --work /path/to/molis-work --club /path/to/molis-club
 ### 不可变来源验证
 
 先提交 Auth 合同，再以 `sync-products.mjs --write` 同步，脚本记录实际提交而不是移动分支。消费者 CI 从 `molis-ai/auth` 检出元数据中的 40 位 SHA，再运行该提交的 `verify-product.mjs work|club <消费者根目录>`。检查六份原件、摘要、版本及生成类型；即使同时篡改副本和摘要也不能通过源头比较。验证脚本的负向用例纳入 `npm run contracts:check`。
+
+## 角色权限策略
+
+Auth 维护 `role-policies.json` 的能力字典、默认授权和安全护栏。`role-policy.rs`
+是 Auth 写入与 Billing 加载共用的校验器。更新这两份源文件后运行
+`npm run contracts:generate`，并用
+`node contracts/unified-account/sync-billing-role-policy.mjs --write <Billing 仓库>`
+同步 Billing 的构建输入。用同一命令的 `--check` 核对两端一致。
+
+上线顺序为 Auth D1 迁移 0003、Auth Worker 与控制台、Billing Worker。
+平台发布后当前 Auth 实例立即使用新版本。其他 Auth 实例在最长 30 秒的缓存周期
+过后，通过下一次业务请求观察新版本。Billing 在发现新版本时拉取一次，
+在拉取超时或校验失败时保留上一次有效策略，冷启动使用内置默认值。
+Molis Work 团队能力目前可保存配置，待 Work 运行时接入后生效。

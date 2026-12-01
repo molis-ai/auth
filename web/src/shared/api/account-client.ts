@@ -277,7 +277,8 @@ export class AccountClient {
       if (path === "/session") this.accountScope(reply.data);
       if (path.startsWith("/auth/login/")) this.accountScope(reply.data?.account);
       if (method !== "GET") {
-        if (path.startsWith("/billing/")) this.readCache.invalidate("/billing/");
+        if (path.startsWith("/platform/role-policies/")) this.readCache.invalidate("/role-policies");
+        else if (path.startsWith("/billing/")) this.readCache.invalidate("/billing/");
         else {
           for (const prefix of ["/tenants", "/tenant-creation-policy", "/login-methods"])
             this.readCache.invalidate(prefix);

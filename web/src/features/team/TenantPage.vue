@@ -48,7 +48,7 @@ const { loading: membersLoading } = memberDirectory;
 let directoryRead = 0;
 const billingMembership = ref<string>();
 const selectedTenant = ref<Tenant>();
-const teamTab = ref<"members" | "billing">("members");
+const teamTab = ref<"members" | "billing" | "permissions">("members");
 const disabledBillingDenied = computed(() => selectedTenant.value?.status === "DISABLED" &&
   !["OWNER", "ADMIN"].includes(selectedTenant.value.myRole));
 const tenantSearch = ref("");
@@ -144,7 +144,7 @@ function clearMembers() {
   memberDirectory.clear();
 }
 async function reloadMembers(tenant: Tenant) {
-  if (disposed || selectedTenant.value?.tenantId !== tenant.tenantId || tenant.status !== "ACTIVE") return;
+  if (disposed || selectedTenant.value?.tenantId !== tenant.tenantId || (tenant.status !== "ACTIVE" && tenant.myRole === "MEMBER")) return;
   if (await memberDirectory.first(tenantPath(tenant.tenantId) + "/members", memberSize.value)) {
     memberPage.value = 1;
   }

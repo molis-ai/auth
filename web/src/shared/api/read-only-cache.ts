@@ -1,6 +1,6 @@
 const TTL_MS = 30_000;
 const MAX_ENTRIES = 64;
-const CACHEABLE = new Set(["/tenants", "/tenant-creation-policy", "/login-methods", "/billing/catalog/plans"]);
+const CACHEABLE = new Set(["/tenants", "/tenant-creation-policy", "/login-methods", "/role-policies", "/billing/catalog/plans"]);
 
 type Pending = { result: Promise<unknown>; controller: AbortController; readers: number };
 type Entry = { value: unknown; expires: number } | Pending;

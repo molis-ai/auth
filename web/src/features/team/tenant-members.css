@@ -32,7 +32,7 @@
 }
 .tenant-members .tm-tabs { display: flex; gap: 22px; align-items: stretch; }
 .tenant-members .tm-tab-item {
-  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 48px;
+  position: relative; display: inline-flex; align-items: center; height: 48px;
 }
 .tenant-members .tm-tab-item.is-active::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
@@ -46,12 +46,6 @@
   .tenant-members .tm-tabs button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 }
 .tenant-members .tm-tabs button[aria-current] { color: var(--ink); font-weight: 600; }
-.tenant-members .tm-tab-badge {
-  min-width: 19px; height: 19px; padding: 0 6px; border-radius: 999px;
-  background: #efeff3; color: var(--muted); font-size: 11px; font-weight: 600;
-  display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; cursor: pointer;
-}
-.tenant-members .tm-tab-item.is-active .tm-tab-badge { background: var(--primary); color: #fff; }
 
 .tenant-members .tm-search-box { position: relative; display: inline-flex; align-items: center; padding: 8px 0; }
 .tenant-members .tm-search-box svg {
@@ -166,7 +160,7 @@
 
 .tenant-members .tm-pagination {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-  font-size: 12px; color: var(--muted); padding: 8px 20px;
+  font-size: 12px; color: var(--muted); margin-top: 0; padding: 8px 20px;
   border-top: 1px solid var(--line); border-radius: 0 0 14px 14px;
   font-variant-numeric: tabular-nums;
 }
