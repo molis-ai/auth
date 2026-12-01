@@ -2,7 +2,7 @@
 use crate::{
     account, audit, auth,
     core::{http::*, identity::Auth},
-    platform, team,
+    platform, role_policy, team,
 };
 use serde_json::{Value, json};
 use worker::{Method, Response};
@@ -24,7 +24,8 @@ pub(crate) async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Re
         .iter()
         .any(|(verb, route)| *verb == method && matches_route_template(path, route))
     {
-        let status = if platform::matches(path) || team::matches(path) {
+        let status = if platform::matches(path) || team::matches(path) || role_policy::matches(path)
+        {
             400
         } else {
             415
@@ -40,15 +41,15 @@ pub(crate) async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Re
         json!({})
     };
     let result = execute(a, CallInput { path, method, body }).await?;
-    Ok(json_response(
-        json!({"data":result,"requestId":a.request_id}),
-        200,
-    )?)
+    let response = json_response(json!({"data":result,"requestId":a.request_id}), 200)?;
+    role_policy::apply_etag(a, path, &result, response)
 }
 
 pub(super) async fn execute(a: &Auth, input: CallInput<'_>) -> Result<Value> {
     let CallInput { path, method, body } = input;
-    if platform::matches(path) {
+    if role_policy::matches(path) {
+        role_policy::route(a, path, method, body).await
+    } else if platform::matches(path) {
         platform::route(a, path, method, body).await
     } else if audit::matches(path) {
         audit::route(a, path, method).await

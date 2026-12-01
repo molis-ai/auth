@@ -1,16 +1,29 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
 const BillingPanel = lazyComponent(() => import('../billing/index.ts'), { variant: "billing-body" });
+const TeamRolePermissions = lazyComponent(() => import("./TeamRolePermissions.vue"), { variant: "role-policy-matrix", rows: 6, policyToolbar: true, delay: 0 });
+import { ref, watch } from "vue";
 import TenantMemberDialog from "./TenantMemberDialog.vue";
 import TenantMemberTable from "./TenantMemberTable.vue";
 import { tenantMembersContext, useTenantMembers, type Props, type Events } from "./use-tenant-members.ts";
 
 const props = defineProps<Props>();
 const emit = defineEmits<Events>();
-const tab = defineModel<"members" | "billing">("tab", { required: true });
+const tab = defineModel<"members" | "billing" | "permissions">("tab", { required: true });
 const state = useTenantMembers(props, emit, tab);
 tenantMembersContext.provide(state);
-const { saving, active, manager, billingScope, roleLabel, query, open, role, invite } = state;
+const { saving, active, manager, billingScope, roleLabel, query, open } = state;
+const selectedRole = ref<"OWNER" | "ADMIN" | "MEMBER">("MEMBER");
+function viewPermissions(role: string) {
+  selectedRole.value = role === "OWNER" || role === "ADMIN" ? role : "MEMBER";
+  tab.value = "permissions";
+}
+watch(() => props.tenant.myRole, role => {
+  selectedRole.value = role === "OWNER" || role === "ADMIN" ? role : "MEMBER";
+}, { immediate: true });
+function showOwnPermissions() {
+  if (tab.value !== "permissions") viewPermissions(props.tenant.myRole);
+}
 </script>
 <template>
   <section class="tenant-members" :aria-busy="tab === 'members' && (loading || saving)">
@@ -41,6 +54,9 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
           <div class="tm-tab-item" :class="{ 'is-active': tab === 'billing' }">
             <button type="button" :aria-current="tab === 'billing' ? 'page' : undefined" @click="tab = 'billing'">套餐与账单</button>
           </div>
+          <div class="tm-tab-item" :class="{ 'is-active': tab === 'permissions' }">
+            <button type="button" :aria-current="tab === 'permissions' ? 'page' : undefined" @click="showOwnPermissions">角色权限</button>
+          </div>
         </nav>
 
         <div v-if="tab === 'members'" class="tm-search-box">
@@ -50,7 +66,7 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
           </svg>
           <input v-model="query" type="search" placeholder="搜索本页名称或邮箱" aria-label="搜索本页名称或邮箱" />
         </div>
-        <button v-else-if="billingEnabled" type="button" class="tm-topbar-action" :disabled="busy" @click="emit('openBilling', tenant.tenantId)">
+        <button v-else-if="tab === 'billing' && billingEnabled" type="button" class="tm-topbar-action" :disabled="busy" @click="emit('openBilling', tenant.tenantId)">
           账单中心全屏查看 →
         </button>
       </div>
@@ -76,11 +92,12 @@ const { saving, active, manager, billingScope, roleLabel, query, open, role, inv
         团队已停用。仅团队所有者和管理员可以查看历史账单。
       </p>
 
-      <TenantMemberTable />
+      <TeamRolePermissions v-if="tab === 'permissions'" v-model:highlight="selectedRole" />
+      <TenantMemberTable @view-permissions="viewPermissions" />
     </div>
 
     <div v-if="tab === 'members'" class="tm-role-footnote">
-      <strong>权限说明：</strong>所有者可调整角色、移交所有权并管理账单；管理员可邀请或移除普通成员；成员可使用团队共享资源。
+      可在「角色权限」查看各角色当前可用的功能。
     </div>
 
     <TenantMemberDialog />

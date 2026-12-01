@@ -9,6 +9,8 @@ const source = fileURLToPath(new URL("../src/", import.meta.url));
 const allowedFeatureImports = new Set([
   "account -> auth-entry/index.ts",
   "team -> billing/index.ts",
+  "team -> role-policy/index.ts",
+  "platform -> role-policy/index.ts",
 ]);
 
 function sourceFiles(directory: string): string[] {

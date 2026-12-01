@@ -10,6 +10,8 @@ export interface LazyComponentOptions {
   page?: () => string;
   label?: string;
   rows?: number;
+  roleColumns?: number;
+  policyToolbar?: boolean;
   delay?: number;
   silent?: boolean;
 }
@@ -33,6 +35,8 @@ export function lazyComponent<T extends Component>(
         page: options.page?.(),
         label: options.label ?? "正在加载…",
         rows: options.rows,
+        roleColumns: options.roleColumns,
+        policyToolbar: options.policyToolbar,
       });
     },
   });

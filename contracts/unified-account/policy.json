@@ -589,6 +589,27 @@
       "outputSchema": "AuditEventPage"
     },
     {
+      "operationId": "listRolePolicies",
+      "authority": "session",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "RolePolicyList"
+    },
+    {
+      "operationId": "listPlatformRolePolicies",
+      "authority": "platform:APPLICATION_READ",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "PlatformRolePolicyList"
+    },
+    {
+      "operationId": "publishRolePolicy",
+      "authority": "platform:APPLICATION_WRITE",
+      "idempotency": "REQUIRED",
+      "inputSchema": "RolePolicyUpdateRequest",
+      "outputSchema": "PlatformRolePolicyView"
+    },
+    {
       "operationId": "productLoginCapabilities",
       "authority": "product",
       "idempotency": "NOT_APPLICABLE",
@@ -1035,6 +1056,27 @@
       "idempotency": "NOT_APPLICABLE",
       "inputSchema": null,
       "outputSchema": "AuditEventPage"
+    },
+    {
+      "operationId": "product_listRolePolicies",
+      "authority": "product",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "RolePolicyList"
+    },
+    {
+      "operationId": "product_listPlatformRolePolicies",
+      "authority": "product",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "PlatformRolePolicyList"
+    },
+    {
+      "operationId": "product_publishRolePolicy",
+      "authority": "product",
+      "idempotency": "REQUIRED",
+      "inputSchema": "RolePolicyUpdateRequest",
+      "outputSchema": "PlatformRolePolicyView"
     }
   ],
   "stateMachines": {
@@ -1445,6 +1487,8 @@
     "EnvironmentConfig",
     "ClientEnvironmentConfig",
     "MigrationMapping",
-    "MigrationInventoryRecord"
+    "MigrationInventoryRecord",
+    "InternalRolePolicyResponse",
+    "InternalSubjectAssertion"
   ]
 }

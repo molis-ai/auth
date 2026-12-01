@@ -3,6 +3,7 @@ use crate::{
     core::{http::*, identity::Auth},
     web,
 };
+use serde_json::json;
 use worker::{Env, Method, Request, Response, Url};
 
 pub async fn handle(req: Request, env: Env) -> worker::Result<Response> {
@@ -99,10 +100,27 @@ async fn handle_response(
                 .http()
                 .map_err(|_| worker::Error::RustError("HTTP request missing".into()))?;
             let rate_limit = retry_after.map(|seconds| (request, seconds));
-            (
-                web::http::render_error(e, id, upstream, rate_limit)?,
-                Some(code.into()),
-            )
+            let response = if code == "INVALID_REQUEST"
+                && log.method == "PATCH"
+                && matches!(
+                    log.route,
+                    "/api/v1/platform/role-policies/{scopeId}"
+                        | "/api/account/platform/role-policies/{scopeId}"
+                ) {
+                json_response(
+                    json!({
+                        "requestId": id,
+                        "error": {
+                            "code": code,
+                            "message": "Use a known policy scope, a complete grants matrix and a valid expected version. Each grant must respect the capability's fixed role and scope restrictions.",
+                        },
+                    }),
+                    400,
+                )?
+            } else {
+                web::http::render_error(e, id, upstream, rate_limit)?
+            };
+            (response, Some(code.into()))
         }
     };
     let response = web::http::finalize_response(response, &a, id, retry_after)?;

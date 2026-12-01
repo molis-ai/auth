@@ -6,6 +6,7 @@ use crate::{
     },
     core::http::*,
     core::identity::Auth,
+    role_policy::{self, cached, model::SUBSCRIPTION, remember, select_scope},
     web::web_session::setting,
 };
 use serde::Deserialize;
@@ -105,11 +106,14 @@ impl AuthInternalIdentity {
 
 async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     let id = internal_request_id(&request);
-    let path = match request.path().as_str() {
+    let request_path = request.path();
+    let policy = request_path.starts_with("/internal/v1/role-policies/");
+    let path = match request_path.as_str() {
         INTROSPECT => INTROSPECT,
         VERIFY => VERIFY,
         VERIFY_MEMBERS => VERIFY_MEMBERS,
         AUTHORIZE_AUDIT => AUTHORIZE_AUDIT,
+        _ if policy => "/internal/v1/role-policies/{scopeId}",
         _ => {
             return error_response(
                 Failure {
@@ -125,17 +129,24 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
         env: log_env(env),
         id: &id,
         route: path,
-        method: "POST",
+        method: if policy { "GET" } else { "POST" },
     };
     let https = request.url()?.scheme() == "https";
     let result = match Auth::new(request, env, &log, None) {
-        Ok(mut auth) if path == VERIFY_MEMBERS => verify_members(&mut auth).await,
-        Ok(mut auth) => authorize(&mut auth, path).await,
+        Ok(auth) if policy => role_policy::internal(&auth, &request_path).await,
+        Ok(mut auth) => {
+            let result = if path == VERIFY_MEMBERS {
+                verify_members(&mut auth).await
+            } else {
+                authorize(&mut auth, path).await
+            };
+            result.and_then(|data| Ok(json_response(json!({"data": data}), 200)?))
+        }
         Err(_) => Err(Failure::unavailable()),
     };
     let code = result.as_ref().err().map(|error| error.code);
     let response = match result {
-        Ok(data) => json_response(json!({ "data": data }), 200)?,
+        Ok(response) => response,
         Err(error) => {
             log_failure(log.env, &id, path, "authorize", &error, log.started);
             let message = match error.code {
@@ -193,40 +204,44 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     };
     let (digest, credential) = login_sessions::active_lookup(a, raw)?;
     let mut ctx = Context::new();
-    let row = if let Some(Owner::Tenant { id }) = &owner {
-        // All three facts come from the same D1 read transaction. The
-        // credential below must succeed before the other results are used.
-        let snapshot = a.s.batch_read(vec![
-            credential,
+    let policy_version = (path == VERIFY).then(|| cached(SUBSCRIPTION)).flatten();
+    let read_policy = path == VERIFY && policy_version.is_none();
+    // Tenant, membership, session and a cold policy hint share one D1 call.
+    let mut statements = vec![credential];
+    let tenant_subject = matches!(owner, Some(Owner::Tenant { .. }));
+    if let Some(Owner::Tenant { id }) = &owner {
+        statements.extend([
             a.s.statement("SELECT id,status FROM auth_tenant WHERE id=?", vec![id.clone().into()])?,
             a.s.statement(
                 &format!("SELECT role FROM auth_tenant_membership WHERE user_id={ACCESS_USER_ID} AND {ACTIVE_MEMBER}"),
                 vec![digest.clone().into(), id.clone().into()],
             )?,
-        ]).await?;
-        let [credential, tenant, member] =
-            <[_; 3]>::try_from(snapshot).map_err(|_| Failure::unavailable())?;
-        ctx.tenant = tenant.into_iter().next().unwrap_or_default();
-        ctx.member = member.into_iter().next().unwrap_or_default();
-        credential.into_iter().next().unwrap_or_default()
+        ]);
     } else if path == AUTHORIZE_AUDIT {
-        // Recheck the current permission with the credential on every audit page.
-        let snapshot = a
-            .s
-            .batch_read(vec![
-                credential,
-                a.s.statement(
-                    &format!("SELECT permission FROM auth_platform_permission WHERE user_id={ACCESS_USER_ID} AND {ACTIVE_PERMISSION}"),
-                    vec![digest.clone().into(), AUDIT_READ.into()],
-                )?,
-            ])
-            .await?;
-        let [credential, permission] =
-            <[_; 2]>::try_from(snapshot).map_err(|_| Failure::unavailable())?;
-        ctx.permission = permission.into_iter().next().unwrap_or_default();
-        credential.into_iter().next().unwrap_or_default()
+        statements.push(a.s.statement(
+            &format!("SELECT permission FROM auth_platform_permission WHERE user_id={ACCESS_USER_ID} AND {ACTIVE_PERMISSION}"),
+            vec![digest.clone().into(), AUDIT_READ.into()],
+        )?);
+    }
+    if read_policy {
+        statements.push(select_scope(a, SUBSCRIPTION)?);
+    }
+    let (row, policy_row) = if statements.len() == 1 {
+        let statement = statements.pop().ok_or_else(Failure::unavailable)?;
+        (a.s.first(statement).await?, None)
     } else {
-        a.s.first(credential).await?
+        let mut snapshot = a.s.batch_read(statements).await?.into_iter();
+        let row = crate::auth::management_access::first(&mut snapshot)?;
+        if tenant_subject {
+            ctx.tenant = crate::auth::management_access::first(&mut snapshot)?;
+            ctx.member = crate::auth::management_access::first(&mut snapshot)?;
+        } else if path == AUTHORIZE_AUDIT {
+            ctx.permission = crate::auth::management_access::first(&mut snapshot)?;
+        }
+        let policy = read_policy
+            .then(|| crate::auth::management_access::first(&mut snapshot))
+            .transpose()?;
+        (row, policy)
     };
     let origin = match scope {
         SessionScope::ConsoleWeb => a.origin.as_str(),
@@ -277,6 +292,20 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 assertion["role"] = ctx.member["role"].clone();
                 assertion["tenantStatus"] = ctx.tenant["status"].clone();
             }
+        }
+        let version = policy_row
+            .as_ref()
+            .and_then(|row| match remember(SUBSCRIPTION, row) {
+                Ok(version) => Some(version),
+                Err(error) => {
+                    a.s.log_failure("role_policy.hint", &error, now());
+                    // Still authenticate the subject. Billing retains its last validated policy.
+                    None
+                }
+            })
+            .or(policy_version);
+        if let Some(version) = version {
+            assertion["rolePolicyVersion"] = json!(version);
         }
     }
     Ok(assertion)

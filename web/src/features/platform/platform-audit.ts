@@ -69,6 +69,7 @@ const OPERATION_META: Record<string, AuditOperationMeta> = {
   "user.status": { label: "变更用户状态", category: "account" },
   "user.email": { label: "修改用户邮箱", category: "account" },
   "permission.set": { label: "更新平台权限", category: "account" },
+  "role_policy.update": { label: "更新角色权限配置", category: "app" },
   "application.create": { label: "创建应用", category: "app" },
   "application.update": { label: "更新应用配置", category: "app" },
   "client.create": { label: "签发客户端", category: "app" },
@@ -127,7 +128,7 @@ export function formatDiffValue(value: unknown): string | null {
 }
 
 const targetKindLabels = new Map([
-  ["USER", "用户"], ["TENANT", "团队"], ["APPLICATION", "应用"], ["CLIENT", "客户端"],
+  ["ROLE_POLICY", "角色权限"], ["USER", "用户"], ["TENANT", "团队"], ["APPLICATION", "应用"], ["CLIENT", "客户端"],
   ["MEMBERSHIP", "成员"], ["INVITATION", "邀请"], ["TRANSFER", "移交"], ["PERMISSION", "权限"],
   ["SUBSCRIPTION", "订阅"], ["SEAT", "席位"], ["CATALOG", "套餐"], ["ORDER", "订单"],
 ]);
@@ -140,7 +141,7 @@ export function targetKindTone(kind: string): "tenant" | "app" | "user" | "billi
   if (normalized === "TENANT" || normalized === "MEMBERSHIP" || normalized === "INVITATION" || normalized === "TRANSFER") {
     return "tenant";
   }
-  if (normalized === "APPLICATION" || normalized === "CLIENT") return "app";
+  if (normalized === "APPLICATION" || normalized === "CLIENT" || normalized === "ROLE_POLICY") return "app";
   if (normalized === "USER" || normalized === "PERMISSION") return "user";
   if (normalized === "SUBSCRIPTION" || normalized === "SEAT" || normalized === "CATALOG") return "billing";
   return "neutral";

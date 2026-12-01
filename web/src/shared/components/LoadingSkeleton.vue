@@ -9,6 +9,8 @@ export type SkeletonVariant =
   | "rail-users"
   | "rail-platform-tenants"
   | "rail-applications"
+  | "rail-role-policies"
+  | "role-policy-matrix"
   | "rail-audit"
   | "tenant-detail"
   | "users-detail"
@@ -30,7 +32,7 @@ export type SkeletonVariant =
   | "media"
   | "inline";
 
-const platformPages = new Set(["users", "platform-tenants", "applications", "audit"]);
+const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit"]);
 
 export function skeletonVariantForPage(page?: string): SkeletonVariant {
   switch (page) {
@@ -48,6 +50,8 @@ export function skeletonVariantForPage(page?: string): SkeletonVariant {
       return "rail-platform-tenants";
     case "applications":
       return "rail-applications";
+    case "role-policies":
+      return "rail-role-policies";
     case "audit":
       return "rail-audit";
     default:
@@ -64,6 +68,8 @@ const props = withDefaults(defineProps<{
   page?: string;
   label?: string;
   rows?: number;
+  roleColumns?: number;
+  policyToolbar?: boolean;
   width?: string;
   height?: string;
   status?: boolean;
@@ -72,6 +78,7 @@ const props = withDefaults(defineProps<{
   variant: "profile",
   label: "正在加载…",
   status: true,
+  roleColumns: 4,
 });
 
 const isRailVariant = computed(() => props.variant.startsWith("rail-"));
@@ -132,7 +139,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
           </div>
           <div v-if="shellHasPlatformNav" class="sk-shell-group">
             <span class="sk-bone" style="width: 48px; height: 11px; margin: 0 10px 6px;" />
-            <div v-for="i in 4" :key="'p-' + i" class="sk-shell-nav-item">
+            <div v-for="i in 5" :key="'p-' + i" class="sk-shell-nav-item">
               <span class="sk-bone" style="width: 17px; height: 17px; flex-shrink: 0;" />
               <span class="sk-bone" :style="{ width: listPrimaryWidths[i % listPrimaryWidths.length], height: '13px' }" />
             </div>
@@ -413,6 +420,41 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 8. PlatformApplicationsPage exact flush 248px rail + shared applications-detail pane -->
+    <div v-else-if="variant === 'rail-role-policies'" class="sk-policy-layout" aria-hidden="true">
+      <div class="sk-policy-rail">
+        <span class="sk-bone sk-policy-rail-title" />
+        <div class="sk-policy-nav">
+          <span v-for="i in 3" :key="i" class="sk-bone is-block" />
+        </div>
+      </div>
+      <div class="sk-policy-detail">
+        <div class="sk-policy-header">
+          <div><span class="sk-bone" style="width:96px;height:22px;" /><span class="sk-bone is-pill" style="width:180px;height:20px;" /></div>
+          <span class="sk-bone is-block" style="width:104px;height:36px;" />
+        </div>
+        <div class="sk-policy-card">
+          <span class="sk-bone sk-policy-card-title" />
+          <LoadingSkeleton variant="role-policy-matrix" :rows="6" :role-columns="5" :status="false" />
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="variant === 'role-policy-matrix'" class="sk-policy-matrix-wrapper" :class="{ 'has-toolbar': policyToolbar }" aria-hidden="true">
+      <div v-if="policyToolbar" class="sk-policy-team-toolbar">
+        <span class="sk-bone is-pill" style="width:242px;height:30px;" />
+        <span class="sk-bone is-block" style="width:245px;height:32px;" />
+      </div>
+      <div class="sk-policy-matrix" :class="{ 'is-compact': roleColumns === 2, 'is-wide': roleColumns === 5 }">
+        <div v-for="i in rowCount + 1" :key="i" class="sk-policy-row" :style="{ '--sk-policy-columns': roleColumns }">
+          <div class="sk-list-copy">
+            <span class="sk-bone" style="width:72%;height:13px;" />
+            <span v-if="i > 1 && roleColumns !== 2" class="sk-bone" style="width:54%;height:11px;" />
+          </div>
+          <span v-for="n in roleColumns" :key="n" class="sk-bone" :class="{ 'is-pill': i > 1 }" :style="{ width: i === 1 ? '65%' : '22px', height: i === 1 ? '12px' : '22px' }" />
+        </div>
+      </div>
+    </div>
+
     <div v-else-if="variant === 'rail-applications'" class="sk-rail-shell is-applications" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">

@@ -354,6 +354,12 @@ try {
   const memberStart = tenantFirstPage.find(request => request.path.endsWith('/members')).started;
   assert.ok(tenantFinished <= memberStart);
   assert.ok(tenantFirstPage.every(request => !['/invitations', '/ownership-transfers'].includes(request.path)));
+  assert.equal(tenantFirstPage.filter(request => request.path === '/role-policies').length, 0);
+  await page.click(".tm-table-wrap tbody tr:first-child .tm-row-btn:last-child");
+  await page.wait("document.querySelector('.team-role-permissions .role-policy-table .role-column-button[aria-pressed=true]')?.textContent === '所有者'");
+  assert.equal(await page.evaluate("window.__authPerformance.requests.filter(request => request.path === '/role-policies').length"), 1);
+  await page.click(".tm-tabs .tm-tab-item:first-child button");
+  await page.wait("!document.querySelector('.team-role-permissions')");
   assert.equal(await page.evaluate("Boolean(document.querySelector('.tenant-rail-note, .tenant-banners'))"), false);
   assert.match(await page.evaluate("document.querySelector('th[aria-sort=ascending]').textContent"), /角色/);
   await page.click(".tm-table-wrap th:first-child button");
@@ -1091,6 +1097,79 @@ try {
   await page.wait("document.querySelector('.pa-table tbody tr .pa-op-title')?.textContent === '强制移交所有权'");
   assert.equal((await governanceReads(globalAuditStart)).some(entry => entry.path === "/platform/users" || entry.path.startsWith("/platform/tenants")), false);
   console.log("PASS platform writes reuse their team projection, audit avoids directory reads, and obsolete searches abort");
+  await page.viewport(1440, 900);
+  const policyScope = billingSource ? "subscription-management" : "team-management";
+  const policyLabel = billingSource ? "购买、续费与退款" : "修改团队名称与信息";
+  const policyCode = billingSource ? "order.manage" : "team.profile.edit";
+  const policyCell = '.role-policy-cell[aria-label^="' + policyLabel + ' · 管理员 ·"]';
+  const disabledGrant = 'document.querySelector(' + JSON.stringify(policyCell) + ')?.dataset.changed !== undefined';
+  const policyTeam = "qa-role-policy-tenant";
+  if (billingSource) {
+    await db.batch([
+      db.prepare("INSERT INTO auth_tenant(id,name,created_at,status,managed_by,managed_at,updated_at) VALUES (?,'QA 角色权限团队',0,'ACTIVE',?,0,0)").bind(policyTeam, operator.id),
+      db.prepare("INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES ('qa-role-policy-owner',?,'qa-auth-target','OWNER','ACTIVE',0),('qa-role-policy-admin',?,?,'ADMIN','ACTIVE',0)").bind(policyTeam, policyTeam, operator.id),
+    ]);
+  }
+  async function billingOrder() {
+    return page.evaluate(`(async () => {
+      const session = await fetch("/api/account/session");
+      const csrf = session.headers.get("X-CSRF-Token");
+      const response = await fetch("/api/account/billing/orders?ownerKind=TENANT&ownerId=${policyTeam}", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ planId: "work-team-starter", interval: "MONTH" }),
+      });
+      const body = await response.json();
+      return { status: response.status, code: body.error?.code ?? null };
+    })()`);
+  }
+  const platformPolicyButton = ".console-tabs button[aria-current=page]";
+  await click("角色权限");
+  await page.wait("Boolean(document.querySelector('.platform-role-policies .role-policy-table'))");
+  assert.equal(await page.evaluate(`document.querySelector('${platformPolicyButton}').textContent.trim()`), "角色权限");
+  async function openPolicyScope() {
+    await page.click(".role-policy-rail nav button:nth-child(" + (billingSource ? 2 : 1) + ")");
+    await page.wait(`Boolean(document.querySelector(${JSON.stringify(policyCell)}))`);
+  }
+  if (billingSource) await openPolicyScope();
+  await page.click(policyCell);
+  await page.wait(disabledGrant);
+  await click("审阅并发布");
+  await page.wait("document.querySelector('.role-policy-review[open] .role-policy-diff')?.textContent.includes('全部范围 → 无权限')");
+  await page.fill(".role-policy-review textarea", "浏览器验收角色权限停用");
+  await click("确认发布");
+  await page.wait("!document.querySelector('.role-policy-review[open]') && document.querySelector('.account-toast')?.textContent.includes('角色权限已发布')");
+  if (billingSource) assert.deepEqual(await billingOrder(), { status: 403, code: "FORBIDDEN" });
+
+  await click("审计日志");
+  await page.wait("document.querySelector('.pa-table tbody tr .pa-op-title')?.textContent === '更新角色权限配置'");
+  assert.equal(await db.prepare("SELECT count(*) n FROM auth_management_audit WHERE operation='role_policy.update' AND target_id=? AND json_extract(change_summary,'$.changes[0].capability')=?").bind(policyScope, policyCode).first("n"), 1);
+  await click("团队");
+  await page.wait("Boolean(document.querySelector('.tm-tabs .tm-tab-item:nth-child(3) button'))");
+  await page.click(".tm-tabs .tm-tab-item:nth-child(3) button");
+  await page.wait("Boolean(document.querySelector('.team-role-permissions .role-policy-table'))");
+  if (billingSource) await page.click(".team-role-toolbar nav button:nth-child(2)");
+  await page.wait(`Array.from(document.querySelectorAll('.team-role-permissions tbody tr')).some(row =>
+    row.querySelector('th').textContent.includes(${JSON.stringify(policyCode)}) && row.querySelector('td:nth-child(4) .role-grant').dataset.grant === 'NONE')`);
+  await page.click(".console-tabs .sidebar-nav-group:last-child button:nth-child(4)");
+  await page.wait("Boolean(document.querySelector('.platform-role-policies .role-policy-table'))");
+  if (billingSource) await openPolicyScope();
+  await page.click(policyCell);
+  await click("审阅并发布");
+  await click("确认发布");
+  await page.wait("!document.querySelector('.role-policy-review[open]') && document.querySelector('.account-toast')?.textContent.includes('角色权限已发布')");
+  if (billingSource) assert.deepEqual(await billingOrder(), { status: 201, code: null });
+
+  const operatorWrite = (status) => db.prepare("UPDATE auth_platform_permission SET status=?,revoked_at=?,version=version+1 WHERE user_id=? AND permission='APPLICATION_WRITE'")
+    .bind(status, status === "ACTIVE" ? null : Date.now(), operator.id).run();
+  await operatorWrite("REVOKED");
+  await page.command("Page.reload");
+  await page.wait("Boolean(document.querySelector('.platform-role-policies .role-policy-table'))");
+  assert.equal(await page.evaluate("document.querySelectorAll('.platform-role-policies button.role-policy-cell, .platform-role-policies .role-policy-primary').length"), 0);
+  await operatorWrite("ACTIVE");
+  await page.command("Page.reload");
+  await page.wait("Boolean(document.querySelector('.platform-role-policies .role-policy-table button'))");
+  console.log("PASS role policy review, publication, audit, updated team view and read-only platform access");
   if (process.env.AUTH_PERF_MATRIX === "1") {
     await measureConsoleRoutes({ page, origin, evidence, teamId: testTenant.id, governedTeamId: governedTeam.id, liveBilling: Boolean(billingSource) });
     const { browserContextId } = await browser.command("Target.createBrowserContext");

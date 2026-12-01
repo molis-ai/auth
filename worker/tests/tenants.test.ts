@@ -1037,10 +1037,10 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
             (await call('/tenants/' + alpha.tenantId, undefined, actor)).error.code,
             'TENANT_DISABLED',
           )
-          assert.equal(
-            (await call('/tenants/' + alpha.tenantId + '/members', undefined, actor)).error.code,
-            'TENANT_DISABLED',
-          )
+          const membership = beforeMembers.find((item: any) => item.userId === actor.userId)
+          const directory = await call('/tenants/' + alpha.tenantId + '/members', undefined, actor)
+          if (membership?.role === 'MEMBER') assert.equal(directory.error.code, 'TENANT_DISABLED')
+          else assert.deepEqual(ok(directory, 'MembershipPage').items, beforeMembers)
           assert.equal(
             ok(await call('/tenants', undefined, actor), 'MyTenantsPage').items.find(
               (x: any) => x.tenantId === alpha.tenantId,
@@ -2244,6 +2244,165 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         assert.equal(returned.role, 'OWNER')
         assert.equal(returned.version, Number(lastVersion) + 1)
         assert.ok(returned.version > 0)
+      },
+    )
+    await suite.test(
+      'role policy publication is guarded, atomic, audited and enforced',
+      async () => {
+        const team = await create('Role policy fixture', owner.userId)
+        const invited = await invite(team.tenantId, 'PHONE', '+8613800000103')
+        const joined = await accept(invited, member)
+        ok(
+          await call(
+            '/tenants/' + team.tenantId + '/members/' + joined.membership.membershipId + '/role',
+            { role: 'ADMIN', expectedVersion: joined.membership.version },
+            owner,
+            secret(),
+            'PATCH',
+          ),
+        )
+
+        await permission(platform, 'APPLICATION_READ')
+        await permission(platform, 'APPLICATION_WRITE')
+        await permission(platform, 'AUDIT_READ')
+        await permission(outsider, 'APPLICATION_READ')
+        const path = '/platform/role-policies'
+        const get = (actor = platform) =>
+          call(path, undefined, actor, secret(), 'GET', undefined, 'd1-trace')
+        assert.equal((await get(member)).status, 403)
+        const initial = await get()
+        const checked = ok(initial, 'PlatformRolePolicyList')
+        assert.deepEqual(initial.d1Calls, { read: 1, write: 0 })
+        assert.equal(checked.scopes.length, 3)
+        const policy = checked.scopes.find((scope: any) => scope.scopeId === 'team-management')
+        assert.equal(policy.policyVersion, 0)
+        assert.equal(policy.updatedBy, null)
+
+        const snapshot = async (actor: typeof member, etag?: string) =>
+          p.fetch(
+            new Request(origin + '/api/v1/role-policies', {
+              headers: {
+                Authorization: 'Bearer ' + actor.accessToken,
+                'X-Fixture-Barrier': 'd1-trace',
+                ...(etag ? { 'If-None-Match': etag } : {}),
+              },
+            }),
+          )
+        const userRead = await snapshot(member)
+        assert.equal(userRead.status, 200)
+        assert.deepEqual(JSON.parse(userRead.headers.get('X-Fixture-D1-Calls')!), {
+          read: 1,
+          write: 0,
+        })
+        const etag = userRead.headers.get('ETag')!
+        const userList = (await userRead.json()).data
+        assert.ok(validateNamed('RolePolicyList', userList))
+        assert.equal((await snapshot(member, etag)).status, 304)
+        assert.equal((await snapshot({ ...member, accessToken: secret() }, etag)).status, 401)
+
+        const update = (
+          body: unknown,
+          key = secret(),
+          actor = platform,
+          scopeId = policy.scopeId,
+        ) => call(path + '/' + scopeId, body, actor, key, 'PATCH', undefined, 'd1-trace')
+        const changed = structuredClone(policy.grants)
+        changed['team.profile.edit'].ADMIN = 'NONE'
+        const body = { expectedVersion: 0, grants: changed, reason: 'Change team profile editing' }
+        assert.equal((await get(outsider)).status, 200)
+        assert.equal((await update(body, secret(), outsider)).status, 403)
+        assert.equal((await update(body, secret(), platform, 'unknown')).status, 400)
+        for (const [scopeId, capability, role, grant] of [
+          ['team-management', 'team.member.invite', 'MEMBER', 'ALL'],
+          ['team-management', 'team.owner.transfer', 'OWNER', 'NONE'],
+          ['team-management', 'team.member.read', 'SELF', 'ALL'],
+          ['team-management', 'team.member.read', 'MEMBER', 'SELF'],
+          ['subscription-management', 'order.manage', 'MEMBER', 'ALL'],
+          ['subscription-management', 'order.manage', 'OWNER', 'NONE'],
+          ['subscription-management', 'seat.manage', 'MEMBER', 'ALL'],
+          ['subscription-management', 'seat.manage', 'OWNER', 'NONE'],
+          ['subscription-management', 'seat.read', 'SELF', 'ALL'],
+          ['subscription-management', 'order.read', 'MEMBER', 'ALL'],
+          ['subscription-management', 'credit.ledger.read', 'MEMBER', 'ALL'],
+          ['molis-work', 'work.project.delete', 'MEMBER', 'ALL'],
+        ]) {
+          const scope = checked.scopes.find((item: any) => item.scopeId === scopeId)
+          const grants = structuredClone(scope.grants)
+          grants[capability][role] = grant
+          assert.equal(
+            (await update({ ...body, grants }, secret(), platform, scopeId)).status,
+            400,
+            capability,
+          )
+        }
+        assert.equal(
+          (await update({ ...body, grants: { ...changed, unknown: changed['team.profile.edit'] } }))
+            .status,
+          400,
+        )
+        const missing = structuredClone(changed)
+        delete missing['team.profile.edit'].ADMIN
+        assert.equal((await update({ ...body, grants: missing })).status, 400)
+
+        const keys = [secret(), secret()]
+        const replies = await Promise.all(keys.map((key) => update(body, key)))
+        assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 409])
+        const winner = replies.findIndex((reply) => reply.status === 200)
+        const published = ok(replies[winner], 'PlatformRolePolicyView')
+        assert.deepEqual(replies[winner].d1Calls, { read: 1, write: 1 })
+        assert.equal(replies[1 - winner].error.code, 'VERSION_CONFLICT')
+        assert.equal(published.policyVersion, 1)
+        assert.equal(published.updatedBy.userId, platform.userId)
+        assert.deepEqual(ok(await update(body, keys[winner])), published)
+        assert.equal(
+          (await update({ ...body, reason: 'Different reason' }, keys[winner])).error.code,
+          'IDEMPOTENCY_CONFLICT',
+        )
+        const revalidated = await snapshot(member, etag)
+        assert.equal(revalidated.status, 200)
+        assert.notEqual(revalidated.headers.get('ETag'), etag)
+        assert.equal(
+          (await revalidated.json()).data.scopes.find(
+            (scope: any) => scope.scopeId === policy.scopeId,
+          ).grants['team.profile.edit'].ADMIN,
+          'NONE',
+        )
+
+        const audit = ok(
+          await call(
+            '/platform/audit-events?operation=role_policy.update&category=app',
+            undefined,
+            platform,
+          ),
+          'AuditEventPage',
+        )
+        assert.equal(audit.items.length, 1)
+        assert.equal(audit.items[0].target.kind, 'ROLE_POLICY')
+        assert.equal(audit.items[0].reason, body.reason)
+        assert.deepEqual(audit.items[0].changes, [
+          {
+            field: 'team.profile.edit.ADMIN',
+            capability: 'team.profile.edit',
+            role: 'ADMIN',
+            before: 'ALL',
+            after: 'NONE',
+          },
+        ])
+        const teamVersion = (await tenant(team.tenantId, member)).version
+        const rename = () =>
+          call(
+            '/tenants/' + team.tenantId,
+            { name: 'Role policy restored', expectedVersion: teamVersion },
+            member,
+            secret(),
+            'PATCH',
+          )
+        assert.equal((await rename()).status, 403)
+        assert.equal(
+          ok(await update({ expectedVersion: 1, grants: policy.grants })).policyVersion,
+          2,
+        )
+        assert.equal(ok(await rename()).name, 'Role policy restored')
       },
     )
     await suite.test(

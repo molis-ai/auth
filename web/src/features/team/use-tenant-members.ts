@@ -42,12 +42,13 @@ export type Events = {
 };
 type Emit = EmitFor<Events>;
 
-export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | "billing">) {
+export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | "billing" | "permissions">) {
   const action = 'tenant-member:' + props.tenant.tenantId;
   const query = ref(''), roleFilter = ref<'ALL' | 'OWNER' | 'ADMIN' | 'MEMBER'>('ALL'), sort = ref('role'), dialog = ref<HTMLDialogElement>();
   const openMoreId = ref<string | null>(null);
   const morePlacement = ref<{ right: string; top?: string; bottom?: string }>();
   let moreTrigger: HTMLElement | undefined;
+  const dialogOpen = ref(false);
   const operation = ref(''), target = ref<Member>(), role = ref('MEMBER'), invite = ref(''), inviteKind = ref<'EMAIL' | 'PHONE'>('EMAIL'), saving = ref(false), error = ref('');
     const weights: Record<string,number> = { OWNER: 0, ADMIN: 1, MEMBER: 2 };
   const active = computed(() => props.tenant.status === 'ACTIVE');
@@ -141,7 +142,9 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
     props.discard(action);
     if (kind === 'invite') inviteKind.value = 'EMAIL';
     operation.value = kind; target.value = member; role.value = member?.role ?? 'MEMBER'; invite.value = ''; error.value = '';
-    await nextTick(); dialog.value?.showModal();
+    await nextTick();
+    dialog.value?.showModal();
+    dialogOpen.value = Boolean(dialog.value?.open);
   }
   function close() {
     if (saving.value) return;
@@ -196,7 +199,7 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   }
 
   const { tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending } = toRefs(props);
-  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, close, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
+  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, close, dialogOpen, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
 }
 
 export const tenantMembersContext = createRequiredContext<ReturnType<typeof useTenantMembers>>("TenantMembers");

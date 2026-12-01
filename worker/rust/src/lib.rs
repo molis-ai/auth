@@ -10,6 +10,7 @@ mod core;
 mod delivery;
 mod internal;
 mod platform;
+mod role_policy;
 mod team;
 mod web;
 
