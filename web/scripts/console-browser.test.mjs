@@ -304,6 +304,8 @@ try {
     "document.querySelector('.tm-heading h2')?.textContent==='QA 自助团队'",
   );
   await page.wait("document.querySelector('.tm-pagination > span')?.textContent.trim() === '本页 1 位成员' && Boolean(document.querySelector('.tm-page-size-trigger:enabled'))");
+  assert.ok(await page.evaluate(`Math.abs(document.querySelector('.tm-pagination').getBoundingClientRect().top -
+    document.querySelector('.tm-table-wrap').getBoundingClientRect().bottom) < 1`), "pagination sits against the member table");
   assert.equal(await page.evaluate("document.querySelector('.tm-page-navigation span')?.textContent.trim()"), "第 1 页");
   assert.equal(await page.evaluate("document.querySelectorAll('.tm-page-navigation button:disabled').length"), 2);
   const pageSizeMenu = "#tm-page-sizes:popover-open";
