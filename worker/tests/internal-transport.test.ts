@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { compatibilityDate } from '../scripts/environment.mjs'
@@ -41,6 +42,46 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     compatibilityDate,
     modulesRoot: workerPath('.'),
     modules: [
+      {
+        type: 'ESModule' as const,
+        path: workerPath('build/metered-auth-entrypoint.mjs'),
+        contents: `
+          import { WorkerEntrypoint } from 'cloudflare:workers'
+          import { AuthInternalIdentity } from './index.js'
+          import { D1Database } from './d1-request-barrier.mjs'
+          import { authBridgeTransport } from '../src/runtime/internal-transport.js'
+          export { default, PasswordKdf } from '../src/runtime/entrypoint.js'
+          export class AuthInternal extends WorkerEntrypoint {
+            async fetch(request) {
+              const counts = { read: 0, write: 0 }
+              let policyStatements = 0
+              const DB = this.env.DB && new D1Database(
+                this.env.DB,
+                (_operation, statements, moment = 'before') => {
+                  if (moment !== 'before') return
+                  const read = statements.every(sql => sql.trimStart().startsWith('SELECT'))
+                  counts[read ? 'read' : 'write']++
+                  policyStatements += statements.filter(sql => sql.includes('FROM auth_role_permission_policy')).length
+                },
+              )
+              const response = await authBridgeTransport(
+                request, { ...this.env, DB }, AuthInternalIdentity.authorize,
+              )
+              response.headers.set('X-Fixture-D1-Calls', JSON.stringify(counts))
+              response.headers.set('X-Fixture-Policy-Statements', String(policyStatements))
+              return response
+            }
+          }
+        `,
+      },
+      {
+        type: 'ESModule' as const,
+        path: workerPath('build/d1-request-barrier.mjs'),
+        contents: readFileSync(
+          new URL('./fixtures/d1-request-barrier.mjs', import.meta.url),
+          'utf8',
+        ),
+      },
       { type: 'ESModule' as const, path: workerPath('src/runtime/entrypoint.js') },
       { type: 'ESModule' as const, path: workerPath('src/runtime/internal-transport.js') },
       { type: 'ESModule' as const, path: workerPath('build/index.js') },
@@ -169,6 +210,11 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     400,
     'INVALID_REQUEST',
   )
+  await expectError(await policyGet({ Cookie: 'session=fixture' }), 400, 'INVALID_REQUEST')
+  const d1Budget = (response: Response, policyStatements: number) => {
+    assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), { read: 1, write: 0 })
+    assert.equal(response.headers.get('X-Fixture-Policy-Statements'), String(policyStatements))
+  }
   const legacyHealth = await direct.fetch(origin + '/api/v1/health')
   assert.equal(legacyHealth.status, 200)
 
@@ -176,12 +222,14 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   await initializeLocalRuntime({ env: { DB: db } })
   const currentPolicy = await policyGet()
   assert.equal(currentPolicy.status, 200)
+  d1Budget(currentPolicy, 1)
   assert.equal(currentPolicy.headers.get('ETag'), '"v0"')
   const current = (await currentPolicy.json()).data
   assert.equal(current.scopeId, 'subscription-management')
   assert.equal(current.grants['credit.ledger.read'].MEMBER, 'SELF')
   const unchanged = await policyGet({ 'If-None-Match': '"v0"' })
   assert.equal(unchanged.status, 304)
+  d1Budget(unchanged, 1)
   assert.equal(await unchanged.text(), '')
   const at = Date.now() - 60_000
   const run = (sql: string, ...parameters: (string | number)[]) =>
@@ -266,7 +314,9 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     isConsole: true,
   }
   await expectData(await call(introspect, {}), consoleIdentity)
-  await expectData(await call(verify, self), {
+  const cold = await call(verify, self)
+  d1Budget(cold, 1)
+  await expectData(cold, {
     ...self,
     ...consoleIdentity,
     owner: { kind: 'USER', id: 'user-1' },
@@ -275,7 +325,9 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   })
   for (const role of ['ADMIN', 'MEMBER', 'OWNER']) {
     await run('UPDATE auth_tenant_membership SET role=?', role)
-    await expectData(await call(verify, team), {
+    const warm = await call(verify, team)
+    d1Budget(warm, 0)
+    await expectData(warm, {
       ...team,
       ...consoleIdentity,
       role,

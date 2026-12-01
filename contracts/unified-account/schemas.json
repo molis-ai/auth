@@ -8497,6 +8497,11 @@
               "minLength": 1,
               "maxLength": 96
             },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
             "capabilities": {
               "type": "array",
               "items": {
@@ -8535,6 +8540,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -8545,6 +8555,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf"
                 ],
@@ -8590,6 +8601,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants"
           ],
@@ -8608,6 +8620,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 96
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
             },
             "capabilities": {
               "type": "array",
@@ -8647,6 +8664,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -8657,6 +8679,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf"
                 ],
@@ -8710,6 +8733,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants"
           ],
@@ -8728,6 +8752,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 96
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
             },
             "capabilities": {
               "type": "array",
@@ -8767,6 +8796,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -8777,6 +8811,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf"
                 ],
@@ -8834,6 +8869,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants"
           ],
@@ -8857,6 +8893,11 @@
               "minLength": 1,
               "maxLength": 96
             },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
             "capabilities": {
               "type": "array",
               "items": {
@@ -8895,6 +8936,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -8923,6 +8969,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf",
                   "guards",
@@ -9010,6 +9057,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants",
             "updatedAt",
@@ -9030,6 +9078,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 96
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
             },
             "capabilities": {
               "type": "array",
@@ -9069,6 +9122,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -9097,6 +9155,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf",
                   "guards",
@@ -9192,6 +9251,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants",
             "updatedAt",
@@ -9212,6 +9272,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 96
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
             },
             "capabilities": {
               "type": "array",
@@ -9251,6 +9316,11 @@
                     "minLength": 1,
                     "maxLength": 96
                   },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "allowDisabled": {
                     "type": "boolean"
                   },
@@ -9279,6 +9349,7 @@
                 "required": [
                   "code",
                   "name",
+                  "description",
                   "allowDisabled",
                   "supportsSelf",
                   "guards",
@@ -9378,6 +9449,7 @@
             "scopeId",
             "policyVersion",
             "name",
+            "description",
             "capabilities",
             "grants",
             "updatedAt",

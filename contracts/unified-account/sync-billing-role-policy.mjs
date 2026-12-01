@@ -8,10 +8,13 @@ if (!['--check', '--write'].includes(mode) || !billing || extra.length) {
 }
 const directory = resolve(billing, 'worker/rust/src/policy')
 for (const [source, destination] of [
-  ['role-policies.json', 'role-policies.json'],
-  ['role-policy.rs', 'contract.rs'],
+  ['role-policies.json', 'defaults.json'],
+  ['role-policy.rs', 'validate.rs'],
 ]) {
-  const data = readFileSync(new URL(source, import.meta.url))
+  const artifact = readFileSync(new URL(source, import.meta.url))
+  const data = source.endsWith('.rs')
+    ? Buffer.from(artifact.toString('utf8').replace('include_str!("role-policies.json")', 'include_str!("defaults.json")'))
+    : artifact
   const target = resolve(directory, destination)
   if (mode === '--write') writeFileSync(target, data)
   else if (!data.equals(readFileSync(target))) throw new Error(`Billing role-policy contract differs: ${destination}`)

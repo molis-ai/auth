@@ -3,9 +3,10 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 use worker::{Method, Response};
 
-use super::{
+use super::repository::{SELECT, select_scope, version_guard};
+use crate::core::role_policy::{
+    Published, TEAM, WORK, insert,
     model::{Definition, Grants, ROLES, SUBSCRIPTION, definition, definitions, grant},
-    repository::{Published, SELECT, TEAM, insert, select_scope, version_guard},
 };
 use crate::{
     audit,
@@ -40,6 +41,7 @@ fn view(scope: &Definition, policy: &Published, platform: bool) -> Value {
                 json!({
                     "code": capability.code,
                     "name": capability.name,
+                    "description": capability.description,
                     "allowDisabled": capability.allow_disabled,
                     "supportsSelf": capability.supports_self,
                 })
@@ -47,7 +49,7 @@ fn view(scope: &Definition, policy: &Published, platform: bool) -> Value {
         })
         .collect();
     let mut result = json!({
-        "scopeId": scope.scope_id, "name": scope.name, "capabilities": capabilities,
+        "scopeId": scope.scope_id, "name": scope.name, "description": scope.description, "capabilities": capabilities,
         "policyVersion": policy.version, "grants": policy.grants,
     });
     if platform {
@@ -169,7 +171,7 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
         "INVALID_REQUEST",
     )?;
     let grants: Grants = serde_json::from_value(body["grants"].clone())?;
-    ensure(scope.valid(&grants), 400, "INVALID_REQUEST")?;
+    ensure(scope.valid(&grants), 400, "ROLE_POLICY_UNSAFE")?;
     if let Some(mut reply) = MutationRunner::replay_data(&receipt, &body)? {
         return Ok(reply["data"].take());
     }
@@ -189,6 +191,7 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
     let result = runner.run(
         async {
             ensure(body["expectedVersion"] == current.version, 409, "VERSION_CONFLICT")?;
+            ensure(!summary.is_empty(), 400, "ROLE_POLICY_UNCHANGED")?;
             let mut writes = protocol::base(&service)?;
             writes.extend([
                 service.permission_guard(&authority)?,
@@ -228,6 +231,9 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
             }
             SUBSCRIPTION => {
                 insert(SUBSCRIPTION, published);
+            }
+            WORK => {
+                insert(WORK, published);
             }
             _ => {}
         }
@@ -290,7 +296,11 @@ fn conditional(a: &Auth, response: Response, etag: &str) -> Result<Response> {
 
 pub(crate) async fn internal(a: &Auth, path: &str) -> Result<Response> {
     ensure(a.unified_config.is_some(), 503, "AUTH_UNAVAILABLE")?;
-    ensure(a.header("Authorization").is_empty(), 400, "INVALID_REQUEST")?;
+    ensure(
+        a.header("Authorization").is_empty() && a.header("Cookie").is_empty(),
+        400,
+        "INVALID_REQUEST",
+    )?;
     let scope = path
         .strip_prefix(INTERNAL)
         .and_then(definition)

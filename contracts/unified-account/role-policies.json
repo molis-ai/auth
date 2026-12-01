@@ -2,42 +2,45 @@
   {
     "scopeId": "team-management",
     "name": "团队管理",
+    "description": "团队成员、角色调整、所有权移交与操作记录",
     "capabilities": [
-      {"code":"team.member.read","name":"查看团队成员列表","allowDisabled":true,"supportsSelf":false,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"NONE"}},
-      {"code":"team.member.invite","name":"邀请与移除普通成员","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}},
-      {"code":"team.role.change","name":"调整成员角色","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"}},
-      {"code":"team.owner.transfer","name":"移交团队所有权","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"}},
-      {"code":"team.profile.edit","name":"修改团队名称与信息","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}},
-      {"code":"team.audit.read","name":"查看团队操作记录","allowDisabled":true,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+      {"code":"team.member.read","name":"查看团队成员列表","allowDisabled":true,"supportsSelf":false,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"NONE"},"description":"浏览成员名单、角色与当前状态"},
+      {"code":"team.member.invite","name":"邀请与移除普通成员","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"发送入队邀请、撤回邀请及移出普通成员"},
+      {"code":"team.role.change","name":"调整成员角色","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"},"description":"在管理员与普通成员之间变更身份"},
+      {"code":"team.owner.transfer","name":"移交团队所有权","allowDisabled":false,"supportsSelf":false,"guards":["owner-only"],"defaults":{"OWNER":"ALL","ADMIN":"NONE","MEMBER":"NONE","SELF":"NONE"},"description":"发起或撤销团队所有权移交流程"},
+      {"code":"team.profile.edit","name":"修改团队名称与信息","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"维护团队名称及基础展示资料"},
+      {"code":"team.audit.read","name":"查看团队操作记录","allowDisabled":true,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"追溯成员加入、离队与角色变动记录"}
     ]
   },
   {
     "scopeId": "subscription-management",
     "name": "订阅管理",
+    "description": "团队套餐、订单支付、积分流水与席位分配",
     "capabilities": [
-      {"code":"catalog.read","name":"查看套餐说明","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"subscription.read","name":"查看当前订阅","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"order.read","name":"查看订单历史","allowDisabled":true,"supportsSelf":false,"guards":["no-member-finance"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"order.manage","name":"购买、续费与退款","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"credit.balance.read","name":"查看积分余额","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"credit.ledger.read","name":"查看积分变动流水","allowDisabled":true,"supportsSelf":true,"guards":["no-member-finance-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"SELF"}},
-      {"code":"seat.read","name":"查看团队席位状态","allowDisabled":true,"supportsSelf":true,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"NONE"}},
-      {"code":"seat.manage","name":"分配与回收团队席位","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+      {"code":"catalog.read","name":"查看套餐说明","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"浏览可用订阅版本、周期与价格信息"},
+      {"code":"subscription.read","name":"查看订阅服务周期","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"查看当前套餐状态、生效与到期时间"},
+      {"code":"order.read","name":"查看团队订单历史","allowDisabled":true,"supportsSelf":false,"guards":["no-member-finance"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"查看历史付款记录、金额与订单详情"},
+      {"code":"order.manage","name":"购买、续费与退款","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"发起团队订阅下单、继续支付或申请退款"},
+      {"code":"credit.balance.read","name":"查看团队积分余额","allowDisabled":true,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"查看当前周期可用积分与已用额度"},
+      {"code":"credit.ledger.read","name":"查看积分变动流水","allowDisabled":true,"supportsSelf":true,"guards":["no-member-finance-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"SELF"},"description":"查看额度发放、任务消耗与退回明细"},
+      {"code":"seat.read","name":"查看团队席位状态","allowDisabled":true,"supportsSelf":true,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"SELF","SELF":"NONE"},"description":"查看席位已分配情况或本人的席位归属"},
+      {"code":"seat.manage","name":"分配与回收团队席位","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"向团队成员授予席位或回收空闲席位"}
     ]
   },
   {
     "scopeId": "molis-work",
     "name": "Molis Work",
+    "description": "团队共享项目、插件、审批、记忆、云同步与模型限额",
     "capabilities": [
-      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"work.memory.manage","name":"管理团队共享记忆库","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"work.sync.use","name":"使用云同步与版本历史","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"work.sync.restore","name":"回滚或清理云端历史快照","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"}},
-      {"code":"work.ai.invoke","name":"调用团队托管 AI 模型","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"}},
-      {"code":"work.ai.policy","name":"配置团队可用模型与限额","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"}}
+      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在团队空间内新建协作项目与主线"},
+      {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"移除团队内不再需要的协作项目"},
+      {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"为团队项目启用、更新或卸载业务插件"},
+      {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"对需要人机确认的关键操作给出批准或拒绝"},
+      {"code":"work.memory.manage","name":"管理团队共享记忆库","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"维护与清理团队级共享知识与上下文记忆"},
+      {"code":"work.sync.use","name":"使用云同步与版本历史","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"多端同步团队项目内容并浏览历史记录"},
+      {"code":"work.sync.restore","name":"回滚或清理云端历史快照","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"将共享项目恢复到指定版本或清理旧快照"},
+      {"code":"work.ai.invoke","name":"调用团队托管 AI 模型","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在项目主线与助理中使用团队额度运行任务"},
+      {"code":"work.ai.policy","name":"配置团队可用模型与限额","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"管理团队允许使用的模型清单及调用上限"}
     ]
   }
 ]

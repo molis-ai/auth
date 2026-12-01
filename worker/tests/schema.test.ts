@@ -234,9 +234,16 @@ test('role policy point reads and the three-scope listing use the primary key', 
   const db = database()
   try {
     for (const [sql, args] of [
-      ['SELECT * FROM auth_role_permission_policy WHERE scope_id=?', ['team-management']],
       [
-        'SELECT * FROM auth_role_permission_policy WHERE scope_id IN (?,?,?)',
+        'SELECT scope_id,schema_version,policy_version,grants_json,updated_by,updated_at FROM auth_role_permission_policy WHERE scope_id=?',
+        ['team-management'],
+      ],
+      [
+        'SELECT scope_id,schema_version,policy_version,grants_json FROM auth_role_permission_policy WHERE scope_id IN (?,?,?)',
+        ['team-management', 'subscription-management', 'molis-work'],
+      ],
+      [
+        'SELECT p.*,u.display_name updated_by_name FROM auth_role_permission_policy p LEFT JOIN auth_user u ON u.id=p.updated_by WHERE p.scope_id IN (?,?,?)',
         ['team-management', 'subscription-management', 'molis-work'],
       ],
     ] as const) {

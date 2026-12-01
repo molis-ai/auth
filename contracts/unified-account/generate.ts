@@ -1245,6 +1245,7 @@ const roleGrants = add('RolePolicyGrants', union(...policyScopes.map(scope => sc
 const roleCapability = {
   code: en(...policyScopes.flatMap(scope => scope.codes)),
   name: str(1, 96),
+  description: str(1, 160),
   allowDisabled: bool,
   supportsSelf: bool,
 }
@@ -1257,6 +1258,7 @@ const roleScopeView = (admin: boolean) => union(...policyScopes.map(scope => obj
   scopeId: literal(scope.id),
   policyVersion: version,
   name: str(1, 96),
+  description: str(1, 160),
   capabilities: arr(admin ? roleCapabilityAdmin : obj(roleCapability), scope.codes.length, scope.codes.length),
   grants: scope.grants,
   ...(admin ? {

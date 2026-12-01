@@ -57,6 +57,13 @@ export async function assertStateHover(page, selector, kind = "selected") {
     assert.notEqual(after.cursor, "pointer", selector);
     assert.equal(after.background, before.background, selector);
     assert.deepEqual(after.cells, before.cells, selector);
+  } else if (kind === "role-column") {
+    assert.ok(before.cells.includes("rgb(246, 248, 253)"), selector);
+    assert.ok(after.cells.includes("rgb(237, 241, 251)"), selector);
+    assert.ok(after.cells.includes("rgb(250, 250, 252)"), selector);
+  } else if (kind === "locked-role") {
+    assert.equal(after.cursor, "not-allowed", selector);
+    assert.equal(after.color, before.color, selector);
   } else if (kind === "team" || kind === "danger") {
     const [red, green, blue] = after.rgb;
     assert.ok(kind === "team" ? blue > green && green > red : red > blue && red > green, `${selector} ${after.background}`);

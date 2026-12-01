@@ -869,24 +869,30 @@
 
 .sk-policy-layout { display:grid; grid-template-columns:248px minmax(0,1fr); min-height:100svh; }
 .sk-policy-rail { padding:22px 12px 24px; background:#f9f9fb; border-right:1px solid var(--line); }
-.sk-policy-rail-title { width:64px; height:24px; margin:0 10px 16px; }
+.sk-policy-rail-title { width:64px; height:24px; margin:0 10px 31px; }
 .sk-policy-nav { display:grid; gap:4px; }
-.sk-policy-nav .sk-bone { width:100%; height:44px; }
-.sk-policy-detail { display:grid; align-content:start; min-width:0; padding:24px; gap:16px; }
+.sk-policy-nav .sk-bone { width:100%; height:58px; }
+.sk-policy-detail { display:grid; align-content:start; min-width:0; padding:28px 36px; gap:16px; width:100%; max-width:1012px; box-sizing:border-box; }
 .sk-policy-header { display:flex; min-height:54px; justify-content:space-between; align-items:flex-start; gap:12px; }
-.sk-policy-header > div { display:grid; gap:6px; }
-.sk-policy-card { min-width:0; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.sk-policy-card-title { height:20px; width:116px; margin-bottom:12px; }
+.sk-policy-header > div:first-child { display:grid; gap:6px; }
+.sk-policy-actions { display:flex; gap:8px; }
+.sk-policy-actions .sk-bone { width:84px; height:36px; }
+.sk-policy-card { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.sk-policy-topbar,.sk-policy-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:0 20px; }
+.sk-policy-topbar { min-height:52px; border-bottom:1px solid var(--line); }
+.sk-policy-filters { display:flex; flex-wrap:wrap; gap:6px; padding:9px 20px; }
+.sk-policy-footer { min-height:46px; border-top:1px solid var(--line); }
+.sk-policy-footer .sk-bone { width:102px; height:12px; }
 .sk-policy-matrix-wrapper { overflow:hidden; }
 .sk-policy-matrix-wrapper.has-toolbar { padding:14px; }
 .sk-policy-team-toolbar { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-.sk-policy-matrix { border:1px solid var(--line); border-radius:10px; min-width:520px; overflow:hidden; }
-.sk-policy-matrix.is-wide { min-width:640px; }
+.sk-policy-matrix { border-top:1px solid var(--line); min-width:585px; overflow:hidden; }
+.sk-policy-matrix.is-wide { min-width:696px; }
 .sk-policy-matrix.is-compact { min-width:280px; }
-.sk-policy-row { display:grid; grid-template-columns:35% repeat(var(--sk-policy-columns),minmax(0,1fr)); align-items:center; justify-items:center; height:48px; border-bottom:1px solid var(--line); }
-.sk-policy-matrix.is-wide .sk-policy-row { grid-template-columns:33% repeat(var(--sk-policy-columns),minmax(0,1fr)); }
+.sk-policy-row { display:grid; grid-template-columns:minmax(0,1fr) 112px repeat(3,104px); align-items:center; justify-items:center; height:58px; border-bottom:1px solid var(--line); }
+.sk-policy-matrix.is-wide .sk-policy-row { grid-template-columns:minmax(0,1fr) 112px repeat(4,104px); }
 .sk-policy-matrix.is-compact .sk-policy-row { grid-template-columns:54% repeat(var(--sk-policy-columns),minmax(0,1fr)); height:36px; }
-.sk-policy-row:first-child { height:42px; background:#fafafb; }
+.sk-policy-row:first-child { height:39px; background:#fafafb; }
 .sk-policy-row:last-child { border-bottom:0; }
 .sk-policy-row .sk-list-copy { width:100%; padding-inline:12px; }
 @media(max-width:1080px) {
@@ -896,5 +902,7 @@
 }
 @media(max-width:600px) {
   .sk-policy-rail,.sk-policy-detail { padding:12px; }
-  .sk-policy-card,.sk-policy-matrix-wrapper.has-toolbar { padding:10px; }
+  .sk-policy-matrix-wrapper.has-toolbar { padding:10px; }
+  .sk-policy-actions .sk-bone { width:44px; }
+  .sk-policy-topbar { min-height:84px; padding-block:8px; box-sizing:border-box; }
 }
