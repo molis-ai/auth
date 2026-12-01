@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compatibilityDate, webAssetConfig } from "../../worker/scripts/environment.mjs";
 import { initializeLocalRuntime } from "../../worker/scripts/local-runtime.mjs";
 import { billingBrowserFixture } from "./billing-browser-fixture.mjs";
+import { assertStateHover } from "./console-interaction-checks.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const { Miniflare, Response: WorkerResponse, convertV4MiniflareOptions } = createRequire(new URL("../../worker/package.json", import.meta.url))("miniflare");
@@ -220,8 +221,123 @@ try {
     await page.evaluate(`(${button}).click()`);
   };
   const save = name => page.screenshot(join(evidence, name + ".png"));
+  const checkout = ".billing-checkout-bar";
+  const seatForm = ".billing-seats .billing-seat-form";
+  const planCard = id => `.billing-plan-card[data-plan-id=${JSON.stringify(id)}]`;
+  const planCount = count => page.wait(`document.querySelectorAll('.billing-plan-grid > .billing-plan-card').length === ${count}`);
+  const checkCatalogLayout = async (screenshot, count) => {
+    await planCount(count);
+    for (const width of [1366, 390]) {
+      await page.viewport(width, 900);
+      const layout = await page.evaluate(`(() => {
+        const catalog = document.querySelector(".billing-catalog");
+        const grid = catalog.querySelector(".billing-plan-grid");
+        const cards = [...grid.children];
+        const footer = catalog.querySelector(".billing-checkout-bar");
+        const fits = [catalog, ...cards, ...(footer ? [footer] : [])].every(element =>
+          element.getBoundingClientRect().right <= document.documentElement.clientWidth + 1 &&
+          element.scrollWidth <= element.clientWidth + 1 &&
+          element.scrollHeight <= element.clientHeight + 1
+        );
+        return { columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length, fits };
+      })()`);
+      assert.equal(layout.columns, width > 640 ? Math.min(count, 2) : 1);
+      assert.ok(layout.fits, "plan cards and checkout fit at " + width + "px");
+      if (screenshot) {
+        await page.evaluate("document.querySelector('.billing-catalog').scrollIntoView({block: 'center'})");
+        await save(`${screenshot}-${width}`);
+      }
+    }
+    await page.viewport(1440, 900);
+  };
+  const checkSeatSelectLayout = async (width) => {
+    await page.wait("Boolean(document.querySelector('.billing-seat-form select'))");
+    const layout = await page.evaluate(`(() => {
+      const region = document.querySelector(".billing-seat-form");
+      const label = region.querySelector(".billing-plan-select");
+      const text = document.createRange();
+      text.selectNodeContents(label.querySelector("span"));
+      const textBox = text.getBoundingClientRect();
+      const selectBox = label.querySelector("select").getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const regionBox = region.getBoundingClientRect();
+      return {
+        lines: text.getClientRects().length,
+        aligned: textBox.right <= selectBox.left + 1 &&
+          textBox.top < selectBox.bottom && selectBox.top < textBox.bottom,
+        fits: selectBox.right <= labelBox.right + 1 && labelBox.left >= regionBox.left - 1 &&
+          labelBox.right <= regionBox.right + 1 && region.scrollWidth <= region.clientWidth + 1 &&
+          regionBox.right <= document.documentElement.clientWidth + 1,
+      };
+    })()`);
+    const context = `${seatForm} at ${width}px`;
+    assert.equal(layout.lines, 1, context + " label stays on one line");
+    assert.ok(layout.aligned, context + " label and select stay side by side");
+    assert.ok(layout.fits, context + " stays within the available width");
+  };
+  const checkResponsiveSeatSelect = async () => {
+    for (const width of [1366, 540, 390]) {
+      await page.viewport(width, 900);
+      await checkSeatSelectLayout(width);
+    }
+    await page.viewport(1440, 900);
+  };
   const assertAbsent = async (selector) => assert.equal(await page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), false);
+  const waitToast = async (message, dismiss = true) => {
+    await waitText("body > .account-toast[role=status]", message);
+    await assertAbsent(".billing-notice");
+    await assertAbsent(".billing-panel dialog[open]");
+    if (dismiss) {
+      await page.click(".account-toast-close");
+      await assertAbsent(".account-toast");
+    }
+  };
   const waitReady = () => page.wait("Boolean(document.querySelector('.billing-header button:enabled'))");
+  const tip = 'body > .info-tip-bubble[role="tooltip"]';
+  const tipTrigger = label => `.info-tip-trigger[aria-label=${JSON.stringify(label)}]`;
+  const availableTip = tipTrigger("什么是可用积分");
+  const reservedTip = tipTrigger("什么是进行中任务暂扣");
+  const seatTip = tipTrigger("什么是团队席位");
+  const ledgerTip = tipTrigger("什么是积分流水");
+  const pointAt = (selector, block = "center") => page.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    element.scrollIntoView({ block: ${JSON.stringify(block)}, behavior: "instant" });
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`);
+  const hoverTip = async (selector, block) => {
+    await page.command("Input.dispatchMouseEvent", { type: "mouseMoved", ...await pointAt(selector, block) });
+  };
+  const expectTip = async (selector, message) => {
+    await waitText(tip, message);
+    assert.ok(await page.evaluate(`(() => {
+      const bubbles = document.querySelectorAll(${JSON.stringify(tip)});
+      const trigger = document.querySelector(${JSON.stringify(selector)});
+      const bubble = bubbles[0];
+      const { left, top, right, bottom, width, height } = bubble.getBoundingClientRect();
+      return bubbles.length === 1 && trigger.getAttribute("aria-expanded") === "true" &&
+        trigger.getAttribute("aria-describedby") === bubble.id &&
+        left >= 15 && top >= 15 && right <= document.documentElement.clientWidth - 15 &&
+        bottom <= innerHeight - 15 && bubble === document.elementFromPoint(left + width / 2, top + height / 2);
+    })()`), "one visible tooltip stays within the viewport and is linked to its button");
+  };
+  const pressKey = async (key, code) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await page.command("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    }
+  };
+  const tap = async (selector) => {
+    await page.command("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await pointAt(selector)] });
+    await page.command("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const balanceLayout = (selector) => page.evaluate(`(() => {
+    const strip = document.querySelector(${JSON.stringify(selector)});
+    const origin = strip.getBoundingClientRect();
+    return [...strip.children].map(child => {
+      const { x, y, width, height } = child.getBoundingClientRect();
+      return [x - origin.x, y - origin.y, width, height];
+    });
+  })()`);
   const currentOrder = billing.latest;
   const login = async (phone) => {
     await run(authDb, "UPDATE auth_rate_bucket SET expires_at=0");
@@ -252,6 +368,7 @@ try {
   };
 
   const buyer = await login(phones[0]);
+  await waitText(".profile-summary-grid", "套餐与积分");
   assert.equal(trace.length, 0, "login and profile never read Billing");
   useMissingBinding = () => true;
   await nav("订阅与账单");
@@ -269,31 +386,131 @@ try {
   assert.equal(trace.length, beforeTenantSetup);
   useMissingBinding = () => false;
 
+  const initialBalance = holdNext(event => event.ownerKind === "USER" && event.path === "/credits/balance");
+  const loadingLayouts = new Map();
   await nav("订阅与账单");
+  try {
+    await initialBalance.wait();
+    await page.wait("Boolean(document.querySelector('.sk-billing-balance'))");
+    for (const width of [1366, 390]) {
+      await page.viewport(width, 900);
+      await pointAt(".billing-balance");
+      const boxes = await balanceLayout(".sk-billing-balance");
+      assert.equal(boxes.length, 3, "the skeleton has one balance and two metrics");
+      loadingLayouts.set(width, boxes);
+      await save(`balance-skeleton-${width}`);
+    }
+  } finally {
+    initialBalance.release();
+  }
   await waitText(".billing-rail", "账单验收团队");
   await waitText(".billing-subscription", "暂无生效套餐");
-  await waitText(".billing-credit", "0 Credit");
-  await waitText(".billing-quote", "10.00");
+  await waitText(".billing-balance h3", "可用积分");
+  await waitText(".billing-credit", "0 积分");
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".billing-credit-mini > span")].map(label => label.textContent)`), ["本期额度", "本期已用"]);
+  await assertAbsent(".billing-reserved-note");
+  await assertAbsent(tip);
+  for (const width of [1366, 390]) {
+    await page.viewport(width, 900);
+    await pointAt(".billing-balance");
+    const loaded = await balanceLayout(".billing-credit-strip");
+    const skeleton = loadingLayouts.get(width);
+    assert.ok(loaded.every((box, index) => box.every((value, axis) =>
+      Math.abs(value - skeleton[index][axis]) <= 1
+    )), "balance columns and box sizes stay aligned at " + width + "px");
+    await save(`balance-loaded-${width}`);
+  }
+  await page.viewport(1366, 900);
+  await hoverTip(availableTip, "start");
+  await expectTip(availableTip, "积分按订阅月发放");
+  assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(tip)}).dataset.side`), "below");
+  await hoverTip(tip);
+  assert.ok(await page.evaluate(`document.querySelector(${JSON.stringify(tip)}).matches(":hover")`));
+  await page.command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await page.wait(`!document.querySelector(${JSON.stringify(tip)})`);
+  await waitReady();
+  await page.evaluate("document.querySelector('.billing-header .billing-refresh').focus()");
+  await pressKey("Tab", 9);
+  await expectTip(availableTip, "换期时重置");
+  await pressKey("Escape", 27);
+  await page.wait(`!document.querySelector(${JSON.stringify(tip)})`);
+  assert.ok(await page.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(availableTip + '[aria-expanded=false]')})`));
+  await page.viewport(1440, 900);
+  await waitText(checkout, "10.00");
+  const ledgerBeforePayment = () => trace.filter(item => item.path === "/credits/ledger").length;
+  assert.equal(ledgerBeforePayment(), 0, "orders do not fetch the ledger before it is opened");
+  await openHistoryTab("积分流水");
+  await waitText(".billing-ledger", "暂无流水");
+  assert.equal(ledgerBeforePayment(), 1);
+  await openHistoryTab("订单");
+  await openHistoryTab("积分流水");
+  await waitText(".billing-ledger", "暂无流水");
+  assert.equal(ledgerBeforePayment(), 1, "an empty ledger counts as successfully loaded");
+  await openHistoryTab("订单");
+  console.log("PASS empty ledger is fetched once across tab changes");
+  const personalPlan = planCard("work-personal-test");
+  const personalPlus = planCard("work-personal-test-plus");
+  await waitText(".billing-segmented button[data-interval=YEAR]", "省 2 个月");
+  assert.equal(await page.evaluate("document.querySelector('[data-interval=MONTH]').innerText.trim()"), "月付");
+  assert.equal(await page.evaluate(includes(".billing-segmented", "¥")), false);
+  await page.click(personalPlus);
+  await waitText(checkout, "20.00");
+  await waitText(".billing-checkout-meta", "个人测试套餐加强版");
+  await waitText(".billing-checkout-meta", "每月 100 积分");
+  assert.ok(await page.evaluate(`Boolean(document.querySelector('${personalPlus}[aria-checked=true][tabindex="0"]') &&
+    document.querySelector('${personalPlan}[aria-checked=false][tabindex="-1"]'))`));
+  await interval("YEAR");
+  await waitText(personalPlan + " .billing-plan-price", "100.00");
+  await waitText(personalPlus + " .billing-plan-price", "200.00");
+  await waitText(personalPlus + " .billing-plan-price", "16.67/月");
+  await waitText(checkout + " .billing-save-tag", "40.00");
+  await waitText(".billing-checkout-meta", "年付");
+  await checkCatalogLayout("catalog-personal", 2);
+  await page.evaluate(`document.querySelector('${personalPlus}').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowLeft', bubbles:true}))`);
+  assert.ok(await page.evaluate(`document.activeElement === document.querySelector('${personalPlan}[aria-checked=true]')`));
+  await interval("MONTH");
+  await waitText(checkout, "10.00");
+  await assertAbsent(checkout + " .billing-save-tag");
   await click("创建订单");
-  await waitText(dialog, "100 Credit");
+  await waitText(dialog, "100 积分");
+  await assertAbsent(".account-toast");
   const firstOrder = currentOrder(buyer, "PENDING_PAYMENT");
   assert.equal(firstOrder.amountMinor, 1000);
+  assert.equal(firstOrder.planId, "work-personal-test");
   assert.equal(firstOrder.interval, "MONTH");
   assert.equal(firstOrder.billingTimeZone, "Asia/Shanghai");
   assert.equal(currentOrder(buyer, "PAID"), null);
   assert.equal(firstOrder.servicePeriod, null);
   await waitText(".billing-subscription", "暂无生效套餐");
-  await waitText(".billing-credit", "0 Credit");
+  await waitText(".billing-credit", "0 积分");
   await click("确认模拟支付", dialog + " button");
-  await waitText(".billing-notice", "支付成功");
-  await waitText(".billing-credit", "100 Credit");
+  await waitToast("支付成功");
+  await waitText(".billing-credit", "100 积分");
   await waitText(".billing-subscription", "UTC+08:00");
   await waitText(".billing-orders", "支付成功");
+  await page.wait("document.querySelectorAll('.billing-plan-grid.is-single [role=radio]').length === 1");
+  await assertAbsent(".billing-plan-radio");
+  await checkCatalogLayout(null, 1);
   const paid = currentOrder(buyer, "PAID");
   assert.equal(paid.servicePeriod.startsAt, paid.paidAt);
   const originalPaidThrough = await page.evaluate("document.querySelector('.billing-paid-through dd').innerText");
-  await assertAbsent(".billing-orders button");
+  await assertAbsent(".billing-orders .billing-order-actions");
   await save("A02-personal-paid");
+  const initialLedgerReads = trace.filter(item => item.path === "/credits/ledger").length;
+  assert.equal(initialLedgerReads, 1, "order actions do not load the ledger again");
+  await openHistoryTab("积分流水");
+  await waitText(".billing-ledger", "发放");
+  assert.equal(trace.filter(item => item.path === "/credits/ledger").length, initialLedgerReads + 1);
+  await openHistoryTab("订单");
+  const layout = await page.evaluate(`(() => {
+    const table = document.querySelector('.billing-order-table');
+    const heights = Array.from(table.querySelectorAll('tbody tr'), row => row.getBoundingClientRect().height);
+    return { maxOrderRow: Math.max(...heights), maxContainer: table.getBoundingClientRect().height,
+      sticky: getComputedStyle(table.querySelector('thead th')).position };
+  })()`);
+  assert.ok(layout.maxOrderRow <= 68, JSON.stringify(layout));
+  assert.equal(layout.sticky, "sticky");
+  console.log("BILLING_LAYOUT", JSON.stringify({ ...layout, defaultLedgerReads: 0, onDemandLedgerReads: 1 }));
   await page.command("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" });
   await nav("个人资料");
   await nav("订阅与账单");
@@ -303,7 +520,7 @@ try {
   await nav("个人资料");
   await nav("订阅与账单");
   await waitText(".billing-subscription", "UTC+08:00");
-  console.log("PASS A02 personal monthly checkout, payment timestamp, ¥10 and 100 Credit");
+  console.log("PASS A02 personal monthly checkout, payment timestamp, ¥10 and 100 displayed points");
 
   await waitReady();
   await interval("YEAR");
@@ -315,6 +532,27 @@ try {
   await logout();
   assert.equal(await login(phones[0]), buyer);
   await nav("订阅与账单");
+  await page.wait("Boolean(document.querySelector('.billing-action-primary'))");
+  const payPoint = await page.evaluate(`(() => {
+    const button = document.querySelector('.billing-action-primary');
+    button.scrollIntoView({block:"center"});
+    const rect = button.getBoundingClientRect();
+    return {x: rect.x + rect.width/2, y: rect.y + rect.height/2};
+  })()`);
+  await page.command("Input.dispatchMouseEvent", {type:"mouseMoved", ...payPoint});
+  await page.wait("document.querySelector('.billing-action-primary')?.matches(':hover')");
+  const control = await page.evaluate(`(() => {
+    const style = getComputedStyle(document.querySelector('.billing-action-primary'));
+    const luminance = rgb => rgb.match(/[0-9]+/g).slice(0,3).map(value => {
+      const channel = Number(value)/255;
+      return channel <= .04045 ? channel/12.92 : ((channel+.055)/1.055)**2.4;
+    }).reduce((sum,channel,index) => sum + channel*[.2126,.7152,.0722][index],0);
+    const values = [luminance(style.color), luminance(style.backgroundColor)].sort((a,b)=>b-a);
+    return {contrast:(values[0]+.05)/(values[1]+.05), background:style.backgroundImage, filter:style.filter, opacity:style.opacity};
+  })()`);
+  assert.ok(control.contrast >= 4.5, JSON.stringify(control));
+  assert.deepEqual([control.background,control.filter,control.opacity],["none","none","1"]);
+  console.log("BILLING_HOVER", JSON.stringify(control));
   await click("继续付款");
   await waitText(dialog, renewal.id);
   assert.equal(await page.evaluate("document.querySelector('.billing-dialog dl > div:last-child dd').innerText"), deadline);
@@ -329,16 +567,20 @@ try {
   assert.equal(monthlyRenewal.amountMinor, 1000);
   await click("确认模拟支付", dialog + " button");
   await waitText(".billing-future", monthlyRenewal.id);
-  await waitText(".billing-credit", "100 Credit");
+  await waitText(".billing-credit", "100 积分");
   assert.notEqual(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), originalPaidThrough);
   await click("申请退款");
   await waitText(dialog, "退款将撤回本订单的下期服务");
   await waitText(dialog, "10.00");
   await save("A07-refund-confirm");
+  const refundHover = await assertStateHover(page, ".billing-dialog[open] .billing-primary.is-danger", "danger");
+  console.log("PASS Layer 5 refund keeps its red hover", JSON.stringify(refundHover.after));
   await click("确认退款", dialog + " button");
-  await waitText(".billing-notice", "已退款");
-  await waitText(".billing-credit", "100 Credit");
-  await waitText(".billing-orders", "退款金额");
+  await waitToast("已退款");
+  await waitText(".billing-credit", "100 积分");
+  await page.click(".billing-order:has([data-status=REFUNDED]) .billing-action-detail");
+  await waitText(".billing-order-detail[open]", "退款金额");
+  await pressKey("Escape", 27);
   assert.equal(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), originalPaidThrough);
   await assertAbsent(".billing-future");
   assert.equal((currentOrder(buyer, "REFUNDED")).id, monthlyRenewal.id);
@@ -355,17 +597,63 @@ try {
   // Verify switching to a team ledger directly inside the unified Billing Center left rail.
   await selectLedger("独立账单团队");
   await waitText(".billing-header h2", "独立账单团队");
-  await waitText(".billing-credit", "0 Credit");
-  await waitText(".billing-quote", "30.00");
+  await waitText(".billing-credit", "0 积分");
+  await waitText(checkout, "30.00");
+  await waitText(".billing-segmented .billing-save-tag", "年付优惠");
+  await page.click(planCard("work-team-test-plus"));
+  await interval("YEAR");
+  await waitText(checkout, "630.00");
+  await waitText(checkout + " .billing-save-tag", "90.00");
+  await waitText(".billing-checkout-meta", "每月 50,000 积分");
+  await click("创建订单");
+  await waitText(dialog, "630.00");
+  await assertAbsent(".account-toast");
+  const alternateTeamOrder = currentOrder(otherTeam, "PENDING_PAYMENT");
+  assert.equal(alternateTeamOrder.planId, "work-team-test-plus");
+  assert.equal(alternateTeamOrder.interval, "YEAR");
+  assert.equal(alternateTeamOrder.amountMinor, 63000);
+  await waitText(dialog, "50,000 积分");
+  await click("确认模拟支付", dialog + " button");
+  await waitToast("支付成功", false);
+  const toastVisibleAt = performance.now();
+  await save("billing-payment-toast");
+  await page.wait("!document.querySelector('.account-toast')", { timeoutMs: 6500 });
+  assert.ok(performance.now() - toastVisibleAt >= 4_000, "payment toast stays visible before auto-dismiss");
+  await waitText(".billing-credit", "50,000 积分");
+  const activeRailBalance = '.billing-rail-item[aria-current=true] .billing-rail-cr';
+  await waitText(activeRailBalance, "50,000 积分");
+  await page.viewport(1366, 900);
+  const railLayout = await page.evaluate(`(() => {
+    const balance = document.querySelector(${JSON.stringify(activeRailBalance)});
+    const rail = balance.closest(".billing-rail");
+    const row = balance.closest(".billing-rail-sub").getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(balance);
+    const bounds = text.getBoundingClientRect();
+    return {
+      width: rail.getBoundingClientRect().width,
+      lines: text.getClientRects().length,
+      fits: bounds.left >= row.left - 1 && bounds.right <= row.right + 1 && rail.scrollWidth <= rail.clientWidth + 1,
+    };
+  })()`);
+  assert.deepEqual(railLayout, { width: 244, lines: 1, fits: true });
+  const accountCopy = await page.evaluate(`[...document.querySelectorAll(".billing-rail, .billing-panel")]
+    .map(region => region.innerText).join("\\n")`);
+  assert.doesNotMatch(accountCopy, /\b(?:Credit|Cr)\b/i);
+  await save("points-rail-1366");
+  await page.viewport(1440, 900);
   await selectLedger("Molis 用户");
-  await waitText(".billing-credit", "100 Credit");
+  await waitText(".billing-credit", "100 积分");
   await waitText(".billing-future", renewal.id);
+  await waitText(".billing-future-locked", "已购买下期服务");
+  await assertAbsent(checkout);
+  await assertAbsent(".billing-plan-grid");
 
   // Keep a pending order while the fixture clock reaches its original deadline.
   await click("申请退款");
   await waitText(dialog, renewal.id);
   await click("确认退款", dialog + " button");
-  await waitText(".billing-notice", "已退款");
+  await waitToast("已退款");
   await click("创建续费订单");
   await waitText(dialog, "10.00");
   const expiring = currentOrder(buyer, "PENDING_PAYMENT");
@@ -394,21 +682,59 @@ try {
   await waitText(".billing-catalog", "云同步 50 GiB");
   await waitText(".billing-catalog", "180 天版本历史");
   await waitText(".billing-seats", "开通含席位的团队套餐后可分配席位");
+  const teamHover = await assertStateHover(page, ".billing-catalog .billing-primary.is-team", "team");
+  console.log("PASS Layer 5 team purchase keeps its blue hover", JSON.stringify(teamHover.after));
+  await checkCatalogLayout("catalog-my-team", 2);
   await interval("YEAR");
   await click("创建订单");
   await waitText(dialog, "300.00");
   await click("确认模拟支付", dialog + " button");
-  await waitText(".billing-credit", "500 Credit");
+  await waitToast("支付成功");
+  await waitText(".billing-credit", "500 积分");
   await waitText(".billing-orders", "支付成功");
   await waitText(".billing-subscription", "已付至");
   const teamPaidThrough = await page.evaluate("document.querySelector('.billing-paid-through dd').innerText");
   const teamAnnual = currentOrder(managerTeam, "PAID");
   assert.equal(teamAnnual.amountMinor, 30000);
   assert.equal(teamAnnual.interval, "YEAR");
-  await assertAbsent(".billing-orders button");
+  await assertAbsent(".billing-orders .billing-order-actions");
   await save("A09-manager");
   await waitText(".billing-subscription", "云同步 50 GiB");
   await waitText(".billing-seats", "已分配 0 / 1 席位");
+  billing.setReserved(managerTeam, 80);
+  await click("刷新账单");
+  await waitText(".billing-credit", "420 积分");
+  await waitText(".billing-reserved-note", "进行中任务暂扣 80 积分");
+  await page.viewport(1366, 900);
+  await hoverTip(reservedTip);
+  await expectTip(reservedTip, "仍有效的本期余额");
+  await save("balance-reserved-tip-1366");
+  await hoverTip(ledgerTip);
+  await expectTip(ledgerTip, "团队普通成员");
+  assert.ok(await page.evaluate(`!document.querySelector(${JSON.stringify(ledgerTip)}).closest('[role=tablist]')`));
+  await pressKey("Escape", 27);
+  await page.wait(`!document.querySelector(${JSON.stringify(tip)})`);
+  await page.viewport(390, 900);
+  await page.command("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await tap(seatTip);
+  await expectTip(seatTip, "席位会自动回收");
+  await save("seat-tip-390");
+  await tap(seatTip);
+  await page.wait(`!document.querySelector(${JSON.stringify(tip)})`);
+  await tap(seatTip);
+  await expectTip(seatTip, "团队云同步");
+  await tap(".billing-seats .billing-card-head .billing-pill");
+  await page.wait(`!document.querySelector(${JSON.stringify(tip)})`);
+  await page.command("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.viewport(1440, 900);
+  await waitReady();
+  billing.setReserved(managerTeam, 0);
+  await click("刷新账单");
+  await waitText(".billing-credit", "500 积分");
+  await assertAbsent(".billing-reserved-note");
+  console.log("PASS balance metrics match the skeleton, reservations are conditional, and infotips work with hover, keyboard and touch");
+  await checkResponsiveSeatSelect();
+  console.log("PASS plan selection, keyboard navigation, pricing, order, single-plan renewal and responsive layout");
   const chooseSeat = async () => {
     await page.wait("Boolean(document.querySelector('.billing-seats select option[value=" + JSON.stringify(buyer) + "]'))");
     await page.evaluate(`(() => {
@@ -417,13 +743,16 @@ try {
       select.dispatchEvent(new Event('change'));
     })()`);
     await click("分配席位", ".billing-seats button");
+    await waitToast("席位已分配");
     await waitText(".billing-seats", "已分配 1 / 1 席位");
   };
   await chooseSeat();
   await waitText(".billing-seats", "当前席位已满");
   await assertAbsent(".billing-seat-form");
   await click("回收", ".billing-seats button");
+  await waitText(".billing-seats dialog", "新的共享积分消耗");
   await click("确认回收", ".billing-seats dialog button");
+  await waitToast("席位已回收");
   await waitText(".billing-seats", "已分配 0 / 1 席位");
   await chooseSeat();
   await waitReady();
@@ -447,9 +776,9 @@ try {
   await assertAbsent(".billing-credit");
   assert.equal(await page.evaluate(includes(panel, teamPending.id)), false);
   nextBalance.release();
-  await waitText(".billing-credit", "0 Credit");
+  await waitText(".billing-credit", "50,000 积分");
   await selectTeam("账单验收团队");
-  await waitText(".billing-credit", "500 Credit");
+  await waitText(".billing-credit", "500 积分");
   await waitReady();
 
   useMissingBinding = url => url.pathname.endsWith("/credits/balance");
@@ -462,13 +791,13 @@ try {
   useMissingBinding = () => false;
   const retryTraceStart = trace.length;
   await click("重试余额");
-  await waitText(".billing-credit", "500 Credit");
+  await waitText(".billing-credit", "500 积分");
   await waitReady();
   assert.deepEqual(trace.slice(retryTraceStart).map(item => item.path), ["/credits/balance"]);
   await run(authDb, "UPDATE auth_tenant SET status='DISABLED' WHERE id=?", managerTeam);
   await click("刷新账单");
   await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
-  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.tm-billing-body .billing-orders [title="${teamPending.id}"]'))`);
   assert.ok(trace.some(item => item.code === "TENANT_DISABLED" && item.status === 403));
   await nav("个人资料");
   await nav("团队");
@@ -477,24 +806,24 @@ try {
   const disabledDetailFromTeam = tenantDetails.length;
   await click("套餐与账单");
   await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
-  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.tm-billing-body .billing-orders [title="${teamPending.id}"]'))`);
   assert.ok(tenantDetails.slice(disabledDetailFromTeam).includes(managerTeam));
   await assertAbsent(".tm-billing-body .billing-order-actions");
-  await openHistoryTab("Credit 流水");
-  await waitText(".tm-billing-body .billing-ledger", "发放");
+  await openHistoryTab("积分流水");
+  await waitText('.tm-billing-body .billing-ledger[aria-label="积分流水"]', "发放");
   await click("账单中心全屏查看 →");
   await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
   console.log("PASS disabled owner opens read-only history from My Teams and expands the same ledger");
   await waitText(".billing-readonly-banner", "该团队已停用");
-  await waitText(".billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.billing-orders [title="${teamPending.id}"]'))`);
   await waitText(".billing-subscription .billing-card-head", "已停用");
   await waitText(".billing-seats", "已分配 1 / 1 席位");
   await assertAbsent(".billing-seat-form");
   await assertAbsent(".billing-seat-row button");
   assert.equal(await page.evaluate(includes(".billing-subscription", "管理员可在当前服务期到期前提前续购")), false);
-  await assertAbsent(".billing-purchase");
+  await assertAbsent(checkout);
   await assertAbsent(".billing-order-actions");
-  await openHistoryTab("Credit 流水");
+  await openHistoryTab("积分流水");
   await waitText(".billing-ledger", "发放");
   await save("disabled-owner-ledger");
   // Reenter with a cached directory and confirm the disabled selection needs no detail query.
@@ -502,15 +831,15 @@ try {
   await nav("订阅与账单");
   const disabledDetailStart = tenantDetails.length;
   await selectLedger("账单验收团队");
-  await waitText(".billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.billing-orders [title="${teamPending.id}"]'))`);
   assert.equal(tenantDetails.slice(disabledDetailStart).includes(managerTeam), false);
   assert.equal(await page.evaluate(includes('.billing-rail-item[aria-current=true]', '账单验收团队')), true);
-  console.log("PASS disabled owner can reopen history and Credit ledger without order controls");
+  console.log("PASS disabled owner can reopen history and points ledger without order controls");
   await run(authDb, "UPDATE auth_tenant SET status='ACTIVE' WHERE id=?", managerTeam);
   await nav("团队");
   await selectTeam("账单验收团队");
   await click("套餐与账单");
-  await waitText(".billing-credit", "500 Credit");
+  await waitText(".billing-credit", "500 积分");
   await waitText(".billing-subscription", "已付至");
   assert.equal(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), teamPaidThrough);
   await click("成员管理");
@@ -529,15 +858,25 @@ try {
   await selectTeam("账单验收团队");
   const memberTraceStart = trace.length;
   await click("套餐与账单");
-  await waitText(".billing-credit", "498 Credit");
+  await waitText(".billing-credit", "498 积分");
   await waitText(".billing-ledger", "my-work-task");
+  await waitText(".billing-ledger", "-1 积分");
+  await waitText(".billing-tabs", "我的团队积分用量");
   await waitText(".billing-seats", "你已获得团队席位");
   await assertAbsent(".billing-seat-list");
   assert.equal(await page.evaluate(includes(panel, "other-work-task")), false);
   assert.equal(await page.evaluate(includes(panel, "发放")), false);
   assert.equal(await page.evaluate(includes(panel, teamPending.id)), false);
   await assertAbsent(".billing-orders");
-  await assertAbsent(".billing-purchase");
+  await assertAbsent(checkout);
+  await waitText(".billing-catalog h3", "套餐说明");
+  await waitText(".billing-plan-card.is-readonly", "月付");
+  await waitText(".billing-plan-card.is-readonly", "年付省");
+  await waitText(".billing-plan-card.is-readonly", "1 个团队席位");
+  await assertAbsent(".billing-plan-grid button");
+  await assertAbsent(".billing-plan-radio");
+  await assertAbsent(".billing-catalog .billing-segmented");
+  await checkCatalogLayout("catalog-member", 2);
   assert.equal(trace.slice(memberTraceStart).some(item => item.path.startsWith("/orders")), false);
   await page.viewport(390, 900);
   assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
@@ -554,16 +893,16 @@ try {
   const admin = await login(phones[1]);
   assert.notEqual(admin, buyer);
   await nav("订阅与账单");
-  await waitText(".billing-credit", "0 Credit");
+  await waitText(".billing-credit", "0 积分");
   assert.equal(await page.evaluate(includes(panel, paid.id)), false);
   await run(authDb, "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES ('fixture-admin',?,?,'ADMIN','ACTIVE',0)", managerTeam, admin);
   await nav("团队");
   await selectTeam("账单验收团队");
   await click("套餐与账单");
-  await openHistoryTab("Credit 流水");
+  await openHistoryTab("积分流水");
   await waitText(".billing-ledger", "other-work-task");
   await waitText(".billing-ledger", "my-work-task");
-  await waitText(".billing-ledger", "操作者 其他成员");
+  await waitText(".billing-ledger", "其他成员");
   assert.equal(await page.evaluate(includes(".billing-ledger", "fixture-colleague")), false);
   await waitText(".billing-ledger", "发放");
   await openHistoryTab("订单");
@@ -593,7 +932,7 @@ try {
   await waitReady();
   assert.ok(trace.slice(downgradeTraceStart).some(item => item.path === "/orders" && item.status === 403));
   await assertAbsent(".billing-orders");
-  await assertAbsent(".billing-purchase");
+  await assertAbsent(checkout);
   assert.equal(await page.evaluate(includes(panel, "other-work-task")), false);
   assert.equal(await page.evaluate(includes(panel, "发放")), false);
   assert.equal(await page.evaluate(includes(panel, teamPending.id)), false);
@@ -622,7 +961,7 @@ try {
   await selectTeam("账单验收团队");
   await click("套餐与账单");
   await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
-  await waitText(".billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.billing-orders [title="${teamPending.id}"]'))`);
   await assertAbsent(".billing-order-actions");
   console.log("PASS disabled team hides history for MEMBER and keeps history for ADMIN");
 
@@ -639,12 +978,49 @@ try {
   await click("加载更多团队");
   await selectTeam("账单验收团队");
   await click("套餐与账单");
-  await waitText(".tm-billing-body .billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.tm-billing-body .billing-orders [title="${teamPending.id}"]'))`);
   await click("账单中心全屏查看 →");
   await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
-  await waitText(".billing-orders", teamPending.id);
+  await page.wait(`Boolean(document.querySelector('.billing-orders [title="${teamPending.id}"]'))`);
   console.log("PASS disabled team full-screen ledger resolves a team beyond the first directory page");
 
+
+  billing.loadHistorySample(teamPending.id, admin);
+  await click("刷新账单");
+  await page.wait("document.querySelectorAll('.billing-order-table tbody tr').length === 20 && document.querySelectorAll('.billing-seat-list tbody tr').length === 25");
+  await click("加载更多订单");
+  await page.wait("document.querySelectorAll('.billing-order-table tbody tr').length >= 25");
+  await page.click(".billing-order-table tbody .billing-action-detail");
+  await waitText(".billing-order-detail[open]", "qa-load-order-24");
+  await page.evaluate("Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText:async value => { window.__copiedBillingOrder = value; }}})");
+  await click("复制订单号", ".billing-order-detail button");
+  await waitText(".account-toast", "已复制订单号");
+  assert.equal(await page.evaluate("window.__copiedBillingOrder"), "qa-load-order-24");
+  await pressKey("Escape", 27);
+  await openHistoryTab("积分流水");
+  await page.wait("document.querySelectorAll('.billing-ledger-table tbody tr').length === 20");
+  for (const count of [40,50]) {
+    await click("加载更多流水");
+    await page.wait(`document.querySelectorAll('.billing-ledger-table tbody tr').length >= ${count}`);
+  }
+  const dense = {};
+  for (const width of [1440,1024,860,390]) {
+    await page.viewport(width, width === 390 ? 844 : 900);
+    dense[width] = await page.evaluate(`(() => {
+      const measure = selector => {
+        const region = document.querySelector(selector);
+        return {height:region.getBoundingClientRect().height, sticky:getComputedStyle(region.querySelector('thead th')).position,
+          row:Math.max(...[...region.querySelectorAll('tbody tr')].map(el=>el.getBoundingClientRect().height))};
+      };
+      return {overflow:document.documentElement.scrollWidth-innerWidth, ledger:measure('.billing-ledger-table'), seats:measure('.billing-seat-list')};
+    })()`);
+    assert.equal(dense[width].overflow, 0);
+    for (const table of [dense[width].ledger, dense[width].seats]) {
+      assert.ok(table.height <= 440 && table.row <= 56 && table.sticky === "sticky", JSON.stringify(dense[width]));
+    }
+  }
+  console.log("BILLING_DENSE", JSON.stringify(dense));
+  await save("high-density-billing-390");
 
   assert.ifError(handlerError);
   assert.deepEqual(applicationErrors, []);

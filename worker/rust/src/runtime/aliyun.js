@@ -22,10 +22,7 @@ function rpcResult(action, response, raw) {
     return { outcome: 'success', verification_result: 'mismatch', reply: 'invalid_credentials' }
   }
   if (code === 'BUSINESS_LIMIT_CONTROL' || code === 'FREQUENCY_FAIL') {
-    return {
-      outcome: 'rate_limited',
-      reply: action === 'SingleSendMail' ? undefined : 'rate_limited',
-    }
+    return { outcome: 'rate_limited', reply: 'rate_limited' }
   }
   if (!response.ok) return { outcome: 'http_error' }
 

@@ -74,9 +74,13 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   const selectedOwner = computed(() => selectedTenant.value ? tenantOwner(selectedTenant.value) : null);
   const relatedAudits = auditEvents;
   const latestRelatedAudit = computed(() => relatedAudits.value[0] ?? null);
+  let detailRead: AbortController | undefined;
   async function loadDetail(tenantId: string) {
+    detailRead?.abort();
+    const request = new AbortController();
+    detailRead = request;
     const generation = ++detailGeneration;
-    const team = await client.request<PlatformTenant>(teamPath(tenantId));
+    const team = await client.request<PlatformTenant>(teamPath(tenantId), undefined, "GET", undefined, request.signal);
     if (active && generation === detailGeneration && selectedTenantId.value === tenantId) detail.value = team;
   }
 
@@ -183,6 +187,7 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   }
 
   function selectTenant(tenantId: string) {
+    detailRead?.abort();
     detailGeneration++;
     detail.value = undefined;
     detailRequested.value = false;
@@ -205,16 +210,15 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     tenantCollection.clear();
     void load().catch(reportError);
   });
-  watch(() => selectedTenant.value?.tenantId, tenantId => {
+  watch(() => selectedTenantId.value || selectedTenant.value?.tenantId, tenantId => {
     activeAuditEvent.value = null;
     scopeRequest = loadScope(tenantId);
-  });
+  }, { immediate: true });
   onMounted(() => {
     void run(async () => {
       try {
-        await load();
         const id = selectedTenantId.value;
-        if (id && !tenants.value.some(team => team.tenantId === id)) await loadDetail(id);
+        await Promise.all([load(), id ? loadDetail(id) : Promise.resolve()]);
       } catch (error) {
         if (!selectedTenant.value) detailRequested.value = false;
         throw error;
@@ -223,6 +227,7 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   });
   onBeforeUnmount(() => {
     active = false;
+    detailRead?.abort();
     scopeRead?.abort();
     tenantCollection.clear();
     memberCollection.clear();

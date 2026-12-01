@@ -5,11 +5,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { getRustProxy, initializeLocalRuntime } from '../scripts/local-runtime.mjs'
 import { captureAuthFailures, secret, challenge, hash } from './fixtures.ts'
 
-test('LIVE signup and password reset mail: shared delivery, failed delivery and late-response fencing', async () => {
+test('LIVE signup and password reset mail: shared delivery, failed delivery and late-response fencing', async (suite) => {
   const origin = 'http://127.0.0.1:8787'
   let code = '',
     sent = 0,
-    failureStatus = 0
+    failureStatus = 0,
+    failureCode = 'InvalidMailAddress.NotFound'
   const failures = captureAuthFailures()
   let expectedSubject = 'Molis 注册验证码'
   let duringSend: (() => Promise<void>) | undefined
@@ -52,7 +53,7 @@ test('LIVE signup and password reset mail: shared delivery, failed delivery and 
       code = f.get('TextBody')!.match(/\d{6}/)![0]
       if (duringSend) await duringSend()
       return failureStatus
-        ? Response.json({ Code: 'InvalidMailAddress.NotFound' }, { status: failureStatus })
+        ? Response.json({ Code: failureCode }, { status: failureStatus })
         : Response.json({ RequestId: 'test-request', EnvId: 'test-mail' })
     },
     undefined,
@@ -305,6 +306,22 @@ test('LIVE signup and password reset mail: shared delivery, failed delivery and 
         assert.equal(JSON.stringify([...logs, upstream, http]).includes(value), false)
       }
     }
+    await suite.test('SingleSendMail throttling is returned as HTTP 429 RATE_LIMITED', async () => {
+      duringSend = undefined
+      expectedSubject = 'Molis 注册验证码'
+      failureStatus = 400
+      for (const providerCode of ['BUSINESS_LIMIT_CONTROL', 'FREQUENCY_FAIL']) {
+        failureCode = providerCode
+        const flow = await begin()
+        const result = await api(
+          flow.path + '/challenges',
+          { channel: 'EMAIL', address: 'alice@example.test' },
+          flow.proof,
+        )
+        assert.equal(result.status, 429, providerCode)
+        assert.equal(result.error.code, 'RATE_LIMITED')
+      }
+    })
   } finally {
     await p.dispose()
   }

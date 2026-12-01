@@ -22,6 +22,7 @@ export function billingBrowserFixture(verify, shared) {
   const ledger = new Map();
   const receipts = new Map();
   const seatsByOwner = new Map();
+  const reservedByOwner = new Map();
   let clockOffset = 0;
 
   function useCredit(ownerId, actorUserId, referenceId) {
@@ -63,7 +64,9 @@ export function billingBrowserFixture(verify, shared) {
     const subject = { product, ownerKind, ownerId };
     const plan = { ...plans[ownerKind], product, ownerKind, currency: "CNY", planVersion: 1 };
     const alternative = { ...plan, planId: plan.planId + "-plus", name: plan.name + "加强版",
-      monthlyPriceMinor: plan.monthlyPriceMinor * 2, yearlyPriceMinor: plan.yearlyPriceMinor * 2,
+      monthlyPriceMinor: plan.monthlyPriceMinor * 2,
+      yearlyPriceMinor: plan.yearlyPriceMinor * 2 + (ownerKind === "TENANT" ? plan.monthlyPriceMinor : 0),
+      monthlyCredits: ownerKind === "TENANT" ? 50_000 : plan.monthlyCredits,
       entitlements: { ...plan.entitlements, storageLimitBytes: plan.entitlements.storageLimitBytes * 2 },
     };
     const catalog = [plan, alternative];
@@ -100,7 +103,7 @@ export function billingBrowserFixture(verify, shared) {
     if (path === "/api/v1/credits/balance") {
       const granted = active ? active.monthlyCredits : 0;
       const consumed = active ? movements.filter(item => item.kind === "CONSUME").reduce((total, item) => total + item.deltaConsumed, 0) : 0;
-      const reserved = active ? movements.reduce((total, item) => total + item.deltaReserved, 0) : 0;
+      const reserved = active ? reservedByOwner.get(ownerId) ?? movements.reduce((total, item) => total + item.deltaReserved, 0) : 0;
       const available = active ? Math.max(0, granted - consumed - reserved) : 0;
       const currentCreditPeriod = active ? {
         startsAt: active.servicePeriod.startsAt,
@@ -200,8 +203,39 @@ export function billingBrowserFixture(verify, shared) {
     return error(404, "NOT_FOUND");
   }
 
+  function loadHistorySample(orderId, actorUserId) {
+    const basis = orders.get(orderId);
+    const ownerId = basis.ownerId;
+    const now = Date.now() + clockOffset;
+    const day = 86_400_000;
+    for (let index = 0; index < 25; index++) {
+      const id = "qa-load-order-" + index;
+      const status = ["PAID", "REFUNDED", "PENDING_PAYMENT", "EXPIRED"][index % 4];
+      const paid = status === "PAID" || status === "REFUNDED";
+      const createdAt = now - (60 + index) * day;
+      const startsAt = createdAt + day;
+      orders.set(id, {
+        ...basis, id, status, createdAt,
+        paymentExpiresAt: status === "PENDING_PAYMENT" ? now + day : startsAt,
+        paidAt: paid ? startsAt : null,
+        refundedAt: status === "REFUNDED" ? startsAt + day : null,
+        servicePeriod: paid ? { orderId: id, startsAt, endsAt: startsAt + 30 * day,
+          revokedAt: status === "REFUNDED" ? startsAt + day : null } : null,
+      });
+    }
+    if (!ledger.has(ownerId)) ledger.set(ownerId, []);
+    for (let index = 0; index < 50; index++) useCredit(ownerId, actorUserId, "qa-load-credit-" + index);
+    const seats = new Map();
+    for (let index = 0; index < 25; index++) {
+      const id = "qa-load-seat-" + index;
+      seats.set(id, { seatId:id, userId:id, assignedBy:actorUserId, assignedAt:now, version:1 });
+    }
+    seatsByOwner.set(ownerId, seats);
+  }
+
   return {
-    fetch, useCredit,
+    fetch, useCredit, loadHistorySample,
+    setReserved: (ownerId, amount) => reservedByOwner.set(ownerId, amount),
     latest: (ownerId, status) => [...orders.values()].reverse().find(order => order.ownerId === ownerId && order.status === status) ?? null,
     order: id => orders.get(id),
     setClock: timestamp => { clockOffset = timestamp - Date.now(); },

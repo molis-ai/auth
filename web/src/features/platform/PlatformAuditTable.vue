@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { platformAuditContext } from "./use-platform-audit.ts";
+import { targetKindLabel } from "./platform-audit.ts";
 
 const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, resetFilters, isFiltered, auditActorLabel, auditOperationMeta, targetKindTone, eventRows } = platformAuditContext.use();
 </script>
 <template>
-  <div v-if="busy && !allEvents.length" class="pa-table-wrap" aria-busy="true">
+  <div v-if="busy && !allEvents.length" class="pa-table-wrap console-table-wrap is-scrollable" style="--table-max-height: 620px; --table-min-width: 720px" tabindex="0" role="region" aria-label="审计日志列表" aria-busy="true">
     <table class="pa-table">
       <thead>
         <tr>
@@ -17,7 +18,7 @@ const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, reset
         </tr>
       </thead>
       <tbody>
-        <tr v-for="i in 5" :key="'sk-' + i">
+        <tr v-for="i in 5" :key="'sk-' + i" data-collection-status>
           <td>
             <span v-if="i === 1" class="sk-sr-only" role="status">正在读取平台审计日志…</span>
             <div class="sk-cell-stack" aria-hidden="true">
@@ -36,7 +37,7 @@ const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, reset
   </div>
 
   <template v-else-if="allEvents.length">
-    <div class="pa-table-wrap">
+    <div class="pa-table-wrap console-table-wrap is-scrollable" style="--table-max-height: 620px; --table-min-width: 720px" tabindex="0" role="region" aria-label="审计日志列表">
       <table class="pa-table">
         <thead>
           <tr>
@@ -63,18 +64,16 @@ const { selectedEvent, allEvents, busy, loadMore, nextCursor, loadingMore, reset
             </td>
             <td>
               <div class="pa-op-title">{{ auditOperationMeta(ev.operation).label }}</div>
-              <div class="pa-op-code">{{ ev.operation }}</div>
             </td>
             <td>
               <div class="pa-actor-name">{{ auditActorLabel(ev) }}</div>
-              <div v-if="ev.actorDisplayName" class="pa-op-code">{{ ev.actorUserId }}</div>
             </td>
             <td>
               <div class="pa-target-cell">
                 <span class="pa-kind-tag" :class="'is-' + targetKindTone(ev.target.kind)">
-                  {{ ev.target.kind }}
+                  {{ targetKindLabel(ev.target.kind) }}
                 </span>
-                <span class="pa-mono">{{ ev.target.id }}</span>
+                <span class="pa-mono pa-target-id" :title="ev.target.id">{{ ev.target.id }}</span>
               </div>
               <div v-if="ev.tenantName || (ev.tenantId && ev.tenantId !== ev.target.id)" class="pa-time-rel pa-tenant-hint">
                 所属团队：{{ ev.tenantName ?? ev.tenantId }}

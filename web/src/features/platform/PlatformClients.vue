@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { readPages } from "../../shared/api/read-pages.ts";
+import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
@@ -26,7 +26,8 @@ interface LoginClient {
 
 const canRead = computed(() => props.capabilities.includes("CLIENT_READ"));
 const canWrite = computed(() => props.capabilities.includes("CLIENT_WRITE"));
-const clients = ref<LoginClient[]>([]);
+const directory = cursorCollection<LoginClient>(props.client);
+const { items: clients, nextCursor } = directory;
 const busy = ref(false);
 const loaded = ref(false);
 const message = ref("");
@@ -55,17 +56,17 @@ async function run(task: () => Promise<void>, errorMessage = message) {
   }
 }
 
-function replaceClients(items: LoginClient[]) {
-  clients.value = items;
-  emit("count", props.applicationId, items.length);
-}
-
-async function load() {
+async function load(append = false) {
   if (!canRead.value || !active) return;
-  const items = await readPages<LoginClient>(props.client, listPath, () => active);
+  if (append) await directory.more();
+  else await directory.first(listPath, 10);
   if (!active) return;
-  replaceClients(items);
+  emit("count", props.applicationId, clients.value.length);
   loaded.value = true;
+}
+function addressSummary(values: string[]) {
+  if (!values.length) return "—";
+  return values[0] + (values.length > 1 ? " +" + (values.length - 1) + " 项" : "");
 }
 
 async function showDialog(nextMode: "create" | "edit") {
@@ -102,11 +103,11 @@ function cancel() {
 
 function applyClient(saved: LoginClient) {
   if (!active) return;
-  if (canRead.value && loaded.value) {
-    const items = clients.value.some(client => client.clientId === saved.clientId)
-      ? clients.value.map(client => client.clientId === saved.clientId ? saved : client)
-      : [...clients.value, saved];
-    replaceClients(items);
+  if (canRead.value) {
+    const sameClient = (client: LoginClient) => client.clientId === saved.clientId;
+    if (clients.value.some(sameClient)) directory.replace(sameClient, saved);
+    else directory.prepend(saved);
+    emit("count", props.applicationId, clients.value.length);
   }
   closeDialog();
 }
@@ -120,7 +121,7 @@ function createClient() {
     redirectAllowlist: [draft.callback.trim()],
   }, {
     committed: applyClient,
-    after: load,
+    after: () => load(),
     success: "客户端已登记",
     refreshMessage: "客户端已登记，但客户端列表暂未刷新。",
   }), dialogError);
@@ -139,7 +140,7 @@ function saveClient() {
   }, {
     method: "PATCH",
     committed: applyClient,
-    after: load,
+    after: () => load(),
     success: "客户端配置已保存",
     refreshMessage: "客户端配置已保存，但客户端列表暂未刷新。",
   }), dialogError);
@@ -149,6 +150,7 @@ defineExpose({ openCreate, busy });
 onMounted(() => void run(load));
 onBeforeUnmount(() => {
   active = false;
+  directory.clear();
   dialog.value?.close();
 });
 </script>
@@ -158,37 +160,33 @@ onBeforeUnmount(() => {
     <section v-if="canRead" class="app-settings-card">
       <div class="app-card-head">
         <h3>登录客户端{{ loaded ? "（" + clients.length + "）" : "" }}</h3>
-        <p>严格校验允许来源（Allowed Origins）与精确回调地址</p>
+        <p>管理登录客户端的允许来源与回调地址</p>
       </div>
       <div v-if="message" class="pc-alert" role="alert">
         <span>{{ message }}</span>
         <button type="button" class="app-button is-small" :disabled="busy" @click="run(load)">刷新客户端</button>
       </div>
-      <div v-if="clients.length" class="pc-list">
-        <div v-for="client in clients" :key="client.clientId" class="pc-item">
-          <div class="pc-item-head">
-            <div class="pc-item-tags">
-              <strong class="pc-mono">{{ client.clientId }}</strong>
-              <span class="pc-pill is-accent">{{ client.clientType }}</span>
-              <span class="pc-pill is-neutral">{{ client.environmentId }}</span>
-              <span class="pc-pill" :class="client.status === 'ACTIVE' ? 'is-success' : 'is-danger'">{{ client.status }}</span>
-            </div>
-            <button v-if="canWrite" type="button" class="app-button is-small" :disabled="busy" @click="openEdit(client)">配置白名单</button>
-          </div>
-          <div class="pc-uris">
-            <div>
-              <span class="pc-uri-label">允许来源</span>
-              <span class="pc-uri-chips"><code v-for="origin in client.allowedOrigins" :key="origin">{{ origin }}</code></span>
-            </div>
-            <div>
-              <span class="pc-uri-label">精确回调</span>
-              <span class="pc-uri-chips"><code v-for="callback in client.redirectAllowlist" :key="callback">{{ callback }}</code></span>
-            </div>
-          </div>
-        </div>
+      <div v-if="clients.length" class="pc-list console-table-wrap" :class="{ 'is-scrollable': clients.length > 10 }" tabindex="0" role="region" aria-label="登录客户端列表">
+        <table class="console-table">
+          <thead><tr><th>客户端 ID</th><th>类型</th><th>环境</th><th>状态</th><th>允许来源与回调地址</th><th v-if="canWrite">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="client in clients" :key="client.clientId" class="pc-item">
+              <td><strong class="pc-mono">{{ client.clientId }}</strong></td>
+              <td>{{ client.clientType === "WEB" ? "网页" : client.clientType === "DESKTOP" ? "桌面端" : client.clientType }}</td>
+              <td>{{ client.environmentId }}</td>
+              <td><span class="pc-pill" :class="client.status === 'ACTIVE' ? 'is-success' : 'is-danger'">{{ client.status === "ACTIVE" ? "正常" : "已停用" }}</span></td>
+              <td>
+                <span class="pc-address" :title="client.allowedOrigins[0]">{{ addressSummary(client.allowedOrigins) }}</span>
+                <small class="table-secondary pc-address" :title="client.redirectAllowlist[0]">{{ addressSummary(client.redirectAllowlist) }}</small>
+              </td>
+              <td v-if="canWrite"><button type="button" class="app-button is-small" :disabled="busy" @click="openEdit(client)">配置白名单</button></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <LoadingSkeleton v-else-if="!loaded && busy" variant="section" :rows="3" label="正在读取客户端…" />
+      <LoadingSkeleton v-else-if="!loaded && busy" variant="clients" embedded label="正在读取客户端…" />
       <p v-else-if="loaded" class="pc-empty">该应用下暂无已登记的登录客户端。</p>
+      <button v-if="nextCursor" type="button" class="app-button is-small" :disabled="busy" @click="run(() => load(true))">加载更多客户端</button>
     </section>
 
     <dialog
@@ -234,7 +232,7 @@ onBeforeUnmount(() => {
             <label class="app-field">
               状态
               <select v-model="editDraft.status" aria-label="客户端状态" :disabled="busy">
-                <option>ACTIVE</option><option>DISABLED</option>
+                <option value="ACTIVE">正常</option><option value="DISABLED">已停用</option>
               </select>
             </label>
             <label class="app-field">
@@ -259,10 +257,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pc-section { min-width: 0; }
-.pc-list { display: grid; gap: 12px; }
-.pc-item { min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 11px; background: #fafafb; display: grid; gap: 10px; }
-.pc-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.pc-item-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pc-list { --table-min-width: 720px; }
+.pc-list td { white-space: nowrap; }
+.pc-address { display: block; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
 .pc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
 .pc-pill {
   display: inline-flex; align-items: center; min-height: 23px; padding: 0 9px;
@@ -273,14 +270,6 @@ onBeforeUnmount(() => {
 .pc-pill.is-dark { background: #222227; color: #f5f5f7; }
 .pc-pill.is-success { background: #ecf7f0; color: #216b46; border-color: #cbe8d7; }
 .pc-pill.is-danger { background: #fdf1f2; color: #a62b33; border-color: #f4d3d6; }
-.pc-uris { display: grid; gap: 6px; font-size: 12px; }
-.pc-uris > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pc-uri-label { color: var(--muted); min-width: 4.5em; }
-.pc-uri-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
-.pc-uris code {
-  min-width: 0; max-width: 100%; padding: 3px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; color: #3f3f46; overflow-wrap: anywhere;
-}
 .pc-empty, .pc-client-target { margin: 0; }
 .pc-empty { font-size: 13px; color: var(--muted); }
 .pc-alert {

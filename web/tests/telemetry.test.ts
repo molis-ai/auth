@@ -75,6 +75,11 @@ test("unsampled production pages collect hidden, delayed and later errors within
     ["error", "oauth_popup", "api_issue"]);
   assert.equal(JSON.parse(await beacons[0].text())[2].degraded, true);
   document.visibilityState = "visible";
+  Object.assign(globalThis, { location: { pathname: "/console", search: "" } });
+  for (const page of ["tenants", "users", "applications"]) {
+    location.search = "?page=" + page;
+    telemetry.reportBrowserError("vue_error");
+  }
   document.dispatchEvent(new Event("visibilitychange"));
   telemetry.reportCache("/tenants", true);
   for (let i = 0; i < 30; i++) telemetry.reportBrowserError("vue_error");
@@ -85,4 +90,5 @@ test("unsampled production pages collect hidden, delayed and later errors within
     .flatMap(body => JSON.parse(body));
   assert.equal(remaining.length, 17);
   assert.ok(remaining.every(event => event.kind === "error"));
+  assert.deepEqual(remaining.slice(0, 3).map(event => event.view), ["team", "platform", "platform"]);
 });

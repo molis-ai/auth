@@ -27,7 +27,10 @@ body { margin: 0; }
   font: inherit; font-size: 14px; font-weight: 400; letter-spacing: .04em; white-space: nowrap; list-style: none;
 }
 .topbar-action::-webkit-details-marker { display: none; }
-.topbar-nav .topbar-action:hover, .entry-products[open] > summary { background: rgb(27 26 24 / 5%); }
+.entry-products[open] > summary { background: rgb(27 26 24 / 5%); }
+@media (hover: hover) {
+  .topbar-nav .topbar-action:hover { background: rgb(27 26 24 / 5%); }
+}
 .topbar-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .topbar-action svg { transition: transform .35s cubic-bezier(.2,.7,.1,1); }
 .entry-products[open] > summary svg { transform: rotate(180deg); }
@@ -43,7 +46,9 @@ body { margin: 0; }
   display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 10px;
   padding: 10px 12px; border-radius: 11px; color: #1b1a18; text-decoration: none;
 }
-a.product-row:hover { background: #fbfaf7; }
+@media (hover: hover) {
+  a.product-row:hover { background: #fbfaf7; }
+}
 .product-number { grid-row: span 2; font: italic 14px/1.5 Georgia, serif; color: #a4552f; }
 .product-name { font-size: 15px; font-weight: 400; line-height: 1.4; }
 .product-meta { font-size: 12.5px; line-height: 1.6; color: #69665f; }
@@ -116,7 +121,9 @@ a.product-row:hover { background: #fbfaf7; }
   height: 34px; min-height: 34px; padding: 0 6px; border: 0; border-radius: 7.5px;
   background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;
 }
-.auth-entry .account-methods button:enabled:hover { color: var(--ink); background: transparent; box-shadow: none; }
+@media (hover: hover) {
+  .auth-entry .account-methods button:enabled:hover { color: var(--ink); background: transparent; box-shadow: none; }
+}
 .auth-entry .account-methods button[aria-pressed=true] {
   background: var(--surface); color: var(--ink); font-weight: 600;
   box-shadow: 0 1px 3px rgb(25 25 27 / 9%);
@@ -134,7 +141,9 @@ a.product-row:hover { background: #fbfaf7; }
   color: var(--ink); font-size: 14px; outline: none;
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
-.auth-entry .field input:hover:not(:disabled) { border-color: #c7c7d2; }
+@media (hover: hover) {
+  .auth-entry .field input:hover:not(:disabled) { border-color: #c7c7d2; }
+}
 .auth-entry .field input:focus {
   background: var(--surface); border-color: var(--accent);
   box-shadow: 0 0 0 3px rgb(80 104 183 / 14%);
@@ -147,7 +156,9 @@ a.product-row:hover { background: #fbfaf7; }
   display: grid; place-items: center; border: 0; border-radius: 7px;
   color: var(--muted); background: transparent; cursor: pointer;
 }
-.auth-entry .password-toggle:hover { background: #efeff3; color: var(--ink); }
+@media (hover: hover) {
+  .auth-entry .password-toggle:hover { background: #efeff3; color: var(--ink); }
+}
 
 /* Balanced Remember + Forgot Password / Hint Meta Row (Fixed 24px height prevents jump) */
 .auth-entry .login-meta-row {
@@ -166,7 +177,9 @@ a.product-row:hover { background: #fbfaf7; }
 .auth-entry .login-meta-row .text-button {
   min-height: 24px; padding: 0; font-size: 13px; font-weight: 500; color: var(--accent);
 }
-.auth-entry .login-meta-row .text-button:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .auth-entry .login-meta-row .text-button:hover { text-decoration: underline; }
+}
 
 .auth-entry .text-button { border: 0; background: transparent; cursor: pointer; color: var(--accent); font-size: 13px; }
 .auth-entry .entry-actions { display: grid; gap: 8px; }
@@ -176,7 +189,9 @@ a.product-row:hover { background: #fbfaf7; }
   font-size: 14px; font-weight: 600; cursor: pointer;
   box-shadow: 0 2px 6px rgb(25 25 27 / 14%);
 }
-.auth-entry .entry-primary:enabled:hover { background: #2d2d33; }
+@media (hover: hover) {
+  .auth-entry .entry-primary:enabled:hover { background: #2d2d33; }
+}
 .auth-entry .notice { margin: 0 0 12px; padding: 10px 12px; border-radius: 9px; font-size: 13px; }
 .auth-entry .entry-footer {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
@@ -199,7 +214,9 @@ a.product-row:hover { background: #fbfaf7; }
   border: 1px solid #dfdfe6; border-radius: 10px; background: var(--surface);
   color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer;
 }
-.auth-entry .entry-social button:enabled:hover { border-color: #c8c8d4; background: #f8f8fa; }
+@media (hover: hover) {
+  .auth-entry .entry-social button:enabled:hover { border-color: #c8c8d4; background: #f8f8fa; }
+}
 .auth-entry .entry-social button:disabled { opacity: .5; cursor: default; }
 .auth-entry .entry-provider-icon { width: 17px; height: 17px; flex-shrink: 0; }
 
@@ -224,4 +241,9 @@ a.product-row:hover { background: #fbfaf7; }
 @media (max-width: 379px) {
   .topbar-nav { gap: 2px; }
   .topbar-nav .topbar-action { padding-inline: 10px; }
+}
+
+.entry-placeholder::before {
+  content: ""; display: block; margin-top: 16px; height: 142px; border-radius: 8px;
+  background: linear-gradient(#efeff3 0 42px, transparent 42px 50px, #efeff3 50px 92px, transparent 92px 100px, #e8e8ed 100px 142px);
 }

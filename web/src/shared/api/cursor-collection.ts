@@ -61,9 +61,14 @@ export function cursorCollection<T>(client: CollectionClient) {
     }
   }
 
-  function first(resource: string, size = 20, { revalidate = false } = {}) {
+  function first(resource: string, size = 20, { revalidate = false, initialPage }: { revalidate?: boolean; initialPage?: Page<T> } = {}) {
     path = resource;
     limit = size;
+    if (initialPage) {
+      cancel();
+      pages.value = [initialPage];
+      return Promise.resolve(true);
+    }
     if (revalidate) {
       const target = pagePath(null);
       const cached = client.peekRead?.<Page<T>>(target);
@@ -94,5 +99,10 @@ export function cursorCollection<T>(client: CollectionClient) {
     }));
   }
 
-  return { pages, items, nextCursor, loading, first, more, clear, remove, replace };
+  function prepend(value: T) {
+    const [firstPage, ...remaining] = pages.value;
+    pages.value = [{ items: [value, ...(firstPage?.items ?? [])], nextCursor: firstPage?.nextCursor ?? null }, ...remaining];
+  }
+
+  return { pages, items, nextCursor, loading, first, more, clear, remove, replace, prepend };
 }

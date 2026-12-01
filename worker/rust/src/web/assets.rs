@@ -51,6 +51,11 @@ pub(crate) async fn serve(a: &Auth, env: &Env, url: Url, method: Method) -> Resu
         "test" => "TEST · 远程测试数据",
         _ => "",
     };
+    if r.status_code() == 200 {
+        headers.delete("Content-Length")?;
+        headers.delete("Content-Encoding")?;
+        headers.delete("ETag")?;
+    }
     let mut r = if method == Method::Get && r.status_code() == 200 {
         let config = a.unified_config.as_deref().unwrap_or(&Value::Null);
         let channels = if crate::delivery::supports_invitation_notifications(
@@ -72,10 +77,11 @@ pub(crate) async fn serve(a: &Auth, env: &Env, url: Url, method: Method) -> Resu
             .text()
             .await?
             .replacen("</head>", &format!("{metadata}</head>"), 1);
-        headers.delete("Content-Length")?;
-        headers.delete("Content-Encoding")?;
-        headers.delete("ETag")?;
         Response::from_html(body)?.with_headers(headers)
+    } else if method == Method::Head {
+        Response::empty()?
+            .with_status(r.status_code())
+            .with_headers(headers)
     } else {
         r.with_headers(headers)
     };

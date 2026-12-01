@@ -3,7 +3,7 @@ use crate::{
     auth::login_sessions as sessions,
     core::http::*,
     core::identity::Auth,
-    core::security::{challenge, hash, secret, uuid},
+    core::security::{challenge, ct_eq, hash, secret, uuid},
     web::web_session,
 };
 use serde_json::{Value, json};
@@ -47,12 +47,15 @@ async fn pending(a: &Auth, id: &str) -> Result<Value> {
             vec![id.into()],
         )
         .await?;
+    validate_pending(&t)?;
+    Ok(t)
+}
+fn validate_pending(t: &Value) -> Result<()> {
     ensure(
-        !t.is_null() && t["consumed_at"].is_null() && number(&t, "expires_at") > now(),
+        !t.is_null() && t["consumed_at"].is_null() && number(t, "expires_at") > now(),
         401,
         "INVALID_GRANT",
-    )?;
-    Ok(t)
+    )
 }
 fn view(a: &Auth, t: &Value, suffix: &str) -> Value {
     json!({"handoffId":t["id"],"redirectUrl":format!("{}/account/handoff/{suffix}",a.origin),"expiresAt":iso(&t["expires_at"])})
@@ -70,6 +73,7 @@ pub async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Response>
             400,
             "INVALID_REQUEST",
         )?;
+        ensure(is_json_content_type(a), 400, "INVALID_REQUEST")?;
         let b: Value = serde_json::from_str(&bounded(a.http_mut()?, 8192).await?)?;
         let (s, c) = sessions::active(a).await?;
         a.rate("management-handoff", &text(&s, "id"), 20, 60_000)
@@ -95,7 +99,9 @@ pub async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Response>
             ensure(
                 t["source_session"] == s["id"]
                     && t["source_revision"] == s["session_revision"]
-                    && t["initiator_challenge"] == challenge(&text(&b, "initiatorProof"))
+                    && t["initiator_challenge"].as_str().is_some_and(|expected| {
+                        ct_eq(expected, &challenge(&text(&b, "initiatorProof")))
+                    })
                     && !t["browser_hash"].is_null()
                     && t["code_hash"].is_null(),
                 403,
@@ -116,10 +122,10 @@ pub async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Response>
         Ok(response) => Ok(response),
         Err(error) => {
             a.s.log_failure("handoff.browser", &error, started);
-            let (status, message) = if error.status >= 500 {
-                (503, "服务暂时不可用，请稍后重试。")
-            } else {
-                (400, "本次跳转已失效，请返回原页面重新点击管理 Molis 账号。")
+            let (status, message) = match error.status {
+                429 => (429, "请求过于频繁，请稍后再试。"),
+                500.. => (503, "服务暂时不可用，请稍后重试。"),
+                _ => (400, "本次跳转已失效，请返回原页面重新点击管理 Molis 账号。"),
             };
             let mut response = Response::from_html(format!(
                 "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Molis 账号</title><main><h1>暂时无法打开账号管理</h1><p>{message}</p><a href=\"/\">前往账号登录</a></main></html>"
@@ -141,15 +147,49 @@ async fn browser(a: &Auth, path: &str, method: Method) -> Result<Response> {
         403,
         "FORBIDDEN",
     )?;
+    a.rate_ip("auth:management-handoff-browser", 120).await?;
     let q = form(a.http()?.url()?.query().unwrap_or_default())?;
-    let t = pending(a, &text(&q, "id")).await?;
-    let source = sessions::session(a, &text(&t, "source_session")).await?;
+    let id = text(&q, "id");
+    let mut query = vec![
+        a.s.statement(
+            "SELECT * FROM auth_management_handoff WHERE id=?",
+            vec![id.clone().into()],
+        )?,
+        sessions::session_by(
+            a,
+            "(SELECT source_session FROM auth_management_handoff WHERE id=?)",
+            &id,
+        )?,
+        sessions::registered_client_by(
+            a,
+            "(SELECT source_client FROM auth_management_handoff WHERE id=?)",
+            &id,
+        )?,
+    ];
+    let target_id = if path == "/account/handoff/finish" {
+        let target_id = web_session::setting(a, "AUTH_WEB_CLIENT_ID");
+        if let Ok(id) = &target_id {
+            query.push(sessions::registered_client_statement(a, id)?);
+        }
+        Some(target_id)
+    } else {
+        None
+    };
+    let mut rows =
+        a.s.batch_read(query)
+            .await?
+            .into_iter()
+            .map(|rows| rows.into_iter().next().unwrap_or_default());
+    let t = rows.next().unwrap_or_default();
+    validate_pending(&t)?;
+    let source = rows.next().unwrap_or_default();
     ensure(
         source["session_revision"] == t["source_revision"],
         401,
         "SESSION_EXPIRED",
     )?;
-    let client = sessions::registered_client(a, &text(&t, "source_client")).await?;
+    let client = rows.next().unwrap_or_default();
+    sessions::validate_registered_client(a, &client)?;
     ensure(
         contains(&parsed(&client, "redirects")?, &t["redirect_uri"]),
         403,
@@ -178,14 +218,18 @@ async fn browser(a: &Auth, path: &str, method: Method) -> Result<Response> {
     let proof = cookie(a, "molis-auth-handoff")?;
     ensure(
         token(&proof)
-            && t["browser_hash"] == web_session::browser_cookie_hash(a, &proof)
+            && ct_eq(
+                &text(&t, "browser_hash"),
+                &web_session::browser_cookie_hash(a, &proof),
+            )
             && token(&text(&q, "code"))
-            && t["code_hash"] == hash(&text(&q, "code")),
+            && ct_eq(&text(&t, "code_hash"), &hash(&text(&q, "code"))),
         403,
         "FORBIDDEN",
     )?;
-    let target =
-        sessions::registered_client(a, &web_session::setting(a, "AUTH_WEB_CLIENT_ID")?).await?;
+    target_id.ok_or_else(Failure::unavailable)??;
+    let target = rows.next().unwrap_or_default();
+    sessions::validate_registered_client(a, &target)?;
     ensure(
         contains(&parsed(&target, "allowed_origins")?, &json!(a.origin)),
         403,
@@ -211,9 +255,14 @@ async fn browser(a: &Auth, path: &str, method: Method) -> Result<Response> {
     writes.extend(token_writes);
     let old = cookie(a, web_session::browser_cookie_name(a))?;
     if token(&old) {
+        let old_hash = web_session::browser_cookie_hash(a, &old);
+        writes.push(a.s.statement(
+            "DELETE FROM auth_browser_transaction WHERE browser_hash=?",
+            vec![old_hash.clone().into()],
+        )?);
         writes.push(a.s.statement(
             "DELETE FROM auth_web_session WHERE id_hash=?",
-            vec![web_session::browser_cookie_hash(a, &old).into()],
+            vec![old_hash.into()],
         )?);
     }
     writes.push(crate::audit::account(

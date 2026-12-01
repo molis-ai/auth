@@ -3,7 +3,10 @@ use crate::{
     auth::{login_sessions, registration},
     core::http::*,
     core::identity::Auth,
-    core::{security::challenge, telemetry},
+    core::{
+        security::{challenge, ct_eq},
+        telemetry,
+    },
 };
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -180,7 +183,9 @@ async fn browser_code_inner(
     sessions::validate_registered_client(a, &c)?;
     ensure(
         token(initiator)
-            && t["initiator_hash"] == challenge(initiator)
+            && t["initiator_hash"]
+                .as_str()
+                .is_some_and(|expected| ct_eq(expected, &challenge(initiator)))
             && t["client_id"] == c["client_id"]
             && t["environment_id"] == c["environment_id"],
         401,

@@ -109,14 +109,20 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
       }
       const request: any = { ...b }
       if (purpose === 'REAUTH') delete request.purpose
-      const r = ok(
-        await call(
-          purpose === 'REAUTH' ? '/users/me/reauthentications' : '/auth/transactions',
-          request,
-          actor,
-        ),
-        'TransactionCreated',
+      const response = await call(
+        purpose === 'REAUTH' ? '/users/me/reauthentications' : '/auth/transactions',
+        request,
+        actor,
+        undefined,
+        undefined,
+        'POST',
+        extra.useSession === true,
       )
+      if (extra.useSession === true) {
+        assert.deepEqual(response.d1Calls, { read: 1, write: 2 })
+        console.log('D1_SAMPLE auth.useSession', JSON.stringify(response.d1Calls))
+      }
+      const r = ok(response, 'TransactionCreated')
       return {
         ...b,
         proof,
@@ -289,10 +295,18 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
         401,
       )
       const key = secret()
-      const bound = ok(
-        await call('/users/me/login-methods/bind', body, actor, undefined, key),
-        'LoginMethodsView',
+      const bindResponse = await call(
+        '/users/me/login-methods/bind',
+        body,
+        actor,
+        undefined,
+        key,
+        'POST',
+        true,
       )
+      assert.deepEqual(bindResponse.d1Calls, { read: 1, write: 1 })
+      console.log('D1_SAMPLE auth.bind', JSON.stringify(bindResponse.d1Calls))
+      const bound = ok(bindResponse, 'LoginMethodsView')
       assert.deepEqual(
         ok(await call('/users/me/login-methods/bind', body, actor, undefined, key)),
         bound,
@@ -344,10 +358,18 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
           expectedVersion: initial.user.version,
         }
         const key = secret()
-        const profile = ok(
-          await call('/users/me/profile', body, a, undefined, key, 'PATCH'),
-          'UserView',
+        const profileResponse = await call(
+          '/users/me/profile',
+          body,
+          a,
+          undefined,
+          key,
+          'PATCH',
+          true,
         )
+        assert.deepEqual(profileResponse.d1Calls, { read: 1, write: 2 })
+        console.log('D1_SAMPLE auth.profile', JSON.stringify(profileResponse.d1Calls))
+        const profile = ok(profileResponse, 'UserView')
         assert.equal(profile.displayName, body.displayName)
         assert.equal(PNG.sync.read(Buffer.from(profile.avatarUrl.split(',')[1], 'base64')).width, 1)
         assert.deepEqual(
@@ -425,6 +447,16 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
         assert.equal(rejected.status, 403)
         assert.equal((await db.prepare('SELECT count(*) n FROM auth_user_email').first()).n, 0)
         assert.equal((await me(a)).user.version, before.user.version)
+        const sessionAuthorization = await begin('REAUTH', 'PHONE_OTP', a, {
+          operation: 'BIND_METHOD',
+          target: { method: 'GOOGLE' },
+          useSession: true,
+        })
+        const authorized = await db
+          .prepare('SELECT status FROM auth_product_transaction WHERE id=?')
+          .bind(sessionAuthorization.id)
+          .first()
+        assert.equal(authorized.status, 'VERIFIED')
         // Fixture represents an administrator-provisioned email; admin API/version/revocation is tested in platform-management.
         emailBinding = crypto.randomUUID()
         await db
@@ -592,6 +624,42 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
           ).status,
           401,
         )
+        const account = await me(a)
+        const originalBoundary = await db
+          .prepare('SELECT revoked_before_seq FROM auth_user WHERE id=?')
+          .bind(account.user.userId)
+          .first()
+        await db
+          .prepare(
+            `UPDATE auth_user SET revoked_before_seq=(
+          SELECT t.created_seq FROM auth_identity_proof p
+          JOIN auth_product_transaction t ON t.id=p.transaction_id WHERE p.token_hash=?
+        ) WHERE id=?`,
+          )
+          .bind(hash(proof), account.user.userId)
+          .run()
+        try {
+          const revoked = await call(
+            '/users/me/login-methods/' + phoneBinding + '/unlink',
+            { operationProof: proof, expectedVersion: account.user.version },
+            a,
+          )
+          assert.equal(revoked.status, 401)
+          assert.equal(
+            (
+              await db
+                .prepare('SELECT consumed_at FROM auth_identity_proof WHERE token_hash=?')
+                .bind(hash(proof))
+                .first()
+            ).consumed_at,
+            null,
+          )
+        } finally {
+          await db
+            .prepare('UPDATE auth_user SET revoked_before_seq=? WHERE id=?')
+            .bind(originalBoundary.revoked_before_seq, account.user.userId)
+            .run()
+        }
         await db
           .prepare('UPDATE auth_identity_proof SET expires_at=created_at+1 WHERE token_hash=?')
           .bind(hash(proof))
@@ -625,14 +693,18 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
           password,
         )
         const newIdentityProof = await identity(a, 'PHONE_OTP', '+8613800000018', phoneBinding)
-        const result = ok(
-          await call(
-            '/users/me/login-methods/' + phoneBinding + '/replace',
-            { operationProof, newIdentityProof, expectedVersion: (await me(a)).user.version },
-            a,
-          ),
-          'LoginMethodsView',
+        const replaceReply = await call(
+          '/users/me/login-methods/' + phoneBinding + '/replace',
+          { operationProof, newIdentityProof, expectedVersion: (await me(a)).user.version },
+          a,
+          undefined,
+          secret(),
+          'POST',
+          true,
         )
+        assert.deepEqual(replaceReply.d1Calls, { read: 1, write: 1 })
+        console.log('D1_SAMPLE auth.replace', JSON.stringify(replaceReply.d1Calls))
+        const result = ok(replaceReply, 'LoginMethodsView')
         assert.ok(!result.loginMethods.some((x: any) => x.bindingId === phoneBinding))
         phoneBinding = result.loginMethods.find((x: any) => x.type === 'PHONE').bindingId
         const old = await begin('REAUTH', 'PHONE_OTP', a, {
@@ -659,14 +731,18 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
           'alice@example.test',
           password,
         )
-        const removed = ok(
-          await call(
-            '/users/me/login-methods/' + phoneBinding + '/unlink',
-            { operationProof: unlink, expectedVersion: result.version },
-            a,
-          ),
-          'LoginMethodsView',
+        const unlinkReply = await call(
+          '/users/me/login-methods/' + phoneBinding + '/unlink',
+          { operationProof: unlink, expectedVersion: result.version },
+          a,
+          undefined,
+          secret(),
+          'POST',
+          true,
         )
+        assert.deepEqual(unlinkReply.d1Calls, { read: 1, write: 1 })
+        console.log('D1_SAMPLE auth.unlink', JSON.stringify(unlinkReply.d1Calls))
+        const removed = ok(unlinkReply, 'LoginMethodsView')
         assert.ok(!removed.loginMethods.some((x: any) => x.bindingId === phoneBinding))
         const gone = await begin('REAUTH', 'PHONE_OTP', a, {
           operation: 'CHANGE_PASSWORD',
@@ -958,10 +1034,18 @@ test('AUTH-06 profiles, bound identities and password lifecycle on real WASM/D1'
           (await call('/auth/password-reset/complete', body, undefined, secret())).status,
           401,
         )
-        ok(
-          await call('/auth/password-reset/complete', body, undefined, reset.proof),
-          'PasswordResetResult',
+        const resetReply = await call(
+          '/auth/password-reset/complete',
+          body,
+          undefined,
+          reset.proof,
+          secret(),
+          'POST',
+          true,
         )
+        ok(resetReply, 'PasswordResetResult')
+        assert.deepEqual(resetReply.d1Calls, { read: 1, write: 2 })
+        console.log('D1_SAMPLE auth.passwordReset', JSON.stringify(resetReply.d1Calls))
         assert.equal((await call('/users/me', undefined, peer)).status, 401)
         assert.equal(
           (await call('/auth/password-reset/complete', body, undefined, reset.proof)).status,

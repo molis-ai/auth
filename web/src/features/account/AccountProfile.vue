@@ -9,7 +9,7 @@ import { accountErrorMessage } from '../../shared/api/errors.ts';
 import './profile.css';
 
 const AvatarCropper = lazyComponent(() => import('./AvatarCropper.vue'), { silent: true });
-const { client } = useAccountContext();
+const { client, notify } = useAccountContext();
 const props = defineProps<{
   user: NonNullable<AccountView['user']>;
   githubAccount?: string;
@@ -45,6 +45,7 @@ async function saveName() {
   try {
     await client.request('/profile', {displayName:value,expectedVersion:props.user.version}, 'PATCH', crypto.randomUUID());
     if (!active) return;
+    notify("已保存昵称");
     await props.onSaved();
     if (active) editingName.value = false;
   } catch (cause) {
@@ -67,7 +68,10 @@ function chooseFromProfile(event: Event) {
 async function applyCrop(image:string) {
   try {
     await client.request('/profile',{displayName:props.user.displayName,avatarDataUrl:image,expectedVersion:props.user.version},'PATCH',crypto.randomUUID());
-    if(active)await props.onSaved();
+    if (active) {
+      notify("已更新头像");
+      await props.onSaved();
+    }
   } catch(cause) {
     if(active && cause instanceof AuthError && ['SESSION_EXPIRED','SESSION_REVOKED','LOGIN_REQUIRED'].includes(cause.code))emit('expired',cause);
     throw cause;
@@ -100,7 +104,7 @@ onBeforeUnmount(() => { active = false; cropFile.value=null; });
                 <input ref="nameInput" v-model="inlineName" aria-label="修改昵称" maxlength="80" autocomplete="nickname" :readonly="nameSaving" :aria-busy="nameSaving" @blur="saveName" @keydown="nameKey">
               </span>
             </h2>
-            <p v-if="nameSaving" class="profile-name-status" role="status">正在保存...</p>
+            <p v-if="nameSaving" class="profile-name-status" role="status">正在保存…</p>
             <p v-else-if="nameError" class="profile-name-status profile-name-error" role="alert">{{ nameError }}</p>
             <div v-if="user.email || githubAccount" class="profile-badges">
               <span v-if="user.email" class="profile-email">{{ user.email }}</span>
@@ -138,7 +142,7 @@ onBeforeUnmount(() => { active = false; cropFile.value=null; });
           <span>订阅与账单</span>
           <span class="profile-pill">个人 + 团队</span>
         </div>
-        <div class="profile-tile-val">套餐与 Credit <span>独立账本</span></div>
+        <div class="profile-tile-val">套餐与积分 <span>独立账本</span></div>
         <span class="profile-tile-foot">进入订阅与账单中心 →</span>
       </button>
     </div>

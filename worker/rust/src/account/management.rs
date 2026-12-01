@@ -11,27 +11,14 @@ use crate::{
 use serde_json::{Value, json};
 use worker::{D1PreparedStatement, Method};
 type Writes = Vec<D1PreparedStatement>;
-async fn security(a: &Auth, user: &str) -> Result<Value> {
-    a.s.one(
-        "SELECT account_version,identity_version,session_epoch FROM auth_user WHERE id=?",
-        vec![user.into()],
-    )
-    .await
-}
 pub(crate) const USER_VIEW: &str = "SELECT u.display_name,u.avatar_data,u.account_version,
     COALESCE(
-        (SELECT canonical_email FROM auth_user_email WHERE user_id=u.id AND verified_at IS NOT NULL ORDER BY id LIMIT 1),
+        (SELECT canonical_email FROM auth_user_email WHERE user_id=u.id AND verified_at IS NOT NULL ORDER BY created_at,id LIMIT 1),
         (SELECT p.email FROM auth_external_identity x JOIN auth_external_profile p ON p.issuer=x.issuer AND p.subject=x.subject WHERE x.user_id=u.id AND p.email IS NOT NULL ORDER BY x.created_at,x.id LIMIT 1)
     ) AS email FROM auth_user u WHERE u.id=";
 const PASSWORD: &str = "SELECT user_id FROM auth_local_credential WHERE user_id=";
 pub(crate) fn user_view_value(a: &Auth, user: &str, u: &Value) -> Value {
     json!({"issuer":a.origin,"userId":user,"displayName":u["display_name"],"email":u["email"],"avatarUrl":u["avatar_data"],"version":u["account_version"]})
-}
-async fn user_view(a: &Auth, user: &str) -> Result<Value> {
-    let row =
-        a.s.one(&format!("{USER_VIEW}?1"), vec![user.into()])
-            .await?;
-    Ok(user_view_value(a, user, &row))
 }
 fn method_view(a: &Auth, row: &Value, c: &Value, password: bool) -> Value {
     let kind = text(row, "type");
@@ -143,18 +130,6 @@ async fn login_methods_view(a: &Auth) -> Result<Value> {
         "version":security["account_version"],
     }))
 }
-async fn methods(a: &Auth, user: &str, c: &Value) -> Result<(Vec<Value>, bool)> {
-    let [rows, password] =
-        a.s.batch_read(vec![
-            a.s.statement(&methods_query("?1"), vec![user.into()])?,
-            a.s.statement(&format!("{PASSWORD}?1"), vec![user.into()])?,
-        ])
-        .await?
-        .try_into()
-        .map_err(|_| Failure::unavailable())?;
-    let enabled = !password.is_empty();
-    Ok((method_views(a, &rows, c, enabled), enabled))
-}
 async fn account_view(a: &Auth, raw: &str, origin: &str, include_methods: bool) -> Result<Value> {
     let (digest, credential) = sessions::active_lookup(a, raw)?;
     let subject = sessions::ACCESS_USER_ID;
@@ -261,9 +236,11 @@ pub(crate) async fn verify_web_password(
 fn version_guard(a: &Auth, user: &str, us: &Value) -> Result<D1PreparedStatement> {
     a.s.guard("EXISTS(SELECT 1 FROM auth_user WHERE id=? AND account_version=? AND identity_version=? AND session_epoch=?)",vec![user.into(),us["account_version"].clone(),us["identity_version"].clone(),us["session_epoch"].clone()])
 }
-async fn proof(a: &Auth, s: &Value, us: &Value, raw: &str, kind: &str) -> Result<Value> {
+fn proof_lookup(a: &Auth, raw: &str, kind: &str) -> Result<D1PreparedStatement> {
+    a.s.statement("SELECT p.*,t.purpose,t.method,t.operation,t.target,t.binding_id,t.created_seq,t.client_id,t.status transaction_status FROM auth_identity_proof p JOIN auth_product_transaction t ON t.id=p.transaction_id WHERE p.token_hash=? AND p.kind=? AND p.consumed_at IS NULL AND p.expires_at>?",vec![hash(raw).into(),kind.into(),now().into()])
+}
+fn verify_proof(p: Value, s: &Value, us: &Value, raw: &str) -> Result<Value> {
     ensure(token(raw), 401, "INVALID_CREDENTIALS")?;
-    let p=a.s.one("SELECT p.*,t.purpose,t.method,t.operation,t.target,t.binding_id,t.created_seq,t.client_id,t.status transaction_status FROM auth_identity_proof p JOIN auth_product_transaction t ON t.id=p.transaction_id WHERE p.token_hash=? AND p.kind=? AND p.consumed_at IS NULL AND p.expires_at>?",vec![hash(raw).into(),kind.into(),now().into()]).await?;
     ensure(
         !p.is_null()
             && p["user_id"] == s["user_id"]
@@ -328,25 +305,37 @@ async fn encoded_password(a: &Auth, b: &Value) -> Result<String> {
         }
     })
 }
+struct MutationSnapshot {
+    security: Value,
+    evidence: std::vec::IntoIter<Vec<Value>>,
+}
+impl MutationSnapshot {
+    fn next(&mut self) -> Vec<Value> {
+        self.evidence.next().unwrap_or_default()
+    }
+    fn first(&mut self) -> Value {
+        self.next().into_iter().next().unwrap_or_default()
+    }
+}
 async fn mutation(
     a: &Auth,
     s: &Value,
     c: &Value,
     b: &Value,
-    us: &Value,
+    mut snapshot: MutationSnapshot,
     op: &str,
     id: &str,
 ) -> Result<(Value, Writes)> {
     let user = text(s, "user_id");
-    let version = number(us, "account_version") + 1;
+    let version = number(&snapshot.security, "account_version") + 1;
     ensure(
-        b["expectedVersion"] == us["account_version"],
+        b["expectedVersion"] == snapshot.security["account_version"],
         409,
         "VERSION_CONFLICT",
     )?;
     if op == "profile" {
         a.rate("account:profile", &user, 60, 60_000).await?;
-        let mut view = user_view(a, &user).await?;
+        let mut view = user_view_value(a, &user, &snapshot.first());
         if b.get("displayName").is_some() {
             view["displayName"] = name(&b["displayName"])
                 .map_err(|_| Failure {
@@ -371,7 +360,12 @@ async fn mutation(
         )?];
         return Ok((view, w));
     }
-    let p = proof(a, s, us, &text(b, "operationProof"), "OPERATION").await?;
+    let p = verify_proof(
+        snapshot.first(),
+        s,
+        &snapshot.security,
+        &text(b, "operationProof"),
+    )?;
     let mut writes = Vec::new();
     if op == "password" {
         writes.push(operation(
@@ -392,9 +386,14 @@ async fn mutation(
             writes,
         ));
     }
-    let (mut list, password_enabled) = methods(a, &user, c).await?;
+    let rows = snapshot.next();
+    let password_enabled = !snapshot.next().is_empty();
+    let mut list = method_views(a, &rows, c, password_enabled);
     let removed = if op != "bind" {
-        let existing = sensitive::binding(a, &user, id).await?;
+        let existing = rows.iter().find(|row| row["id"] == id).ok_or(Failure {
+            status: 404,
+            code: "NOT_FOUND",
+        })?;
         ensure(existing["type"] != "EMAIL", 403, "FORBIDDEN")?;
         list.retain(|m| m["bindingId"] != id);
         let table = if existing["type"] == "PHONE" {
@@ -413,7 +412,12 @@ async fn mutation(
         writes.push(operation(a, &p, "UNLINK_METHOD", &json!({"bindingId":id}))?);
         writes.extend(removed);
     } else {
-        let new = proof(a, s, us, &text(b, "newIdentityProof"), "NEW_IDENTITY").await?;
+        let new = verify_proof(
+            snapshot.first(),
+            s,
+            &snapshot.security,
+            &text(b, "newIdentityProof"),
+        )?;
         ensure(
             (op == "bind" && new["purpose"] == "BIND")
                 || (op == "replace" && new["purpose"] == "REPLACE" && new["binding_id"] == id),
@@ -518,16 +522,28 @@ async fn manage(a: &Auth, b: &Value, op: &str, target: &str) -> Result<Value> {
     let raw = a.header("Authorization");
     let digest = hash(sessions::bearer(&raw));
     let current_account = target.is_empty();
-    let security = a.s.statement(
-        &format!(
-            "SELECT account_version,identity_version,session_epoch FROM auth_user WHERE id={}",
-            sessions::ACCESS_USER_ID
-        ),
-        vec![digest.into()],
-    )?;
-    let (service, receipt, rows) = runner
-        .load(op, target, current_account, vec![security])
-        .await?;
+    let subject = sessions::ACCESS_USER_ID;
+    let prepared = |sql: &str| a.s.statement(sql, vec![digest.clone().into()]);
+    let mut queries = vec![prepared(&format!(
+        "SELECT account_version,identity_version,session_epoch,revoked_before_seq FROM auth_user WHERE id={subject}"
+    ))?];
+    if op == "profile" {
+        queries.push(prepared(&format!("{USER_VIEW}{subject}"))?);
+    } else {
+        queries.push(proof_lookup(a, &text(b, "operationProof"), "OPERATION")?);
+        if op != "password" {
+            queries.push(prepared(&methods_query(subject))?);
+            queries.push(prepared(&format!("{PASSWORD}{subject}"))?);
+            if op != "unlink" {
+                queries.push(proof_lookup(
+                    a,
+                    &text(b, "newIdentityProof"),
+                    "NEW_IDENTITY",
+                )?);
+            }
+        }
+    }
+    let (service, receipt, rows) = runner.load(op, target, current_account, queries).await?;
     let s = service.s;
     let c = service.c;
     let target = if current_account {
@@ -538,13 +554,14 @@ async fn manage(a: &Auth, b: &Value, op: &str, target: &str) -> Result<Value> {
     if let Some(result) = account_receipt(&receipt, &s, b)? {
         return Ok(result);
     }
-    let us = rows
-        .into_iter()
+    let mut evidence = rows.into_iter();
+    let us = evidence
         .next()
         .and_then(|rows| rows.into_iter().next())
         .ok_or_else(Failure::unavailable)?;
     runner.run(async {
-        let (result,mut writes) = mutation(a, &s, &c, b, &us, op, target).await?;
+        let snapshot = MutationSnapshot { security: us.clone(), evidence };
+        let (result,mut writes) = mutation(a, &s, &c, b, snapshot, op, target).await?;
         writes.insert(0,version_guard(a,&text(&s,"user_id"),&us)?);
         writes.insert(0,sessions::client_guard(a,&c)?);
         writes.insert(0,sessions::active_guard(a,&s)?);
@@ -562,20 +579,29 @@ async fn manage(a: &Auth, b: &Value, op: &str, target: &str) -> Result<Value> {
 async fn reset(a: &Auth, b: &Value) -> Result<Value> {
     shape("PasswordResetRequest", b)?;
     a.rate_ip("auth:password-reset", 60).await?;
-    let (t, c) = registration::transaction(a, &text(b, "transactionId")).await?;
+    let transaction_id = text(b, "transactionId");
+    let additional = vec![
+        a.s.statement("SELECT account_version,identity_version,session_epoch,revoked_before_seq FROM auth_user
+           WHERE id=(SELECT user_id FROM auth_product_transaction WHERE id=?)", vec![transaction_id.clone().into()])?,
+        a.s.statement("SELECT * FROM auth_identity_proof WHERE token_hash=? AND transaction_id=? AND kind='RESET' AND consumed_at IS NULL AND expires_at>?",
+            vec![hash(&text(b,"resetProof")).into(),transaction_id.clone().into(),now().into()])?,
+    ];
+    let (t, c, rows) = registration::transaction_with(a, &transaction_id, additional).await?;
     ensure(
         t["purpose"] == "PASSWORD_RESET" && t["status"] == "CONSUMED",
         401,
         "INVALID_CREDENTIALS",
     )?;
     let user = text(&t, "user_id");
-    let us = security(a, &user).await?;
-    let p=a.s.one("SELECT * FROM auth_identity_proof WHERE token_hash=? AND transaction_id=? AND kind='RESET' AND consumed_at IS NULL AND expires_at>?",vec![hash(&text(b,"resetProof")).into(),t["id"].clone(),now().into()]).await?;
+    let [us, p] = <[_; 2]>::try_from(rows)
+        .map_err(|_| Failure::unavailable())?
+        .map(|rows| rows.into_iter().next().unwrap_or_default());
     ensure(
         !p.is_null()
             && p["user_id"] == t["user_id"]
             && p["user_epoch"] == us["session_epoch"]
-            && p["identity_version"] == us["identity_version"],
+            && p["identity_version"] == us["identity_version"]
+            && number(&t, "created_seq") > number(&us, "revoked_before_seq"),
         401,
         "INVALID_CREDENTIALS",
     )?;

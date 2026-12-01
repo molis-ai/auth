@@ -73,7 +73,15 @@ pub(crate) async fn replay_leave(
     b: &Value,
     key: &str,
 ) -> Result<Option<Value>> {
-    let Some(result) = protocol::replay(s, action, b, key).await? else {
+    let result = protocol::replay(s, action, b, key).await?;
+    verify_leave_receipt(s, action, result).await
+}
+pub(crate) async fn verify_leave_receipt(
+    s: &Service<'_>,
+    action: &Action,
+    result: Option<Value>,
+) -> Result<Option<Value>> {
+    let Some(result) = result else {
         return Ok(None);
     };
     ensure(

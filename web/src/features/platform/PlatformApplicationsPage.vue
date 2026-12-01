@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 
-const PlatformClients = lazyComponent(() => import("./PlatformClients.vue"), { variant: "section", rows: 3 });
+const PlatformClients = lazyComponent(() => import("./PlatformClients.vue"), { variant: "clients", rows: 3 });
 const { client, run, submitWrite, submitBusyWrite, mutate, discard, expireAccount, expireWithToast } = useAccountContext();
 const props = defineProps<{
   capabilities: string[];
@@ -24,6 +24,7 @@ interface Application {
 
 const applications = ref<Application[]>([]);
 const selectedApplication = ref<Application>();
+const lifetime = new AbortController();
 const applicationClientCounts = ref(new Map<string, number>());
 const createApplicationDialog = ref<HTMLDialogElement>();
 const createApplicationError = ref("");
@@ -48,12 +49,13 @@ onMounted(() => {
   selectedApplication.value = undefined;
   void run(async () => {
     applicationClientCounts.value.clear();
-    applications.value = await readPages<Application>(client, "/platform/applications");
+    applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal);
     if (!selectedApplication.value && applications.value[0]) openApplication(applications.value[0]);
   });
 });
 
 onBeforeUnmount(() => {
+  lifetime.abort();
   selectedApplication.value = undefined;
   createApplicationDialog.value?.close();
 });
@@ -89,7 +91,7 @@ async function createApplication() {
         createApplicationDialog.value?.close();
         openApplication(created);
       },
-      after: async () => { applications.value = await readPages<Application>(client, "/platform/applications"); },
+      after: async () => { applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal); },
     });
   } catch (error) {
     if (error instanceof AuthError && error.code === "CANCELLED") return;
@@ -98,9 +100,9 @@ async function createApplication() {
 }
 function editApplication() {
   const application = selectedApplication.value;
-  if (!application) return;
+  if (!application || !appName.value.trim()) return;
   return mutate<Application>("/platform/applications/" + application.applicationId, {
-    name: appName.value, status: appStatus.value, expectedVersion: application.version,
+    name: appName.value.trim(), status: appStatus.value, expectedVersion: application.version,
   }, {
     method: "PATCH",
     action: "edit-application",
@@ -111,7 +113,7 @@ function editApplication() {
       openApplication(saved);
     },
     after: async saved => {
-      applications.value = await readPages<Application>(client, "/platform/applications");
+      applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal);
       const latest = applications.value.find(a => a.applicationId === saved.applicationId);
       if (latest && selectedApplication.value?.applicationId === saved.applicationId &&
         selectedApplication.value.version === saved.version &&
@@ -152,17 +154,19 @@ function editApplication() {
               <span class="app-rail-sub">
                 {{ can('CLIENT_READ') && applicationClientCounts.has(application.applicationId)
                   ? applicationClientCounts.get(application.applicationId) + ' 个客户端'
-                  : application.status }}
+                  : application.status === 'ACTIVE' ? '正常' : '已停用' }}
               </span>
             </span>
           </button>
-          <LoadingSkeleton v-if="busy && !applications.length" variant="list" :rows="3" label="正在读取应用…" />
+          <LoadingSkeleton v-if="busy && !applications.length" class="sk-directory" variant="list" :rows="3" label="正在读取应用…" />
           <p v-else-if="applicationSearch.trim() && !filteredApplications.length" class="app-list-hint">没有匹配的应用</p>
         </div>
       </aside>
 
       <div class="applications-detail">
-        <LoadingSkeleton v-if="!selectedApplication && busy" variant="applications-detail" label="正在读取应用详情…" />
+        <div v-if="!selectedApplication && busy" class="applications-detail-inner">
+          <LoadingSkeleton variant="applications-detail" label="正在读取应用详情…" />
+        </div>
         <p v-else-if="!selectedApplication" class="app-list-hint">暂无可管理的应用</p>
         <div v-if="selectedApplication" class="applications-detail-inner">
           <header class="app-page-head">
@@ -172,7 +176,7 @@ function editApplication() {
                 <div class="app-head-row">
                   <h2>{{ selectedApplication.name }}</h2>
                   <span class="app-status-pill" :class="selectedApplication.status === 'ACTIVE' ? 'is-active' : 'is-disabled'">
-                    <i class="app-status-dot" aria-hidden="true"></i>{{ selectedApplication.status }}
+                    <i class="app-status-dot" aria-hidden="true"></i>{{ selectedApplication.status === "ACTIVE" ? "正常" : "已停用" }}
                   </span>
                 </div>
                 <p class="app-head-meta">
@@ -203,11 +207,11 @@ function editApplication() {
               <label class="app-field app-status-field">
                 状态
                 <select v-model="appStatus" :disabled="busy" aria-label="应用状态">
-                  <option>ACTIVE</option>
-                  <option>DISABLED</option>
+                  <option value="ACTIVE">正常</option>
+                  <option value="DISABLED">已停用</option>
                 </select>
               </label>
-              <button type="submit" class="app-button is-primary" :disabled="busy || (appName === selectedApplication.name && appStatus === selectedApplication.status)">保存应用</button>
+              <button type="submit" class="app-button is-primary" :disabled="busy || !appName.trim() || (appName.trim() === selectedApplication.name && appStatus === selectedApplication.status)">保存应用</button>
             </form>
           </section>
 

@@ -2,6 +2,7 @@ import { dateFormatter as sharedDateFormatter } from "../../shared/format/date.t
 import { toRefs } from "vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
+import { useAccountContext } from "../../shared/api/account-context.ts";
 import type {
   BillingBalance, BillingInterval, BillingLedgerEntry, BillingOrder, BillingPlan,
   BillingSeatsSummary, BillingSubscription, CreateBillingOrder,
@@ -22,6 +23,7 @@ export type Props = {
   canReadOrders: boolean;
   canManageOrders: boolean;
   tenantDisabled?: boolean;
+  membersPage?: { items: { userId: string; displayName: string; email: string | null; role: string; status: string }[]; nextCursor: string | null };
 };
 export type Events = {
   expired: [error: AuthError];
@@ -31,7 +33,12 @@ export type Events = {
 };
 type Emit = EmitFor<Events>;
 
+const credits = new Intl.NumberFormat("zh-CN");
+const signedCredits = new Intl.NumberFormat("zh-CN", { signDisplay: "exceptZero" });
+const currencies = new Map<string, { format: Intl.NumberFormat; minorUnits: number }>();
+
 export function useBillingSubject(props: Props, emit: Emit) {
+  const { notify, clearToast } = useAccountContext();
   const ownerKind = props.tenantId === undefined ? "USER" : "TENANT";
   const ownerId = props.tenantId ?? props.viewerId;
   const query = new URLSearchParams({ product: "WORK", ownerKind, ownerId });
@@ -64,22 +71,22 @@ export function useBillingSubject(props: Props, emit: Emit) {
 
   type Section = "subscription" | "balance" | "catalog" | "orders" | "ledger" | "seats";
   const loading = reactive(new Set<Section>());
+  const initialLoading = ref(true);
+  let balanceRead = Promise.resolve();
+  let ledgerLoaded = false;
   const errors = reactive<Partial<Record<Section, { message: string; code?: string; retry: () => void }>>>({});
   const accessError = ref("");
   const panelError = computed(() => {
     if (accessError.value) return accessError.value;
     const outage = errors.subscription;
-    const sections: Section[] = ["subscription", "balance", "ledger"];
+    const sections: Section[] = ["subscription", "balance", activeHistoryTab.value];
     if (!props.tenantDisabled) sections.push("catalog");
-    if (canReadOrders.value) sections.push("orders");
     return outage && (outage.code === "BILLING_UNAVAILABLE" || outage.code === "AUTH_UNAVAILABLE") &&
       sections.every(section => errors[section]?.code === outage.code) ? outage.message : "";
   });
   const saving = ref(false);
   const openingOrder = ref("");
   const actionError = ref("");
-  const notice = ref("");
-  const seatNotice = ref("");
   const seatError = ref("");
   const dialog = ref<HTMLDialogElement>();
   const confirmation = shallowRef<{ action: "mock-pay" | "refund"; order: BillingOrder; planName: string }>();
@@ -177,15 +184,12 @@ export function useBillingSubject(props: Props, emit: Emit) {
     const parts = Object.fromEntries(dateTime.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
     return parts.timeZoneName === "GMT" ? "UTC+00:00" : parts.timeZoneName.replace("GMT", "UTC");
   })();
-  const credits = new Intl.NumberFormat("zh-CN");
-  const signedCredits = new Intl.NumberFormat("zh-CN", { signDisplay: "exceptZero" });
 
   function localTime(timestamp: number) {
     const parts = Object.fromEntries(dateTime.formatToParts(timestamp).map(({ type, value }) => [type, value]));
     const offset = parts.timeZoneName === "GMT" ? "UTC+00:00" : parts.timeZoneName.replace("GMT", "UTC");
     return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}（${viewerZone}，${offset}）`;
   }
-  const currencies = new Map<string, { format: Intl.NumberFormat; minorUnits: number }>();
   function money(minor: number, currency: string) {
     let entry = currencies.get(currency);
     if (!entry) {
@@ -216,17 +220,17 @@ export function useBillingSubject(props: Props, emit: Emit) {
   function ledgerHeadlineDelta(entry: BillingLedgerEntry): { text: string; tone: "pos" | "neg" | "muted" } {
     if (entry.deltaAvailable !== 0) {
       return {
-        text: `${signedCredits.format(entry.deltaAvailable)} Credit`,
+        text: `${signedCredits.format(entry.deltaAvailable)} 积分`,
         tone: entry.deltaAvailable > 0 ? "pos" : entry.kind === "EXPIRE" ? "muted" : "neg",
       };
     }
     if (entry.deltaConsumed !== 0) {
-      return { text: `${signedCredits.format(-entry.deltaConsumed)} Credit`, tone: "neg" };
+      return { text: `${signedCredits.format(-entry.deltaConsumed)} 积分`, tone: "neg" };
     }
     if (entry.deltaExpired !== 0) {
-      return { text: `${signedCredits.format(-entry.deltaExpired)} Credit`, tone: "muted" };
+      return { text: `${signedCredits.format(-entry.deltaExpired)} 积分`, tone: "muted" };
     }
-    return { text: "0 Credit", tone: "muted" };
+    return { text: "0 积分", tone: "muted" };
   }
   function message(error: unknown) {
     return (error instanceof AuthError && billingErrors[error.code]) || accountErrorMessage(error);
@@ -243,6 +247,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     seats.value = undefined;
     orders.clear();
     ledger.clear();
+    ledgerLoaded = false;
   }
   function accessChanged(error: unknown, fromOrder: boolean, subjectRead: boolean) {
     if (!(error instanceof AuthError)) return false;
@@ -256,7 +261,6 @@ export function useBillingSubject(props: Props, emit: Emit) {
       teamOrdersDenied.value = true;
       closeConfirmation();
       actionError.value = "";
-      notice.value = "";
       emit("orderAccessDenied");
       void refresh();
       return true;
@@ -266,7 +270,6 @@ export function useBillingSubject(props: Props, emit: Emit) {
       resetReads();
       closeConfirmation();
       actionError.value = "";
-      notice.value = "";
       accessError.value = message(error);
       if (error.code === "TENANT_DISABLED") emit("revalidateTenant");
       return true;
@@ -330,7 +333,10 @@ export function useBillingSubject(props: Props, emit: Emit) {
     return read("orders", () => orders.first(path("/orders")));
   }
   function loadLedger() {
-    return read("ledger", () => ledger.first(path("/credits/ledger")));
+    const signal = readScope.signal;
+    return read("ledger", async () => {
+      if (await ledger.first(path("/credits/ledger")) && !signal.aborted) ledgerLoaded = true;
+    });
   }
   function refreshFromControl() {
     props.client.invalidateReads("/billing/catalog/plans");
@@ -350,11 +356,21 @@ export function useBillingSubject(props: Props, emit: Emit) {
     if (canReadOrders.value) reads.push(loadOrders());
     if (ownerKind === "TENANT") reads.push(loadSeats());
     // Active balance reads synchronize due Credit periods before ledger reads the corresponding entries.
-    await loadBalance();
-    if (!signal.aborted) await loadLedger();
+    balanceRead = loadBalance();
+    reads.push(balanceRead);
+    if (activeHistoryTab.value === "ledger") reads.push(loadActiveLedger(signal));
     await Promise.all(reads);
+    if (!signal.aborted) initialLoading.value = false;
   }
 
+  async function loadActiveLedger(signal = readScope.signal) {
+    await balanceRead;
+    if (!signal.aborted && activeHistoryTab.value === "ledger" && !ledgerLoaded && !loading.has("ledger")) await loadLedger();
+  }
+  watch(activeHistoryTab, tab => {
+    if (tab === "ledger" && !ledgerLoaded && !errors.ledger)
+      void loadActiveLedger();
+  });
   let orderExpiryTimer: ReturnType<typeof setTimeout> | undefined;
   const maxTimeoutMs = 2 ** 31 - 1;
   function scheduleOrderExpiry(deadline: number) {
@@ -395,7 +411,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     if (!canManage.value || saving.value || openingOrder.value) return;
     openingOrder.value = orderId;
     actionError.value = "";
-    notice.value = "";
+    clearToast();
     const signal = readScope.signal;
     try {
       const order = await props.client.request<BillingOrder>(
@@ -422,7 +438,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     if (!canManage.value || saving.value || openingOrder.value || accessError.value) return;
     saving.value = true;
     actionError.value = "";
-    notice.value = "";
+    clearToast();
     const signal = lifetime.signal;
     try {
       const order = await submissions.send(resource, "POST", resource, body,
@@ -452,12 +468,12 @@ export function useBillingSubject(props: Props, emit: Emit) {
     const signal = lifetime.signal;
     saving.value = true;
     seatError.value = "";
-    seatNotice.value = "";
+    clearToast();
     try {
       await submissions.send(resource, "POST", resource, body,
         key => props.client.request(resource, body, "POST", key, signal));
       if (signal.aborted || !canManage.value) return false;
-      seatNotice.value = action === "assign" ? "席位已分配" : "席位已回收";
+      notify(action === "assign" ? "席位已分配" : "席位已回收");
       await loadSeats();
       return true;
     } catch (error) {
@@ -474,7 +490,6 @@ export function useBillingSubject(props: Props, emit: Emit) {
     if (!subscription.value || hasFuturePeriod.value || !quote.value) return;
     const input: CreateBillingOrder = { planId: quote.value.planId, interval: interval.value, billingTimeZone: viewerZone };
     void write(path("/orders"), input, order => {
-      notice.value = "订单已创建";
       historyTab.value = "orders";
       orderFilter.value = "ALL";
       showConfirmation("mock-pay", order);
@@ -486,7 +501,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     const { action, order } = pending;
     void write(path(`/orders/${encodeURIComponent(order.id)}/${action}`), {}, updated => {
       closeConfirmation();
-      notice.value = orderLabels[updated.status];
+      notify(orderLabels[updated.status]);
     });
   }
 
@@ -500,7 +515,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, refreshFromControl, notice, actionError, confirmation, canReadOrders, canManage, seats, seatError, seatNotice, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

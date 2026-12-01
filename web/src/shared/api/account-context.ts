@@ -13,6 +13,8 @@ interface AccountContext {
   run: (task: () => Promise<void>) => Promise<void>;
   expireAccount: (error: unknown) => boolean;
   expireWithToast: (error: unknown) => void;
+  notify: (message: string) => void;
+  clearToast: () => void;
 }
 
 const accountContext: InjectionKey<AccountContext> = Symbol("accountContext");

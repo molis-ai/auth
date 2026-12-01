@@ -3,7 +3,6 @@ import { AccountClient, AuthError, type AccountView } from "../shared/api/accoun
 import { accountErrorMessage } from "../shared/api/errors.ts";
 import { IdempotentSubmit, refreshAfterWrite, type WriteOptions } from "../shared/api/idempotent-submit.ts";
 import type { AuthCompletion } from "../features/auth-entry/auth-flow.ts";
-import { rememberEmail } from "../features/auth-entry/entry-preferences.ts";
 import type { LoginMethod } from "../features/account/login-method.ts";
 
 export function useAccountSession(
@@ -200,7 +199,7 @@ export function useAccountSession(
         if (scope !== accountGeneration.value) throw new AuthError("CANCELLED");
         refreshIssues.delete(action);
         committed?.(result);
-        showToast(success);
+        if (success !== false) showToast(success);
       },
       async result => {
         if (scope !== accountGeneration.value) throw new AuthError("CANCELLED");
@@ -250,7 +249,6 @@ export function useAccountSession(
         endingSession.value = false;
       }
       clearAccount();
-      rememberEmail("");
       sessionChanges?.postMessage('changed');
       if (result.remoteRevocation === "CONFIRMED") {
         clearToast();

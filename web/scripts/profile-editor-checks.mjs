@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {tabTo} from './console-interaction-checks.mjs';
 // PROFILE-01/02: profile display with inline editing; drawer removed by user request.
 export async function profileEditorChecks({page,click,db,evidence,root}) {
   const drawer="Boolean(document.querySelector('.profile-drawer'))";
@@ -30,7 +31,7 @@ export async function profileEditorChecks({page,click,db,evidence,root}) {
   await page.command('Network.emulateNetworkConditions',{offline:false,latency:700,downloadThroughput:-1,uploadThroughput:-1});
   await page.fill(inline,'行内昵称');
   await page.evaluate("document.querySelector('input[aria-label=修改昵称]').blur()");
-  await page.wait("document.querySelector('.profile-name-status')?.textContent==='正在保存...'");
+  await page.wait("document.querySelector('.profile-name-status')?.textContent==='正在保存…'");
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=修改昵称]').readOnly"),true);
   await page.screenshot(join(evidence,'profile-name-saving.png'));
   await page.command('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
@@ -39,6 +40,7 @@ export async function profileEditorChecks({page,click,db,evidence,root}) {
   await beginName();await page.fill(inline,'QA 昵称');
   await page.evaluate("document.querySelector('input[aria-label=修改昵称]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
   await page.wait("!document.querySelector('input[aria-label=修改昵称]') && document.querySelector('.profile-identity h2').textContent==='QA 昵称'");
+  await page.wait("document.querySelector('.account-toast > span')?.textContent === '已保存昵称'");
   console.log('PASS PROFILE-05 inline nickname cancel, empty validation, blur/Enter save');
   for(const width of [1440,390]) {
     await page.viewport(width,900);await page.screenshot(join(evidence,'profile-'+width+'.png'));
@@ -65,6 +67,8 @@ export async function profileEditorChecks({page,click,db,evidence,root}) {
   const {nodeId:directInput}=await page.command('DOM.querySelector',{nodeId:directDom.nodeId,selector:'.profile-direct-file'});
   await page.command('DOM.setFileInputFiles',{nodeId:directInput,files:[join(root,'web/src/assets/molis-logo.png')]});
   await page.wait("Boolean(document.querySelector('.avatar-crop-dialog[open] .avatar-crop-stage'))");
+  await tabTo(page, '.avatar-crop-stage');
+  console.log('PASS Layer 5 avatar cropping canvas is keyboard reachable with visible focus');
   assert.equal(await page.evaluate(cropperLoaded), true);
   assert.equal(await page.evaluate("Boolean(document.querySelector('.profile-identity img'))"),false);
   assert.equal(await page.evaluate(drawer),false);
@@ -111,6 +115,7 @@ export async function profileEditorChecks({page,click,db,evidence,root}) {
   assert.equal(await page.evaluate("document.querySelector('.profile-identity h2').textContent"),'QA 昵称');
   const saved=(await db.prepare("SELECT avatar_data FROM auth_user WHERE display_name='QA 昵称'").first()).avatar_data;
   const png=Buffer.from(saved.split(',')[1],'base64');assert.ok(png.length<=100000);assert.ok(png.readUInt32BE(16)<=256);assert.equal(png.readUInt32BE(16),png.readUInt32BE(20));
+  await page.wait("document.querySelector('.account-toast > span')?.textContent === '已更新头像'");
   console.log('PASS PROFILE-04 crop preview/cancel, zoom/position, square PNG export, direct avatar save');
   console.log('PASS PROFILE-01/02 display at 1440/390, no redundant drawer, avatar validation and crop cancellation');
 }

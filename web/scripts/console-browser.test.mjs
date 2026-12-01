@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import policy from "../../contracts/unified-account/policy.json" with { type: "json" };
 import { bootstrapPlatform } from "../../worker/scripts/platform-bootstrap.mjs";
+import { measureConsoleRoutes, startConsoleBillingRuntime } from "./console-performance-matrix.mjs";
+import { assertStateHover, assertVisibleFocus, pressKey, tabTo } from "./console-interaction-checks.mjs";
 import { authenticatedLoginEntryCheck, loginEntryChecks, loginEntryFixtures } from "./login-entry-checks.mjs";
 const workRoot = process.env.MOLIS_WORK_SOURCE;
 assert.ok(
@@ -28,6 +30,7 @@ import {
   initializeLocalRuntime,
 } from "../../worker/scripts/local-runtime.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const billingSource = process.env.AUTH_PERF_MATRIX === "1" ? process.env.MOLIS_BILLING_SOURCE : undefined;
 const evidence = process.env.AUTH_BROWSER_EVIDENCE_DIR
   ? resolve(process.env.AUTH_BROWSER_EVIDENCE_DIR)
   : mkdtempSync(join(tmpdir(), "auth-console-browser-evidence-"));
@@ -76,25 +79,34 @@ const server = http.createServer(async (req, res) => {
 try {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   origin = "http://127.0.0.1:" + server.address().port;
-  proxy = await getRustProxy(
-    {
+  const authBindings = {
       AUTH_ORIGIN: origin,
-      MOLIS_ENVIRONMENT: "dev",
+      MOLIS_ENVIRONMENT: billingSource ? "test" : "dev",
       PROVIDER_STATE_KEY: randomBytes(32).toString("base64url"),
       AUTH_WEB_CLIENT_ID: "molis-auth-web-local",
       AUTH_WEB_SESSION_KEY: randomBytes(32).toString("base64url"),
       UNIFIED_ACCOUNT_CONFIG: JSON.stringify({
         environmentId: "unified-local",
-        kind: "LOCAL",
+        kind: billingSource ? "TEST" : "LOCAL",
         authOrigin: origin,
         providerMode: "MOCK",
         deliveryMode: "MOCK",
       }),
-    },
-    undefined,
-    undefined,
-    { assetsDirectory: join(root, "web/dist") },
-  );
+  };
+  proxy = billingSource
+    ? await startConsoleBillingRuntime({
+        authRoot: root, billingRoot: resolve(billingSource),
+        authBindings: {
+          ...authBindings,
+          MOLIS_INTERNAL_SECRET: randomBytes(32).toString("base64url"),
+          TENANT_CREATION_POLICY: "SELF_SERVICE",
+          AUTH_TEST_ADMISSION: JSON.stringify({
+            emails: ["entry-union@example.test", "countdown@example.test"],
+            phones: ["+8613800000999", "+8613800000888", "+8613800000889"],
+          }),
+        },
+      })
+    : await getRustProxy(authBindings, undefined, undefined, { assetsDirectory: join(root, "web/dist") });
   await initializeLocalRuntime(proxy);
   // ENTRY-04: an alias document redirects before login; cross-origin writes remain denied.
   const alias = origin.replace('127.0.0.1', 'localhost');
@@ -106,8 +118,8 @@ try {
 
   const db = proxy.env.DB;
   await db
-    .prepare("UPDATE auth_environment SET auth_origin=?")
-    .bind(origin)
+    .prepare("UPDATE auth_environment SET auth_origin=?,kind=?")
+    .bind(origin, billingSource ? "TEST" : "LOCAL")
     .run();
   await db
     .prepare("UPDATE auth_client SET redirects=?")
@@ -125,7 +137,7 @@ try {
   await loginEntryChecks({ page, origin, fixtures: entryFixtures, evidence });
   await page.command("Page.addScriptToEvaluateOnNewDocument", {source: `{
     const original = window.fetch;
-    const trace = window.__authPerformance = {requests: [], gates: {}, holdNext: []};
+    const trace = window.__authPerformance = {requests: [], gates: {}, holdNext: [], failNext: []};
     const firstDocument = location.search === '?check=startup-failure';
     const authenticatedProbe = location.search === '?check=authenticated-startup';
     const logoutProbe = location.search === '?check=logout-activity';
@@ -150,6 +162,12 @@ try {
       if (firstDocument && path === '/session' && trace.requests.length === 1) {
         await hold('startup', options?.signal);
         return Response.json({error: {code: 'AUTH_UNAVAILABLE'}}, {status: 503});
+      }
+      const failed = entry.method === 'GET' ? trace.failNext.indexOf(path) : -1;
+      if (failed !== -1) {
+        trace.failNext.splice(failed, 1);
+        entry.status = 503;
+        return Response.json({ error: { code: 'AUTH_UNAVAILABLE' } }, { status: 503 });
       }
       const scheduled = entry.method === 'GET' ? trace.holdNext.indexOf(path) : -1;
       if (scheduled !== -1) trace.holdNext.splice(scheduled, 1);
@@ -177,12 +195,12 @@ try {
   await page.click(".session-startup button");
   const click = async (text) => {
     if(text.startsWith('绑定') && text !== '绑定') await click('登录方式');
-    if(['退出登录','切换账号'].includes(text)) await page.click('[aria-label="账号菜单"]');
+    if(text === '退出登录') await page.click('[aria-label="账号菜单"]');
     await page.wait(
-      `Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length)`,
+      `Array.from(document.querySelectorAll('button')).some(b=>(b.getAttribute('aria-label') ?? b.textContent.trim())===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length)`,
     );
     await page.evaluate(
-      `{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length);if(!b)throw Error('Missing '+${JSON.stringify(text)});document.querySelectorAll('[data-qa-click]').forEach(b=>b.removeAttribute('data-qa-click'));b.dataset.qaClick='';}`,
+      `{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label') ?? b.textContent.trim())===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length);if(!b)throw Error('Missing '+${JSON.stringify(text)});document.querySelectorAll('[data-qa-click]').forEach(b=>b.removeAttribute('data-qa-click'));b.dataset.qaClick='';}`,
     );
     await page.click("[data-qa-click]");
   };
@@ -195,12 +213,12 @@ try {
     await page.fill("[data-qa-input]", value);
   };
   const clickRow = async (marker, text) => {
-    const match = `Array.from(document.querySelectorAll('.console-row')).find(r=>r.textContent.includes(${JSON.stringify(marker)}))`;
+    const match = `Array.from(document.querySelectorAll('.console-row,.pending-item')).find(r=>r.textContent.includes(${JSON.stringify(marker)}))`;
     await page.wait(
-      `Array.from((${match})?.querySelectorAll('button')??[]).some(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length)`,
+      `Array.from((${match})?.querySelectorAll('button')??[]).some(b=>(b.getAttribute('aria-label') ?? b.textContent.trim())===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length)`,
     );
     await page.evaluate(
-      `{const row=${match};const button=Array.from(row.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length);document.querySelectorAll('[data-qa-click]').forEach(e=>e.removeAttribute('data-qa-click'));button.dataset.qaClick='';}`,
+      `{const row=${match};const button=Array.from(row.querySelectorAll('button')).find(b=>(b.getAttribute('aria-label') ?? b.textContent.trim())===${JSON.stringify(text)}&&!b.disabled&&b.getClientRects().length);document.querySelectorAll('[data-qa-click]').forEach(e=>e.removeAttribute('data-qa-click'));button.dataset.qaClick='';}`,
     );
     await page.click("[data-qa-click]");
   };
@@ -312,7 +330,7 @@ try {
   const membersCte = "WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n+1 FROM numbers WHERE n<12)";
   await db.batch([
     db.prepare(membersCte + " INSERT INTO auth_user(id,display_name,status,created_at,updated_at) SELECT 'qa-page-user-'||n,'QA 成员 '||n,'ACTIVE',0,0 FROM numbers"),
-    db.prepare(membersCte + " INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) SELECT 'qa-page-member-'||n,?,'qa-page-user-'||n,'MEMBER','ACTIVE',0 FROM numbers").bind(testTenant.id),
+    db.prepare(membersCte + " INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) SELECT 'qa-page-member-'||n,?,'qa-page-user-'||n,CASE WHEN n=12 THEN 'ADMIN' ELSE 'MEMBER' END,'ACTIVE',0 FROM numbers").bind(testTenant.id),
   ]);
   await click("个人资料");
   memberReads.length = 0;
@@ -321,7 +339,12 @@ try {
   await click("团队");
   await page.wait("Boolean(window.__authPerformance.gates['/tenants'])");
   assert.equal(memberReads.length, 0, 'members wait for the tenant directory response');
+  const initialMembersPath = '/tenants/' + testTenant.id + '/members';
+  await page.evaluate(`window.__authPerformance.holdNext.push(${JSON.stringify(initialMembersPath)})`);
   await page.evaluate("window.__authPerformance.gates['/tenants']()");
+  await page.wait(`Boolean(window.__authPerformance.gates[${JSON.stringify(initialMembersPath)}] && document.querySelector('.tm-table-wrap tbody tr[data-collection-status]'))`);
+  await assertStateHover(page, '.tm-table-wrap tbody tr[data-collection-status]', 'status');
+  await page.evaluate(`window.__authPerformance.gates[${JSON.stringify(initialMembersPath)}]()`);
   await page.wait("!document.querySelector('[aria-label=下一页]')?.disabled && document.querySelectorAll('.tm-table-wrap tbody tr').length===10");
   assert.equal(memberReads.length, 1);
   assert.equal(memberReads[0].get("limit"), "10");
@@ -371,6 +394,37 @@ try {
   await page.wait("document.querySelector('.tm-page-size-trigger')?.textContent.trim() === '每页 10 人' && document.querySelectorAll('.tm-table-wrap tbody tr').length === 10");
   assert.equal(memberReads.at(-1).get("limit"), "10");
   console.log("PASS team pagination keeps controls visible on a single page and works on desktop and mobile");
+  await page.fill('input[aria-label="搜索本页名称或邮箱"]', '不存在的成员验收样本');
+  await page.wait("Boolean(document.querySelector('.tm-table-wrap tbody tr[data-collection-status] .tm-empty'))");
+  await assertStateHover(page, '.tm-table-wrap tbody tr[data-collection-status]', 'status');
+  await click("清除筛选");
+  console.log("PASS Layer 5 member skeleton and empty rows stay neutral on hover");
+  await page.click(".tm-filter-pill:nth-of-type(3)");
+  await page.wait("document.querySelectorAll('.tm-table-wrap tbody tr').length === 1 && Boolean(document.querySelector('.tm-more-trigger'))");
+  await page.click(".tm-more-trigger");
+  const memberMenu = await page.evaluate(`(() => {
+    const menu = document.querySelector("body > .tm-more-menu");
+    const action = menu.querySelector("button");
+    const bounds = menu.getBoundingClientRect();
+    const button = action.getBoundingClientRect();
+    return bounds.x >= 0 && bounds.y >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight
+      && action.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2));
+  })()`);
+  assert.ok(memberMenu, "the one-row member menu paints outside its scrolling table");
+  await page.screenshot(join(evidence, "team-single-row-menu.png"));
+  await page.viewport(1280, 800);
+  await page.wait(`(() => {
+    const menu = document.querySelector('.tm-more-menu')?.getBoundingClientRect();
+    const trigger = document.querySelector('.tm-more-trigger').getBoundingClientRect();
+    return menu && Math.abs(menu.right - trigger.right) <= 8
+      && Math.abs(menu.top - trigger.bottom - 4) <= 1;
+  })()`);
+  await page.viewport(1440, 900);
+  await page.command("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await page.command("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await page.wait("!document.querySelector('.tm-more-menu') && document.activeElement.matches('.tm-more-trigger')");
+  await page.click(".tm-filter-pill:first-of-type");
+  console.log("PASS single-row member menu remains visible and returns focus on Escape");
   await click("＋ 邀请成员");
   assert.equal(await page.evaluate("document.querySelector('.tm-dialog[open] select')?.value"), "EMAIL");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.tm-dialog[open] select option')].map(option => option.value)"), ["EMAIL", "PHONE"]);
@@ -437,9 +491,12 @@ try {
   await db.prepare("UPDATE auth_tenant SET name=? WHERE id=?").bind('QA 刷新后的团队', testTenant.id).run();
   await click("待处理");
   await page.wait("document.querySelectorAll('.pending-item.is-info').length === 1");
+  await assertStateHover(page, '.pending-item.is-urgent', 'urgent');
+  console.log("PASS Layer 5 urgent invitation keeps its orange stripe");
   assert.equal(await page.evaluate("document.querySelector('.console-tabs [aria-current=page]')?.textContent"), "待处理");
   await clickRow("账号邀请", "接受");
   await page.wait("document.querySelector('.pending-empty')?.textContent.trim() === '暂无待处理事项'");
+  await page.wait("document.querySelector('.account-toast')?.textContent.includes('已接受团队邀请')");
   await click("团队");
   await page.wait("document.querySelector('.tm-heading h2')?.textContent === 'QA 刷新后的团队' && document.querySelector('[aria-current=true] .tenant-choice-name')?.textContent === 'QA 刷新后的团队'");
   await page.wait("document.querySelector('.tm-table-wrap .tm-self')?.textContent === '（我）'");
@@ -469,22 +526,54 @@ try {
   await page.evaluate(`window.__authPerformance.gates[${JSON.stringify(memberPath)}]()`);
   await page.wait("[...document.querySelectorAll('.tm-table-wrap tbody tr')].some(row => row.querySelector('strong')?.textContent === 'QA 成员 1' && row.cells[2].textContent === '管理员')");
   const transferId = "qa-team-name-transfer";
-  await db.prepare("INSERT INTO auth_ownership_transfer(id,tenant_id,from_membership_id,to_membership_id,status,created_at,expires_at) VALUES (?,?,?,?,'PENDING',?,?)")
-    .bind(transferId, testTenant.id, tenantOwner.id, "qa-page-member-1", invitedAt, invitedAt + 600_000).run();
+  const insertTransfer = db.prepare("INSERT INTO auth_ownership_transfer(id,tenant_id,from_membership_id,to_membership_id,status,created_at,expires_at) VALUES (?,?,?,?,'PENDING',?,?)");
+  await db.batch([
+    insertTransfer.bind(transferId, testTenant.id, tenantOwner.id, "qa-page-member-1", invitedAt, invitedAt + 600_000),
+    invite.bind("qa-declined-invitation", testTenant.id, tenantOwner.user_id, tenantOwner.id, invitedAt, invitedAt + 600_000),
+  ]);
   await click("待处理");
-  await page.wait("document.querySelector('.pending-item.is-warn .pending-item-text')?.textContent.trim() === '「QA 刷新后的团队」的所有权交接'");
+  await page.wait("document.querySelector('.pending-item.is-warn .pending-item-text')?.textContent.trim() === '「QA 刷新后的团队」的所有权移交'");
   for (const width of [1440, 390]) {
     await page.viewport(width, 900);
     assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'));
     await page.screenshot(join(evidence, 'pending-' + width + '.png'));
   }
   await page.viewport(1440, 900);
-  await clickRow("「QA 刷新后的团队」的所有权交接", "取消交接");
+  await clickRow("账号邀请", "拒绝");
+  await page.wait("document.querySelector('.account-toast > span')?.textContent === '已拒绝团队邀请'");
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.pending-handled-bar'))"), false);
+  assert.equal((await db.prepare("SELECT status FROM auth_tenant_invitation WHERE id='qa-declined-invitation'").first()).status, "DECLINED");
+  await page.click(".account-toast-close");
+  await clickRow("「QA 刷新后的团队」的所有权移交", "取消移交");
   await page.wait("document.querySelector('.pending-empty')?.textContent.trim() === '暂无待处理事项'");
+  await page.wait("document.querySelector('.account-toast > span')?.textContent === '已取消所有权移交'");
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.pending-handled-bar'))"), false);
+  await page.click(".account-toast-close");
   assert.equal((await db.prepare("SELECT status FROM auth_ownership_transfer WHERE id=?").bind(transferId).first()).status, "CANCELLED");
+
+  const incomingTeam = "qa-incoming-transfer-team";
+  const incomingTransfer = "qa-incoming-transfer";
+  const insertMembership = db.prepare("INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES (?,?,?,?,'ACTIVE',?)");
   await db.batch([
-    db.prepare("DELETE FROM auth_ownership_transfer WHERE id=?").bind(transferId),
-    db.prepare("DELETE FROM auth_tenant_invitation WHERE id IN ('qa-current-invitation','qa-other-invitation')"),
+    db.prepare("INSERT INTO auth_tenant(id,name,created_at,status,managed_by,managed_at,updated_at) VALUES (?,?,?,'ACTIVE',?,?,?)")
+      .bind(incomingTeam, "QA 接收交接团队", invitedAt, "qa-page-user-1", invitedAt, invitedAt),
+    insertMembership.bind("qa-incoming-owner", incomingTeam, "qa-page-user-1", "OWNER", invitedAt),
+    insertMembership.bind("qa-incoming-recipient", incomingTeam, tenantOwner.user_id, "MEMBER", invitedAt),
+    insertTransfer.bind(incomingTransfer, incomingTeam, "qa-incoming-owner", "qa-incoming-recipient", invitedAt, invitedAt + 600_000),
+  ]);
+  await click("刷新检查");
+  await clickRow("「QA 接收交接团队」的所有权移交", "接受移交");
+  await click("确认接受移交");
+  await page.wait("document.querySelector('.account-toast')?.textContent.includes('你现在是该团队所有者')");
+  assert.equal((await db.prepare("SELECT status FROM auth_ownership_transfer WHERE id=?").bind(incomingTransfer).first()).status, "ACCEPTED");
+  await page.click(".account-toast-close");
+  await page.wait("!document.querySelector('.account-toast')");
+  await db.batch([
+    db.prepare("DELETE FROM auth_ownership_transfer WHERE id IN (?,?)").bind(transferId, incomingTransfer),
+    db.prepare("DELETE FROM auth_management_audit WHERE tenant_id=?").bind(incomingTeam),
+    db.prepare("DELETE FROM auth_tenant_membership WHERE tenant_id=?").bind(incomingTeam),
+    db.prepare("DELETE FROM auth_tenant WHERE id=?").bind(incomingTeam),
+    db.prepare("DELETE FROM auth_tenant_invitation WHERE id IN ('qa-current-invitation','qa-other-invitation','qa-declined-invitation')"),
     db.prepare("DELETE FROM auth_tenant_membership WHERE id LIKE 'qa-page-member-%'"),
     db.prepare("DELETE FROM auth_user WHERE id LIKE 'qa-page-user-%'"),
   ]);
@@ -516,6 +605,7 @@ try {
   assert.equal(await page.evaluate("window.__authPerformance.requests.filter(item => item.path === '/activity').length"), openReportsBeforeProfileSave, "profile saves do not report another OPEN");
 
   await click("账号安全");
+  for (let visit = 0; visit < 3; visit++) await click("账号安全");
   await page.wait(
     "document.querySelector('main')?.textContent.includes('手机号')",
   );
@@ -533,7 +623,12 @@ try {
     );
     await page.screenshot(join(evidence, "security-" + width + ".png"));
   }
+  await page.evaluate("window.__authPerformance.holdNext.push('/login-sessions')");
   await click("登录会话");
+  await page.wait("Boolean(window.__authPerformance.gates['/login-sessions'] && document.querySelector('.login-session-table tbody tr[data-collection-status]'))");
+  await assertStateHover(page, '.login-session-table tbody tr[data-collection-status]', 'status');
+  console.log("PASS Layer 5 session skeleton stays neutral on hover");
+  await page.evaluate("window.__authPerformance.gates['/login-sessions']()");
   const methodsRailTitle = ".security-rail-item:first-child .security-rail-btn";
   const methodsTitlePoint = await page.evaluate(`(() => {
     const title = document.querySelector(${JSON.stringify(methodsRailTitle)});
@@ -552,8 +647,8 @@ try {
   })()`), ["rgba(0, 0, 0, 0)", "none", "none"], "hover highlights the card without styling its title");
   await page.wait("document.querySelector('.login-session-table tbody .is-bound')?.textContent === '当前会话'");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.login-session-table th')].map(cell => cell.textContent)"),
-    ["产品", "设备与客户端", "位置", "状态"]);
-  assert.equal(await page.evaluate("document.querySelector('.login-session-table .login-session-location').textContent"), "未知");
+    ["产品", "设备与客户端", "状态"]);
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.login-session-location'))"), false);
   assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "session table fits the mobile page");
   await click("退出所有产品和设备");
   assert.equal(await page.evaluate(`(() => {
@@ -596,11 +691,11 @@ try {
     await page.fill("input[autocomplete=one-time-code]", code.credential);
     await click("验证");
   };
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.security-method:first-of-type button:not(.security-info-trigger)')].length"),0);
-  assert.ok(await page.evaluate("document.querySelector('main').textContent.includes('邮箱由管理员维护')"));
-  const infoStyle=await page.evaluate("(()=>{const e=document.querySelector('.security-info-trigger'),s=getComputedStyle(e);return {height:e.getBoundingClientRect().height,border:s.borderTopWidth,background:s.backgroundColor};})()");
-  assert.deepEqual(infoStyle,{height:20,border:'0px',background:'rgba(0, 0, 0, 0)'});
-  await page.click('.security-info-trigger');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.security-method:first-of-type button:not(.info-tip-trigger)')].length"),0);
+  const infoStyle=await page.evaluate("(()=>{const e=document.querySelector('.info-tip-trigger'),s=getComputedStyle(e);return {height:e.getBoundingClientRect().height,border:s.borderTopWidth,background:s.backgroundColor};})()");
+  assert.deepEqual(infoStyle,{height:24,border:'0px',background:'rgba(0, 0, 0, 0)'});
+  await page.click('.security-method .info-tip-trigger');
+  await page.wait("document.querySelector('.info-tip-bubble')?.textContent.includes('邮箱由管理员维护')");
   await page.screenshot(join(evidence,'email-tooltip.png'));
   console.log('PASS admin-managed email is read-only for account owner');
   // Bound methods expose unlink; replacement was removed from the current UI.
@@ -659,10 +754,17 @@ try {
   await page.wait(
     "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='应用管理'&&!b.disabled)",
   );
+  const firstApplication = await db.prepare("SELECT id FROM auth_application ORDER BY id LIMIT 1").first();
+  const firstClientPath = '/platform/applications/' + firstApplication.id + '/clients';
+  await page.evaluate(`window.__authPerformance.holdNext.push(${JSON.stringify(firstClientPath)})`);
   await click("应用管理");
   await page.wait(
     "document.querySelector('main h1')?.textContent==='应用管理'",
   );
+  await page.wait(`Boolean(window.__authPerformance.gates[${JSON.stringify(firstClientPath)}] && document.querySelector('.app-settings-card .sk-clients-card .sk-table-head'))`);
+  await page.viewport(1440, 900);
+  await page.screenshot(join(evidence, "matrix-applications-1440-loading.png"));
+  await page.evaluate(`window.__authPerformance.gates[${JSON.stringify(firstClientPath)}]()`);
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.sidebar-nav-group .nav-caption')].map(label => label.textContent)"), ["工作台", "平台管理"]);
   assert.equal(await page.evaluate("document.querySelector('.sidebar-nav-group:last-child button[aria-current=page]')?.textContent"), "应用管理");
   assert.equal(await page.evaluate("document.querySelector('.app-create-dialog').open"), false);
@@ -685,7 +787,7 @@ try {
     );
     await click("保存应用");
     await page.wait(
-      `document.querySelector('.app-page-head .app-status-pill')?.textContent.trim() === ${JSON.stringify(status)}`,
+      `document.querySelector('.app-page-head .app-status-pill')?.textContent.trim() === ${JSON.stringify(status === "ACTIVE" ? "正常" : "已停用")}`,
     );
     assert.equal(
       (
@@ -716,9 +818,14 @@ try {
     "http://127.0.0.1:43999/account/callback",
     ".client-create-dialog[open]",
   );
+  const applicationClientsPath = '/platform/applications/' + application.id + '/clients';
+  await page.evaluate(`window.__authPerformance.failNext.push(${JSON.stringify(applicationClientsPath)})`);
   await click("登记");
   await page.wait("!document.querySelector('.client-create-dialog[open]') && document.querySelector('.app-rail-item[aria-current] .app-rail-sub')?.textContent.trim() === '1 个客户端'");
   await page.wait("document.querySelector('.app-head-meta')?.textContent.includes('1 个已登记客户端')");
+  await page.wait(`window.__authPerformance.requests.some(entry => entry.path === ${JSON.stringify(applicationClientsPath)} && entry.status === 503)`);
+  assert.match(await page.evaluate("document.querySelector('.pc-list tbody').textContent"), /qa-auth-client/);
+  console.log("PASS newly created client stays visible when the follow-up read fails");
   await click("配置白名单");
   await fillLabel(
     "允许来源（每行一个）",
@@ -751,7 +858,7 @@ try {
     );
     await click("保存客户端");
     await page.wait(
-      `!document.querySelector('.client-edit-dialog[open]') && document.querySelector('.pc-item .pc-pill:last-child')?.textContent.trim() === ${JSON.stringify(status)}`,
+      `!document.querySelector('.client-edit-dialog[open]') && document.querySelector('.pc-item .pc-pill:last-child')?.textContent.trim() === ${JSON.stringify(status === 'ACTIVE' ? '正常' : '已停用')}`,
     );
     assert.equal(
       (
@@ -917,16 +1024,29 @@ try {
     await page.click("button[aria-label='关闭审计详情']");
   }
   const auditStart = await page.evaluate("window.__authPerformance.requests.length");
+  await page.evaluate("window.__authPerformance.holdNext.push('/platform/audit-events')");
   await click("在审计日志中查看全部 →");
+  await page.wait("Boolean(window.__authPerformance.gates['/platform/audit-events'] && document.querySelector('.pa-table tbody tr[data-collection-status]'))");
+  await assertStateHover(page, '.pa-table tbody tr[data-collection-status]', 'status');
+  console.log("PASS Layer 5 audit skeleton stays neutral on hover");
+  await page.evaluate("window.__authPerformance.gates['/platform/audit-events']()");
   await page.wait("document.querySelector('.pa-context-banner')?.textContent.includes('QA 平台治理团队') && document.querySelector('.pa-table tbody tr .pa-op-title')?.textContent === '恢复启用团队'");
   assert.equal(await page.evaluate("document.querySelector('.pa-table tbody tr .pa-actor-name').textContent"), "QA 昵称");
   assert.match(await page.evaluate("document.querySelector('.pa-table tbody tr .pa-tenant-hint').textContent"), /QA 平台治理团队/);
-  await page.evaluate("document.querySelector('.pa-table tbody tr').focus()");
-  await page.command("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  await page.command("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  const auditRow = '.pa-table tbody tr:first-child';
+  await tabTo(page, auditRow, 45);
+  await pressKey(page, "Enter", 13);
   await page.wait("document.querySelector('.ad-drawer .ad-actor-primary')?.textContent === 'QA 昵称'");
+  await assertVisibleFocus(page, '.ad-close');
+  await tabTo(page, '.ad-drawer summary');
   assert.match(await page.evaluate("document.querySelector('.ad-drawer').textContent"), /QA 平台治理团队/);
-  await page.click("button[aria-label='关闭审计详情']");
+  // Let the pointer reach the real selected row behind the overlay for its paint assertion.
+  await page.evaluate("document.querySelector('.ad-backdrop').style.pointerEvents = 'none'");
+  await assertStateHover(page, '.pa-table tbody tr.is-selected');
+  await page.evaluate("document.querySelector('.ad-backdrop').style.removeProperty('pointer-events')");
+  await pressKey(page, "Escape", 27);
+  await assertVisibleFocus(page, auditRow);
+  console.log("PASS Layer 5 audit row, drawer close and summary keyboard focus, selection hover and focus restoration");
   const auditFirstReads = await governanceReads(auditStart);
   assert.equal(auditFirstReads.some(entry => ["/platform/users", "/platform/tenants"].includes(entry.path)), false);
   assert.equal(hasDetailRead(auditFirstReads), false, "a scoped audit with rows gets the team name from those rows");
@@ -971,6 +1091,21 @@ try {
   await page.wait("document.querySelector('.pa-table tbody tr .pa-op-title')?.textContent === '强制移交所有权'");
   assert.equal((await governanceReads(globalAuditStart)).some(entry => entry.path === "/platform/users" || entry.path.startsWith("/platform/tenants")), false);
   console.log("PASS platform writes reuse their team projection, audit avoids directory reads, and obsolete searches abort");
+  if (process.env.AUTH_PERF_MATRIX === "1") {
+    await measureConsoleRoutes({ page, origin, evidence, teamId: testTenant.id, governedTeamId: governedTeam.id, liveBilling: Boolean(billingSource) });
+    const { browserContextId } = await browser.command("Target.createBrowserContext");
+    try {
+      const { targetId } = await browser.command("Target.createTarget", { url: "about:blank", browserContextId });
+      const anonymous = await browser.page(targetId);
+      await measureConsoleRoutes({ page: anonymous, origin, evidence, login: true, liveBilling: Boolean(billingSource) });
+    } finally {
+      await browser.command("Target.disposeBrowserContext", { browserContextId });
+    }
+  }
+  if (process.env.AUTH_PERF_DENSITY === "1") {
+    const { checkConsoleDensity } = await import("./console-density-checks.mjs");
+    await checkConsoleDensity({ page, db, origin, click, actor: operator.id, teamId: governedTeam.id, evidence });
+  }
   assert.deepEqual(
     await page.evaluate(
       "({local:Object.keys(localStorage),session:sessionStorage.length})",
@@ -1095,6 +1230,8 @@ try {
   assert.ok(await page.evaluate("document.querySelector('.phone-delivery').textContent.includes('138****0889')"));
   await click('更换号码');
   await page.wait("Boolean(document.querySelector('.phone-number input')) && !document.querySelector('.phone-code input')");
+  await tabTo(page, '.security-editor input[type=tel]', 45);
+  console.log("PASS Layer 5 security phone input is keyboard reachable with visible focus");
   await page.fill('.security-editor input[type=tel]','13800000888'); await click('获取验证码');
   await page.wait("Boolean(document.querySelector('.security-editor input[autocomplete=one-time-code]'))");
   const bindCode=await db.prepare('SELECT credential FROM auth_mock_delivery WHERE destination=? ORDER BY created_at DESC LIMIT 1').bind('+8613800000888').first();
@@ -1121,22 +1258,33 @@ try {
   assert.ok(logoutTrace[0].aborted && logoutTrace[0].aborted <= logoutTrace[1].started);
   assert.equal(logoutTrace[0].finished, undefined);
   console.log(`PASS logout aborted the held activity response ${(logoutTrace[1].started - logoutTrace[0].aborted).toFixed(2)} ms before dispatch`);
-  assert.equal(await page.evaluate("localStorage.getItem('molis.auth.remembered-email')"),null,'explicit logout clears remembered account data');
+  assert.equal(await page.evaluate("localStorage.getItem('molis.auth.remembered-email')"),'entry-union@example.test','explicitly remembered email survives logout');
   await db.prepare('UPDATE auth_rate_bucket SET expires_at=0').run();
   await click('找回密码');await page.fill('input[type=email]','entry-union@example.test');await click('发送验证码');
   await page.wait("Boolean(document.querySelector('input[autocomplete=one-time-code]'))");
   const resetCode=await db.prepare('SELECT credential FROM auth_mock_delivery WHERE destination=? ORDER BY created_at DESC LIMIT 1').bind('entry-union@example.test').first();
   await page.fill('input[autocomplete=one-time-code]',resetCode.credential);await click('验证');
   await page.wait("Boolean(document.querySelector('.reset-form'))");
-  await fillLabel('新密码','Synthetic-Entry-Password-50');await fillLabel('确认新密码','Synthetic-Entry-Password-50');await click('重设密码');
+  await fillLabel('新密码','Synthetic-Entry-Password-50');
+  await fillLabel('确认新密码','Synthetic-Entry-Password-51');
+  await click('重设密码');
+  await page.wait("document.querySelector('.reset-form .notice.error[role=alert]')?.textContent === '两次密码不一致'");
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.account-toast'))"), false);
+  await fillLabel('确认新密码','Synthetic-Entry-Password-50');
+  await click('重设密码');
   await page.wait("Boolean(document.querySelector('input[autocomplete=current-password]'))");
+  await page.wait("document.querySelector('body > .account-toast > span')?.textContent === '密码已重设，请登录'");
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.login-panel .notice.info'))"), false);
+  await page.screenshot(join(evidence, 'password-reset-toast.png'));
+  await page.click(".account-toast-close");
+  await page.wait("!document.querySelector('.account-toast')");
   assert.ok(await page.evaluate("[...document.querySelectorAll('.entry-footer button')].every(b=>!b.disabled)"),'reset completion releases the entry navigation');
   await page.fill('input[autocomplete=username]','entry-union@example.test');await page.fill('input[autocomplete=current-password]','Synthetic-Entry-Password-50');
   const switchStart = await page.evaluate("window.__authPerformance.requests.length");
   await page.evaluate("window.__authPerformance.holdNext.push('/login-methods')");
   await click('登录');
   await page.wait("Boolean(document.querySelector('.console-tabs') && window.__authPerformance.gates['/login-methods'])");
-  await click('切换账号');
+  await click('退出登录');
   await page.wait("Boolean(document.querySelector('.auth-entry input[autocomplete=username]')) && !document.querySelector('.entry-primary').disabled");
   const switchTrace = await page.evaluate(`window.__authPerformance.requests.slice(${switchStart}).filter(item => ['/login-methods', '/activity', '/logout'].includes(item.path))`);
   assert.deepEqual(switchTrace.map(item => item.path), ['/login-methods', '/logout']);
@@ -1144,7 +1292,24 @@ try {
   console.log(`PASS account switch aborted the old login-methods read ${(switchTrace[1].started - switchTrace[0].aborted).toFixed(2)} ms before logout dispatch and sent 0 queued activity requests`);
   console.log('PASS ENTRY-01/02 original visual entry, locale, password visibility, email signup/login/reset and account preference cleanup');
   // ENTRY-03: both supported external buttons finish through real mock-provider callbacks.
-  for(const sql of readFileSync(root+'/worker/mock-provider-local-seed.sql','utf8').replace(/--[^\n]*/g,'').split(';').map(s=>s.trim()).filter(Boolean)) await db.prepare(sql).run();
+  const mockProviderSeed = readFileSync(join(root, "worker/mock-provider-local-seed.sql"), "utf8");
+  const providerSeed = billingSource ? mockProviderSeed.replaceAll("kind='LOCAL'", "kind='TEST'") : mockProviderSeed;
+  for (const sql of providerSeed.replace(/--[^\n]*/g, "").split(";").map(sql => sql.trim()).filter(Boolean)) {
+    await db.prepare(sql).run();
+  }
+  if (billingSource) {
+    // TEST admits an external sign-in only when the synthetic account has an admitted contact.
+    const fixture = db.prepare(`
+      INSERT INTO auth_external_identity(id, user_id, provider, issuer, subject, created_at)
+      SELECT a.id, e.user_id, a.provider, ? || '/' || a.environment_id, a.subject, ?
+      FROM auth_mock_provider_account a JOIN auth_user_email e ON e.canonical_email='entry-union@example.test'
+      WHERE a.provider=? AND a.environment_id='unified-local'
+    `);
+    await db.batch([
+      fixture.bind("https://mock.google.invalid", Date.now(), "GOOGLE"),
+      fixture.bind("https://mock.github.invalid", Date.now(), "GITHUB"),
+    ]);
+  }
   for(const provider of ['Google','GitHub']) {
     const known=new Set((await browser.command('Target.getTargets')).targetInfos.map(t=>t.targetId));
     const loginNavigations=requests.filter(r=>r.path==='/login').length;

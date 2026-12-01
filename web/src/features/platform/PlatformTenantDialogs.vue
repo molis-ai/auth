@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
               <div class="pt-meta-val pt-meta-strong">{{ statusTarget.name }}</div>
             </div>
             <div class="pt-meta-box">
-              <div class="pt-meta-label">乐观锁版本 (expectedVersion)</div>
+              <div class="pt-meta-label">当前版本</div>
               <div class="pt-meta-val pt-mono pt-kv-ink">v{{ statusTarget.version }} → v{{ statusTarget.version + 1 }}</div>
             </div>
           </div>

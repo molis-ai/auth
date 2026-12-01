@@ -63,34 +63,31 @@ onBeforeUnmount(() => controller.abort());
 
 <template>
   <section class="login-session-card security-panel-card" :aria-busy="loading">
-    <div class="login-session-table-wrap">
+    <div class="login-session-table-wrap console-table-wrap is-scrollable" style="--table-max-height: 460px" tabindex="0" role="region" aria-label="登录会话列表">
       <table class="login-session-table" aria-label="登录会话">
         <thead>
           <tr>
             <th scope="col">产品</th>
             <th scope="col">设备与客户端</th>
-            <th scope="col">位置</th>
             <th scope="col">状态</th>
           </tr>
         </thead>
         <tbody>
           <template v-if="loading">
-            <tr v-for="i in 3" :key="'sk-' + i" aria-busy="true">
+            <tr v-for="i in 3" :key="'sk-' + i" aria-busy="true" data-collection-status>
               <td>
                 <span v-if="i === 1" class="sk-sr-only" role="status">正在加载会话…</span>
                 <span class="sk-bone" aria-hidden="true" style="width: 112px; height: 14px;" />
               </td>
               <td><span class="sk-bone" aria-hidden="true" style="width: 148px; height: 14px;" /></td>
-              <td><span class="sk-bone" aria-hidden="true" style="width: 44px; height: 14px;" /></td>
               <td><span class="sk-bone is-pill" aria-hidden="true" style="width: 68px; height: 22px;" /></td>
             </tr>
           </template>
-          <tr v-else-if="error"><td colspan="4"><span role="alert">{{ error }}</span> <button type="button" @click="load">重试</button></td></tr>
-          <tr v-else-if="!sessions?.items.length"><td colspan="4">暂无有效会话</td></tr>
+          <tr v-else-if="error"><td colspan="3" data-collection-status><span role="alert">{{ error }}</span> <button type="button" @click="load">重试</button></td></tr>
+          <tr v-else-if="!sessions?.items.length"><td colspan="3" data-collection-status>暂无有效会话</td></tr>
           <tr v-for="(session, index) in sessions?.items ?? []" v-else :key="index">
             <td class="login-session-product">{{ session.productName }}</td>
             <td class="login-session-client">{{ session.current ? currentDevice : clientLabels[session.clientType] }}</td>
-            <td class="login-session-location">未知</td>
             <td>
               <span v-if="session.current" class="security-method-status is-bound">当前会话</span>
               <time v-else class="security-method-status" :datetime="session.lastActiveAt" :title="absolute.format(new Date(session.lastActiveAt))">
@@ -114,12 +111,13 @@ onBeforeUnmount(() => controller.abort());
   background: #fafafb; color: var(--muted); text-align: left;
   font-size: 12px; font-weight: 500; white-space: nowrap;
 }
-.login-session-table td { padding: 13px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.login-session-table td { padding: 8px 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .login-session-table tr:last-child td { border-bottom: 0; }
-.login-session-table tbody tr:hover td { background: #fafafc; }
+@media (hover: hover) {
+  .login-session-table tbody tr:not([data-collection-status]):not(:has([data-collection-status])):hover td { background: #fafafc; }
+}
 .login-session-product { font-weight: 550; }
-.login-session-client { color: #3f3f46; }
-.login-session-location { color: var(--muted); white-space: nowrap; }
+.login-session-client { color: #3f3f46; white-space: nowrap; }
 .login-session-note { margin: 0; padding: 0 18px 12px; }
 @media (min-width: 1180px) {
   .login-session-table th:nth-child(1) { width: 29%; }

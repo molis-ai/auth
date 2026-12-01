@@ -180,7 +180,9 @@ async fn flow(a: &Auth, p: &str, state: &str, browser: &str) -> Result<(Value, V
         .await?;
     let (c, ctx) = checked(a, &t, p).await?;
     ensure(
-        token(browser) && t["browser_hash"] == hash(browser) && ctx["state"] == state,
+        token(browser)
+            && ct_eq(&text(&t, "browser_hash"), &hash(browser))
+            && ct_eq(&text(&ctx, "state"), state),
         401,
         "INVALID_CREDENTIALS",
     )?;
@@ -492,7 +494,7 @@ pub async fn browser(a: &mut Auth, path: &str, method: Method) -> Result<Respons
         ("external", "callback", Method::Get) => callback(a, parts[4]).await,
         _ => Err(Failure {
             status: 405,
-            code: "INVALID_REQUEST",
+            code: "METHOD_NOT_ALLOWED",
         }),
     }
 }

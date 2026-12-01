@@ -150,6 +150,7 @@ async function reloadMembers(tenant: Tenant) {
   }
 }
 function selectTenant(tenant: Tenant) {
+  if (selectedTenant.value?.tenantId === tenant.tenantId) return;
   selectedTenant.value = tenant;
   memberSize.value = 10;
   clearMembers();
@@ -316,6 +317,7 @@ onBeforeUnmount(() => {
             :billing-denied="billingEnabled && billingMembership === selectedTenant.tenantId && disabledBillingDenied"
             :tenant="selectedTenant"
             :members="members"
+            :billing-members-page="!membersLoading && memberSize === 10 ? memberDirectory.pages.value[0] : undefined"
             :loading="membersLoading"
             :busy="busy"
             :page="memberPage"

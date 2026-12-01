@@ -128,8 +128,10 @@ export async function upstreamFetch(
       deadline,
     ]).finally(() => signal.removeEventListener('abort', abort))
     const mime = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
-    if ((response.status >= 300 && response.status < 400) || mime !== 'application/json')
+    if ((response.status >= 300 && response.status < 400) || mime !== 'application/json') {
+      void response.body?.cancel().catch(() => undefined)
       return serviceError(503, 'UPSTREAM_UNAVAILABLE')
+    }
     const bodyStream = response.body?.pipeThrough(new TransformStream(), { signal })
     return new Response(bodyStream, {
       status: response.status,

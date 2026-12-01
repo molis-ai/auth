@@ -177,6 +177,23 @@ test('AUTH-U-03 AUTH-U-07 same-origin BFF hides proofs, persists encrypted login
     assert.equal(cookie, '')
     assert.ok(csrf.startsWith('bootstrap.'))
     assert.equal((await call('/api/account/login-sessions')).status, 401)
+    await t.test('BFF preserves TRANSACTION_EXPIRED from the central transaction', async () => {
+      const tx = ok(
+        await call('/api/account/auth/transactions', { purpose: 'LOGIN', method: 'PHONE_OTP' }),
+      )
+      await db
+        .prepare('UPDATE auth_product_transaction SET expires_at=? WHERE id=?')
+        .bind(Date.now() - 1, tx.handle)
+        .run()
+      const response = await call('/api/account/auth/transactions/' + tx.handle + '/submit', {
+        step: 'REQUEST_CHALLENGE',
+        address: '+8613800000888',
+      })
+      assert.equal(response.status, 409)
+      assert.equal(response.error.code, 'TRANSACTION_EXPIRED')
+      assert.equal(ok(await call('/api/account/session')).state, 'ANONYMOUS')
+      ok(await call('/api/account/auth/transactions/' + tx.handle + '/cancel', {}))
+    })
     // LOGIN-P1-04: the BFF binds client identity; capabilities expose no proofs or secrets.
     const methods = ['ACCOUNT_PASSWORD', 'EMAIL_CODE', 'PHONE_OTP', 'GOOGLE', 'GITHUB']
     assert.deepEqual(ok(await call('/api/account/auth/capabilities')).methods, methods)
@@ -570,6 +587,35 @@ test('AUTH-U-03 AUTH-U-07 same-origin BFF hides proofs, persists encrypted login
     const logout = ok(await call('/api/account/logout', { scope: 'CURRENT_LOGIN' }))
     assert.equal(logout.localCleared, true)
     assert.equal(logout.remoteRevocation, 'CONFIRMED')
+    await t.test(
+      'BFF preserves INVALID_GRANT when an internal authorization code cannot be exchanged',
+      async () => {
+        ok(await call('/api/account/session'))
+        const tx = ok(
+          await call('/api/account/auth/transactions', {
+            purpose: 'LOGIN',
+            method: 'EMAIL_PASSWORD',
+          }),
+        )
+        const path = '/api/account/auth/transactions/' + tx.handle + '/submit'
+        const verified = ok(
+          await call(path, {
+            step: 'PASSWORD_LOGIN',
+            email: 'bff@example.test',
+            password: fixturePassword,
+          }),
+        )
+        assert.equal(verified.nextStep, 'COMPLETE')
+        await db
+          .prepare('UPDATE auth_product_transaction SET pkce_challenge=? WHERE id=?')
+          .bind(challenge(secret()), tx.handle)
+          .run()
+        const response = await call(path, { step: 'COMPLETE' })
+        assert.equal(response.status, 401)
+        assert.equal(response.error.code, 'INVALID_GRANT')
+        assert.equal(ok(await call('/api/account/session')).state, 'ANONYMOUS')
+      },
+    )
     const revoked = await db
       .prepare('SELECT revoked_at FROM auth_login_session WHERE id=?')
       .bind(done.account.session.loginSessionId)

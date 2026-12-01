@@ -1,0 +1,11 @@
+.console-table-wrap { max-width: 100%; overflow-x: auto; }
+.console-table-wrap.is-scrollable { max-height: var(--table-max-height, 440px); overflow: auto; }
+.console-table-wrap > table { width: 100%; border-spacing: 0; min-width: var(--table-min-width, 360px); }
+.console-table-wrap.is-scrollable thead th { position: sticky; z-index: 1; top: 0; background: #fafafb; }
+.console-table { font-size: 13px; text-align: left; }
+.console-table :is(th,td) { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.console-table th { color: var(--muted); background: #fafafb; white-space: nowrap; }
+.console-table .is-numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.console-table .is-monospace { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.console-table .is-truncated { display: block; max-inline-size: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-table .table-secondary { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }

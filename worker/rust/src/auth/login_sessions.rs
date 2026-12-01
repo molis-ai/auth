@@ -2,7 +2,7 @@
 use crate::{
     core::http::*,
     core::identity::Auth,
-    core::security::{challenge, hash, secret, uuid},
+    core::security::{challenge, ct_eq, hash, secret, uuid},
 };
 use serde_json::{Value, json};
 use worker::{D1PreparedStatement, Method};
@@ -55,10 +55,17 @@ pub(crate) fn check_origin(c: &Value, origin: &str) -> Result<()> {
     )
 }
 pub(crate) fn registered_client_statement(a: &Auth, id: &str) -> Result<D1PreparedStatement> {
+    registered_client_by(a, "?", id)
+}
+pub(crate) fn registered_client_by(
+    a: &Auth,
+    source: &str,
+    id: &str,
+) -> Result<D1PreparedStatement> {
     a.s.statement(
         &format!(
             "SELECT {CLIENT_COLUMNS} FROM auth_client c {CLIENT_POLICY_JOINS}
-                  WHERE c.client_id=? AND c.status='ACTIVE'"
+                  WHERE c.client_id={source} AND c.status='ACTIVE'"
         ),
         vec![id.into()],
     )
@@ -85,12 +92,13 @@ const SESSION_COLUMNS: &str =
 const SESSION_JOINS: &str =
     "JOIN auth_user u ON u.id=s.user_id JOIN auth_client c ON c.client_id=s.client_id";
 
-pub(crate) async fn session(a: &Auth, id: &str) -> Result<Value> {
-    a.s.one(
-        &format!("SELECT {SESSION_COLUMNS} FROM auth_login_session s {SESSION_JOINS} WHERE s.id=?"),
+pub(crate) fn session_by(a: &Auth, source: &str, id: &str) -> Result<D1PreparedStatement> {
+    a.s.statement(
+        &format!(
+            "SELECT {SESSION_COLUMNS} FROM auth_login_session s {SESSION_JOINS} WHERE s.id={source}"
+        ),
         vec![id.into()],
     )
-    .await
 }
 fn live(s: &Value, n: i64) -> bool {
     !s.is_null()
@@ -126,7 +134,8 @@ fn credential_statement(a: &Auth, digest: &str, refresh: bool) -> Result<D1Prepa
                'last_active_at',s.last_active_at,'absolute_expires_at',s.absolute_expires_at,
                'user_epoch',s.user_epoch,'session_revision',s.session_revision,'created_seq',s.created_seq,
                'revoked_at',s.revoked_at,'identity_verified_at',s.identity_verified_at,
-               'application_id',c.application_id,'current_epoch',u.session_epoch,'user_status',u.status
+               'application_id',c.application_id,'current_epoch',u.session_epoch,'user_status',u.status,
+               'identity_version',u.identity_version
              ) END credential_session,
              json_object('expires_at',t.expires_at,'session_revision',t.session_revision,
                          'user_epoch',t.user_epoch,'used_at',{used_at}) credential_token
@@ -273,8 +282,11 @@ pub(crate) async fn web_login_sessions(a: &Auth, access_token: &str) -> Result<V
              FROM auth_login_access_token current_token
              JOIN auth_login_session current_login ON current_login.id=current_token.login_session_id
              JOIN auth_client current_policy ON current_policy.client_id=current_login.client_id
-             JOIN auth_login_session s ON s.user_id=current_login.user_id
-             {SESSION_JOINS} {CLIENT_POLICY_JOINS}
+             CROSS JOIN auth_login_session s ON s.user_id=current_login.user_id
+             CROSS JOIN auth_user u ON u.id=s.user_id
+             CROSS JOIN auth_client c ON c.client_id=s.client_id
+             CROSS JOIN auth_environment e ON e.id=c.environment_id AND e.status='ACTIVE'
+             CROSS JOIN auth_application app ON app.id=c.application_id AND app.status='ACTIVE'
              WHERE current_token.token_hash=? AND {LIVE} AND c.status='ACTIVE'
                AND e.id=current_policy.environment_id
              ORDER BY is_current DESC,s.last_active_at DESC,s.id
@@ -438,7 +450,9 @@ async fn exchange(a: &Auth, b: &Value) -> Result<Value> {
             && p["client_id"] == c["client_id"]
             && p["redirect_uri"] == b["redirectUri"]
             && contains(&parsed(&c, "redirects")?, &b["redirectUri"])
-            && p["pkce_challenge"] == challenge(&text(b, "codeVerifier"))
+            && p["pkce_challenge"]
+                .as_str()
+                .is_some_and(|expected| ct_eq(expected, &challenge(&text(b, "codeVerifier"))))
             && p["transaction_status"] == "CONSUMED"
             && (p["purpose"] == "LOGIN" || p["purpose"] == "EMAIL_SIGNUP")
             && p["user_id"] == p["transaction_user"],

@@ -4,7 +4,7 @@ use crate::{
     auth::{login_capabilities, login_sessions},
     core::http::*,
     core::identity::{Auth, OperationInput},
-    core::security::{hash, secret},
+    core::security::{ct_eq, hash, secret},
     core::store::CommitFence,
 };
 use serde_json::{Value, json};
@@ -56,6 +56,9 @@ fn central_failure(status: u16, code: &str) -> Failure {
         "TENANT_DISABLED",
         "POLICY_MISMATCH",
         "CAPACITY_CONFLICT",
+        "TRANSACTION_EXPIRED",
+        "INVALID_GRANT",
+        "UPSTREAM_UNAVAILABLE",
     ];
     Failure {
         status,
@@ -491,7 +494,7 @@ pub(crate) async fn route(
     ensure(has_cookie || initial_write, 401, "LOGIN_REQUIRED")?;
     let mut id = browser_cookie_hash(a, &cookie);
     if path == "/api/account/auth/login/code" && method == Method::Post {
-        let body = write_input(a, &csrf(&key, &id), method, false, false).await?;
+        let body = write_input(a, &csrf(&key, &id), method, false, false, false).await?;
         shape("LoginCodeRequest", &body)?;
         let handle = text(&body, "verificationId");
         let row = a.s.one(
@@ -538,8 +541,8 @@ pub(crate) async fn route(
         ensure(row.is_null(), 409, "VERSION_CONFLICT")?;
         let window = now() / BOOTSTRAP_CSRF_WINDOW_MS;
         ensure(
-            incoming_csrf == bootstrap_csrf(a, &key, window)
-                || incoming_csrf == bootstrap_csrf(a, &key, window - 1),
+            ct_eq(&incoming_csrf, &bootstrap_csrf(a, &key, window))
+                | ct_eq(&incoming_csrf, &bootstrap_csrf(a, &key, window - 1)),
             403,
             "FORBIDDEN",
         )?;
@@ -555,6 +558,7 @@ pub(crate) async fn route(
         method.clone(),
         logout,
         upstream.is_some(),
+        path == "/api/account/profile",
     )
     .await?;
     if !has_cookie {
@@ -739,12 +743,13 @@ async fn write_input(
     method: Method,
     logout: bool,
     upstream: bool,
+    profile: bool,
 ) -> Result<Value> {
     if method == Method::Get {
         return Ok(if upstream { Value::Null } else { json!({}) });
     }
     ensure(
-        a.header("Origin") == a.origin && a.header("X-CSRF-Token") == expected_csrf,
+        a.header("Origin") == a.origin && ct_eq(&a.header("X-CSRF-Token"), expected_csrf),
         403,
         "FORBIDDEN",
     )?;
@@ -755,7 +760,8 @@ async fn write_input(
             .map_or(Value::Null, Value::String));
     }
     ensure(is_json_content_type(a), 400, "INVALID_REQUEST")?;
-    let body = serde_json::from_str(&bounded(a.http_mut()?, 220000).await?)?;
+    let limit = if profile { 220_000 } else { 16_384 };
+    let body = serde_json::from_str(&bounded(a.http_mut()?, limit).await?)?;
     if logout {
         shape("ProductLogoutRequest", &body)?;
         ensure(
@@ -782,6 +788,7 @@ fn browser_response(
     cookie: Option<&str>,
     result: Result<BrowserPayload>,
 ) -> Result<ResponseWithErrorCode> {
+    let mut error_code = None;
     let mut response = if path == "/account/callback" {
         let (message, status) = match &result {
             Ok(BrowserPayload::Account(value)) if value["status"] == "CONSUMED" => (
@@ -808,11 +815,12 @@ fn browser_response(
             BrowserPayload::Account(data) => {
                 json_response(json!({"data":data,"requestId":a.request_id}), 200)?
             }
-            BrowserPayload::Upstream(reply) if reply.status >= 400 => {
-                let code = reply.error_code().map(|code| code.to_owned().into());
-                return Ok((reply.response()?, code));
+            BrowserPayload::Upstream(reply) => {
+                if reply.status >= 400 {
+                    error_code = reply.error_code().map(|code| code.to_owned().into());
+                }
+                reply.response()?
             }
-            BrowserPayload::Upstream(reply) => reply.response()?,
         }
     };
     response
@@ -833,7 +841,7 @@ fn browser_response(
             ),
         )?;
     }
-    Ok((response, None))
+    Ok((response, error_code))
 }
 fn is_product_route(path: &str, method: &Method) -> bool {
     PRODUCT_ROUTES
@@ -920,6 +928,18 @@ async fn management(s: &WebSession<'_>, path: &str, method: Method, body: Value)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_declared_central_failures() {
+        for (status, code) in [
+            (400, "INVALID_GRANT"),
+            (409, "TRANSACTION_EXPIRED"),
+            (503, "UPSTREAM_UNAVAILABLE"),
+        ] {
+            let error = central_failure(status, code);
+            assert_eq!((error.status, error.code), (status, code));
+        }
+    }
 
     #[test]
     fn product_routes_equal_the_original_openapi_lookup() {

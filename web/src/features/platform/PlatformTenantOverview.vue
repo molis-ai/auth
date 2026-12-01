@@ -93,9 +93,9 @@ const { canSetStatus, hasAuditRead, tenants, busy, latestRelatedAudit, selectedT
                 </div>
                 <div class="pt-kpi-card">
                   <span class="pt-kpi-label">数据版本与最近审计</span>
-                  <div class="pt-kpi-value pt-num">Version {{ selectedTenant.version }}</div>
+                  <div class="pt-kpi-value pt-num">版本 {{ selectedTenant.version }}</div>
                   <span class="pt-kpi-sub">
-                    <template v-if="!hasAuditRead">需 AUDIT_READ 权限查看审计动态</template>
+                    <template v-if="!hasAuditRead">需具备审计查看权限</template>
                     <template v-else-if="latestRelatedAudit">
                       最近：{{ auditOperationMeta(latestRelatedAudit.operation).label }}（{{ formatRelativeAuditTime(latestRelatedAudit.occurredAt) }}）
                     </template>
@@ -109,13 +109,13 @@ const { canSetStatus, hasAuditRead, tenants, busy, latestRelatedAudit, selectedT
                 <header class="pt-card-head">
                   <div>
                     <h3>团队基础信息</h3>
-                    <p>来自平台只读视图 <span class="pt-mono">GET /api/account/platform/tenants/{{ selectedTenant.tenantId }}</span></p>
+                    <p>查看团队资料与管理状态</p>
                   </div>
                   <span class="pt-pill is-neutral">受管团队</span>
                 </header>
                 <div class="pt-kv-list">
                   <div class="pt-kv-row">
-                    <div class="pt-kv-key">团队 ID (tenantId)</div>
+                    <div class="pt-kv-key">团队 ID</div>
                     <div class="pt-kv-val">
                       <button type="button" class="pt-copy-chip" @click="copyField(selectedTenant.tenantId, '团队 ID')">
                         <span>{{ selectedTenant.tenantId }}</span>
@@ -172,10 +172,10 @@ const { canSetStatus, hasAuditRead, tenants, busy, latestRelatedAudit, selectedT
                     <div class="pt-kv-val">{{ formatAuditTimestamp(selectedTenant.updatedAt) }}</div>
                   </div>
                   <div class="pt-kv-row">
-                    <div class="pt-kv-key">乐观锁版本 (version)</div>
+                    <div class="pt-kv-key">数据版本</div>
                     <div class="pt-kv-val">
                       <span class="pt-mono pt-kv-ink">v{{ selectedTenant.version }}</span>
-                      <span class="pt-kv-hint">状态变更提交 <span class="pt-mono">expectedVersion: {{ selectedTenant.version }}</span> 防并发覆盖</span>
+                      <span class="pt-kv-hint">变更前会核对最新团队状态</span>
                     </div>
                   </div>
                 </div>

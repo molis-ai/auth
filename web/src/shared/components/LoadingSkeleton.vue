@@ -14,10 +14,13 @@ export type SkeletonVariant =
   | "users-detail"
   | "platform-tenants-detail"
   | "applications-detail"
+  | "clients"
   | "detail"
   | "billing-balance"
   | "billing-subscription"
   | "billing-catalog"
+  | "billing-body"
+  | "billing-table"
   | "billing-history"
   | "pending-items"
   | "member-list"
@@ -64,6 +67,7 @@ const props = withDefaults(defineProps<{
   width?: string;
   height?: string;
   status?: boolean;
+  embedded?: boolean;
 }>(), {
   variant: "profile",
   label: "正在加载…",
@@ -186,7 +190,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 2. AccountSecurityPage exact flush 248px rail + 4 separate login method cards -->
-    <div v-else-if="variant === 'rail-security'" class="sk-rail-shell" aria-hidden="true">
+    <div v-else-if="variant === 'rail-security'" class="sk-rail-shell is-security" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 76px; height: 18px;" />
@@ -227,7 +231,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 3. TenantPage exact flush 248px rail + shared tenant-detail pane -->
-    <div v-else-if="variant === 'rail-list'" class="sk-rail-shell" aria-hidden="true">
+    <div v-else-if="variant === 'rail-list'" class="sk-rail-shell is-tenants" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 72px; height: 18px;" />
@@ -254,7 +258,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 4. PendingPage exact flush 248px rail + 900px detail matching Stage 2 initialLoading 1:1 -->
-    <div v-else-if="variant === 'rail-pending'" class="sk-rail-shell" aria-hidden="true">
+    <div v-else-if="variant === 'rail-pending'" class="sk-rail-shell is-pending" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 64px; height: 18px;" />
@@ -287,7 +291,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 5. BillingCenterPage exact flush 244px rail + avatar head + balance/subscription cards -->
-    <div v-else-if="variant === 'rail-billing'" class="sk-rail-shell is-244" aria-hidden="true">
+    <div v-else-if="variant === 'rail-billing'" class="sk-rail-shell is-billing is-244" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 88px; height: 18px;" />
@@ -313,8 +317,10 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
           </div>
         </div>
       </aside>
-      <div class="sk-rail-detail">
-        <div class="sk-rail-detail-inner">
+      <div class="sk-rail-detail"><LoadingSkeleton variant="billing-body" :status="false" label="" /></div>
+    </div>
+
+    <div v-else-if="variant === 'billing-body'" class="sk-rail-detail-inner sk-billing-body" aria-hidden="true">
           <div class="sk-detail-head">
             <div class="sk-detail-head-left">
               <span class="sk-bone is-circle" style="width: 40px; height: 40px;" />
@@ -343,12 +349,12 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
             </div>
             <LoadingSkeleton variant="billing-subscription" :status="false" label="" />
           </div>
-        </div>
-      </div>
+      <LoadingSkeleton variant="billing-catalog" :status="false" label="" />
+      <LoadingSkeleton variant="billing-table" :rows="3" :status="false" label="" />
     </div>
 
     <!-- 6. PlatformUsers exact flush 248px rail + shared users-detail pane -->
-    <div v-else-if="variant === 'rail-users'" class="sk-rail-shell" aria-hidden="true">
+    <div v-else-if="variant === 'rail-users'" class="sk-rail-shell is-users" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 84px; height: 18px;" />
@@ -373,7 +379,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 7. PlatformTenants exact flush 268px rail + shared platform-tenants-detail pane -->
-    <div v-else-if="variant === 'rail-platform-tenants'" class="sk-rail-shell is-268" aria-hidden="true">
+    <div v-else-if="variant === 'rail-platform-tenants'" class="sk-rail-shell is-platform-tenants is-268" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <div class="sk-profile-pills" style="align-items: center;">
@@ -407,7 +413,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- 8. PlatformApplicationsPage exact flush 248px rail + shared applications-detail pane -->
-    <div v-else-if="variant === 'rail-applications'" class="sk-rail-shell" aria-hidden="true">
+    <div v-else-if="variant === 'rail-applications'" class="sk-rail-shell is-applications" aria-hidden="true">
       <aside class="sk-rail-aside">
         <div class="sk-rail-head">
           <span class="sk-bone" style="width: 72px; height: 18px;" />
@@ -550,7 +556,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     <div v-else-if="variant === 'users-detail'" class="sk-detail" aria-hidden="true">
       <div class="sk-detail-head">
         <div class="sk-detail-head-left">
-          <span class="sk-bone is-circle" style="width: 48px; height: 48px;" />
+          <span class="sk-bone is-circle" style="width: 42px; height: 42px;" />
           <div class="sk-page-head">
             <div class="sk-profile-pills" style="align-items: center;">
               <span class="sk-bone" style="width: 112px; height: 24px;" />
@@ -589,7 +595,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- Shared inner detail pane: PlatformTenants (Stage 1 + Stage 2 identical) -->
-    <div v-else-if="variant === 'platform-tenants-detail'" class="sk-detail" aria-hidden="true">
+    <div v-else-if="variant === 'platform-tenants-detail'" class="sk-detail is-wide" aria-hidden="true">
       <div class="sk-detail-head">
         <div class="sk-detail-head-left">
           <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
@@ -630,7 +636,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     <div v-else-if="variant === 'applications-detail'" class="sk-detail" aria-hidden="true">
       <div class="sk-detail-head">
         <div class="sk-detail-head-left">
-          <span class="sk-bone is-block" style="width: 44px; height: 44px; flex-shrink: 0;" />
+          <span class="sk-bone is-block" style="width: 42px; height: 42px; flex-shrink: 0;" />
           <div class="sk-page-head">
             <div class="sk-profile-pills" style="align-items: center;">
               <span class="sk-bone" style="width: 112px; height: 24px;" />
@@ -649,22 +655,17 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
           <span class="sk-bone is-block" style="width: 84px; height: 38px;" />
         </div>
       </div>
-      <div class="sk-card">
-        <div class="sk-page-head">
-          <span class="sk-bone" style="width: 116px; height: 16px;" />
-          <span class="sk-bone" style="width: 260px; height: 12px;" />
-        </div>
-        <div class="sk-inner-box">
-          <div class="sk-card-head">
-            <div class="sk-profile-pills" style="align-items: center;">
-              <span class="sk-bone" style="width: 148px; height: 15px;" />
-              <span class="sk-bone is-pill" style="width: 44px; height: 20px;" />
-              <span class="sk-bone is-pill" style="width: 62px; height: 20px;" />
-            </div>
-            <span class="sk-bone is-block" style="width: 82px; height: 30px;" />
-          </div>
-          <span class="sk-bone" style="width: 220px; height: 12px;" />
-          <span class="sk-bone" style="width: 290px; height: 12px;" />
+      <LoadingSkeleton variant="clients" :status="false" label="" />
+    </div>
+
+    <div v-else-if="variant === 'clients'" class="sk-clients-card" :class="{ 'sk-card': !embedded }" aria-hidden="true">
+      <div v-if="!embedded" class="sk-page-head">
+        <span class="sk-bone" style="width: 116px; height: 16px;" />
+        <span class="sk-bone" style="width: 260px; height: 12px;" />
+      </div>
+      <div class="sk-billing-history">
+        <div v-for="i in rowCount + 1" :key="i" class="sk-billing-history-row" :class="{ 'sk-table-head': i === 1 }">
+          <span v-for="j in 6" :key="j" class="sk-bone" :style="{ width: '68%', height: i === 1 ? '11px' : '14px' }" />
         </div>
       </div>
     </div>
@@ -700,10 +701,10 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     <div v-else-if="variant === 'billing-balance'" class="sk-billing-balance" aria-hidden="true">
       <div class="sk-billing-credit-main">
         <span class="sk-bone" style="width: 128px; height: 26px;" />
-        <span class="sk-bone is-pill" style="width: 100%; height: 8px;" />
+        <span class="sk-bone is-pill" style="width: 100%; height: 7px;" />
         <span class="sk-bone" style="width: 76%; height: 12px;" />
       </div>
-      <div v-for="i in 3" :key="i" class="sk-billing-credit-mini">
+      <div v-for="i in 2" :key="i" class="sk-billing-credit-mini">
         <span class="sk-bone" style="width: 56px; height: 12px;" />
         <span class="sk-bone" style="width: 74px; height: 18px;" />
       </div>
@@ -723,28 +724,27 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
 
     <!-- BillingPlanCatalog exact in-place purchase strip -->
-    <div v-else-if="variant === 'billing-catalog'" class="sk-billing-purchase" aria-hidden="true">
-      <div class="sk-page-head" style="flex: 1; min-width: 180px;">
-        <div class="sk-profile-pills" style="align-items: center;">
-          <span class="sk-bone" style="width: 116px; height: 18px;" />
-          <span class="sk-bone is-pill" style="width: 48px; height: 20px;" />
-        </div>
-        <span class="sk-bone" style="width: 210px; height: 13px;" />
+    <div v-else-if="variant === 'billing-catalog'" class="sk-billing-catalog" :class="{ 'sk-card': !embedded }" aria-hidden="true">
+      <div v-if="!embedded" class="sk-card-head">
+        <span class="sk-bone" style="width: 140px; height: 18px;" />
+        <span class="sk-bone is-pill" style="width: 116px; height: 36px;" />
       </div>
-      <span class="sk-bone is-block" style="width: 104px; height: 38px;" />
+      <div class="sk-billing-plan-grid">
+        <div v-for="i in 2" :key="i" class="sk-card">
+          <span class="sk-bone" style="width: 55%; height: 17px;" />
+          <span class="sk-bone" style="width: 35%; height: 28px;" />
+          <span class="sk-bone" style="width: 70%; height: 12px;" />
+        </div>
+      </div>
+      <div class="sk-card-head">
+        <span class="sk-bone" style="width: 33%; height: 16px;" />
+        <span class="sk-bone is-block" style="width: 96px; height: 34px;" />
+      </div>
     </div>
 
-    <!-- BillingHistoryCard exact in-place order/ledger rows -->
-    <div v-else-if="variant === 'billing-history'" class="sk-billing-history" aria-hidden="true">
-      <div v-for="i in rowCount" :key="i" class="sk-billing-history-row">
-        <div class="sk-card-head">
-          <div class="sk-profile-pills" style="align-items: center;">
-            <span class="sk-bone is-pill" style="width: 68px; height: 20px;" />
-            <span class="sk-bone" :style="{ width: listPrimaryWidths[(i - 1) % listPrimaryWidths.length], minWidth: '110px', height: '13px' }" />
-          </div>
-          <span class="sk-bone" style="width: 72px; height: 15px;" />
-        </div>
-        <span class="sk-bone" style="width: 180px; height: 11px;" />
+    <div v-else-if="variant === 'billing-history' || variant === 'billing-table'" class="sk-billing-history" aria-hidden="true">
+      <div v-for="i in rowCount + 1" :key="i" class="sk-billing-history-row" :class="{ 'sk-table-head': i === 1 }">
+        <span class="sk-bone" v-for="cell in 5" :key="cell" :style="{ width: cell === 1 ? '85%' : '68%', height: i === 1 ? '11px' : '14px' }" />
       </div>
     </div>
 
@@ -808,3 +808,5 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
     </div>
   </div>
 </template>
+
+<style src="../styles/skeleton.css"></style>

@@ -120,7 +120,6 @@ const navigationGroups = computed(() => [
           </svg>
         </button>
         <div id="account-menu" popover class="account-menu">
-          <button type="button" :disabled="busy" @click="emit('logout')">切换账号</button>
           <button type="button" class="account-menu-logout" :disabled="busy" @click="emit('logout')">退出登录</button>
         </div>
       </div>

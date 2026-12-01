@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getRustProxy, initializeLocalRuntime } from '../scripts/local-runtime.mjs'
@@ -12,9 +12,21 @@ test('AUTH-U-01 AUTH-U-07 AUTH-C-01 current pages retain security headers; retir
       undefined,
       (r) => {
         const path = new URL(r.url).pathname
-        return new Response(path === '/account/index.html' ? '<head></head>' + path : path, {
-          headers: { 'Content-Type': 'text/html', 'CF-Cache-Status': 'HIT' },
+        const body = path === '/account/index.html' ? '<head></head>' + path : path
+        return new Response(r.method === 'HEAD' ? null : body, {
+          headers: {
+            'Content-Type': 'text/html',
+            'CF-Cache-Status': 'HIT',
+            ETag: 'fixture-old',
+            'Content-Length': String(Buffer.byteLength(body)),
+          },
         })
+      },
+      {
+        fixtureEntrypoint: readFileSync(
+          new URL('./fixtures/d1-request-barrier.mjs', import.meta.url),
+          'utf8',
+        ),
       },
     )
   try {
@@ -24,10 +36,42 @@ test('AUTH-U-01 AUTH-U-07 AUTH-C-01 current pages retain security headers; retir
     assert.equal((await health.json()).data.status, 'UP')
     assert.equal((await p.fetch(new Request(origin + '/api/v1/readiness'))).status, 503)
     await initializeLocalRuntime(p)
-    assert.equal((await p.fetch(new Request(origin + '/api/v1/readiness'))).status, 200)
+    const ready = await p.fetch(
+      new Request(origin + '/api/v1/readiness', {
+        headers: { 'X-Fixture-Barrier': 'd1-trace' },
+      }),
+    )
+    assert.equal(ready.status, 200)
+    const calls = JSON.parse(ready.headers.get('X-Fixture-D1-Calls')!)
+    assert.deepEqual(calls, { read: 1, write: 0 })
+    console.log('D1_SAMPLE auth.readiness', JSON.stringify(calls))
     await p.env.DB.prepare('DROP INDEX ix_logout_receipt_proof_expiry').run()
     assert.equal((await p.fetch(new Request(origin + '/api/v1/readiness'))).status, 503)
     assert.equal((await p.fetch(new Request(origin + '/api/v1/health'))).status, 200)
+    const authSnapshot = () =>
+      p.env.DB.prepare(
+        `SELECT
+        (SELECT count(*) FROM auth_web_session) sessions,
+        (SELECT count(*) FROM auth_browser_transaction) transactions,
+        (SELECT count(*) FROM auth_management_audit) audit`,
+      ).first()
+    const beforeUnsupported = await authSnapshot()
+    for (const path of ['/api/account/me', '/api/account/tenants', '/account/callback']) {
+      const response = await p.fetch(
+        new Request(origin + path, {
+          method: 'PROPFIND',
+          headers: { 'X-Fixture-Barrier': 'd1-trace' },
+        }),
+      )
+      assert.equal(response.status, 405, path)
+      assert.equal((await response.json()).error.code, 'METHOD_NOT_ALLOWED')
+      assert.deepEqual(response.headers.getSetCookie(), [])
+      assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), {
+        read: 0,
+        write: 0,
+      })
+    }
+    assert.deepEqual(await authSnapshot(), beforeUnsupported)
     const retired = '/api/v' + 2
     for (const path of ['/', '/login', '/console']) {
       const r = await p.fetch(new Request(origin + path))
@@ -39,6 +83,18 @@ test('AUTH-U-01 AUTH-U-07 AUTH-C-01 current pages retain security headers; retir
       assert.equal(r.headers.get('Cache-Control'), 'no-store')
       assert.equal(r.headers.get('CF-Cache-Status'), null)
       assert.equal(r.headers.get('X-Frame-Options'), 'DENY')
+      const head = await p.fetch(new Request(origin + path, { method: 'HEAD' }))
+      assert.equal(head.status, r.status)
+      assert.equal(await head.text(), '')
+      for (const header of [
+        'Content-Type',
+        'ETag',
+        'Content-Length',
+        'Content-Encoding',
+        'Cache-Control',
+      ]) {
+        assert.equal(head.headers.get(header), r.headers.get(header), path + ' ' + header)
+      }
       assert.match(r.headers.get('Content-Security-Policy') ?? '', /frame-ancestors 'none'/)
     }
     const before = await p.env.DB.prepare('SELECT count(*) n FROM auth_user').first()

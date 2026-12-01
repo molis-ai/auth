@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   auditActorLabel,
   auditOperationMeta,
   copyToClipboard,
   formatAuditTimestamp,
   formatDiffValue,
+  targetKindLabel,
   targetKindTone,
   type AuditEvent,
 } from "./platform-audit.ts";
@@ -32,12 +33,22 @@ async function copyId(value: string, label: string) {
   emit("notify", ok ? `已复制${label}` : `${label}：${value}`);
 }
 
+const closeButton = ref<HTMLButtonElement>();
+let previousFocus: HTMLElement | null = null;
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && props.event) emit("close");
 }
 
-onMounted(() => window.addEventListener("keydown", handleKeydown));
-onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
+onMounted(async () => {
+  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  window.addEventListener("keydown", handleKeydown);
+  await nextTick();
+  closeButton.value?.focus();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", handleKeydown);
+  if (previousFocus?.isConnected) previousFocus.focus();
+});
 </script>
 
 <template>
@@ -58,7 +69,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
             </div>
             <p class="ad-mono ad-op-code">{{ event.operation }}</p>
           </div>
-          <button type="button" class="ad-close" aria-label="关闭审计详情" @click="emit('close')">
+          <button type="button" class="ad-close" aria-label="关闭审计详情" ref="closeButton" @click="emit('close')">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
@@ -70,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
             <h4 class="ad-section-title">事件元数据</h4>
             <div class="ad-meta-grid">
               <div class="ad-meta-box is-full">
-                <div class="ad-meta-label">审计事件 ID (auditEventId)</div>
+                <div class="ad-meta-label">审计记录 ID</div>
                 <div class="ad-meta-row">
                   <span class="ad-mono ad-meta-ink">{{ event.auditEventId }}</span>
                   <button type="button" class="ad-link-btn" @click="copyId(event.auditEventId, '事件 ID')">复制</button>
@@ -107,7 +118,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
                 <div class="ad-meta-label">目标类型 (target.kind)</div>
                 <div class="ad-meta-val">
                   <span class="ad-kind-tag" :class="'is-' + targetKindTone(event.target.kind)">
-                    {{ event.target.kind }}
+                    {{ targetKindLabel(event.target.kind) }}
                   </span>
                 </div>
               </div>
@@ -118,7 +129,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
               </div>
 
               <div class="ad-meta-box is-full">
-                <div class="ad-meta-label">关联团队 (tenantId)</div>
+                <div class="ad-meta-label">关联团队</div>
                 <div class="ad-meta-row">
                   <template v-if="event.tenantId">
                     <span class="ad-meta-val">
@@ -170,14 +181,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
             </table>
             <div v-else class="ad-empty-diff">
               {{ isSucceeded
-                ? "本次事件未返回结构化字段差异（changes: null）。"
+                ? "本次操作没有可显示的字段变更。"
                 : "操作在权限校验或状态前置检查阶段被拒绝，未产生任何数据写入。" }}
             </div>
           </section>
 
           <section class="ad-section">
             <details class="ad-details">
-              <summary>查看原始 API 响应 (audit_view JSON)</summary>
+              <summary>查看原始记录</summary>
               <pre class="ad-json">{{ rawJson }}</pre>
             </details>
           </section>
@@ -255,7 +266,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
   color: #62626b;
   cursor: pointer;
 }
-.ad-close:hover { background: #ececf0; color: #19191b; }
+@media (hover: hover) {
+  .ad-close:hover { background: #ececf0; color: #19191b; }
+}
 .ad-pill {
   display: inline-flex;
   align-items: center;
@@ -322,7 +335,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
   cursor: pointer;
   white-space: nowrap;
 }
-.ad-link-btn:hover { color: #3f55a0; text-decoration: underline; }
+@media (hover: hover) {
+  .ad-link-btn:hover { color: #3f55a0; text-decoration: underline; }
+}
 
 .ad-kind-tag {
   display: inline-flex;

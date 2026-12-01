@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <dialog ref="modal" class="avatar-crop-dialog" aria-labelledby="avatar-crop-title" @cancel.prevent="close">
-    <header><h2 id="avatar-crop-title">调整您的图片</h2><button type="button" aria-label="关闭图片调整" :disabled="saving" @click="close">×</button></header>
+    <header><h2 id="avatar-crop-title">调整你的图片</h2><button type="button" aria-label="关闭图片调整" :disabled="saving" @click="close">×</button></header>
     <div class="avatar-crop-content">
       <svg v-if="ready" ref="stage" class="avatar-crop-stage" viewBox="0 0 480 320" tabindex="0" role="img" aria-label="拖动图片调整头像位置，也可使用方向键" @pointerdown="down" @pointermove="move" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @keydown="key">
         <defs>

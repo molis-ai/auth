@@ -4,7 +4,7 @@ use crate::{
     auth::management_access::{Action, Change, Context, Service, expected},
     core::http::*,
     core::security::uuid,
-    team::member_view,
+    team::{MEMBER_WITH_USER, TENANTS, member_view},
 };
 use serde_json::{Value, json};
 pub(super) fn view(r: &Value) -> Value {
@@ -34,22 +34,28 @@ pub fn list() -> Read {
 }
 impl Service<'_> {
     pub async fn transfer_context(&self, ctx: &mut Context, action: &Action) -> Result<()> {
-        ctx.record = self
-            .a
-            .s
-            .one(
-                "SELECT * FROM auth_ownership_transfer WHERE id=?",
-                vec![action.id.clone().into()],
-            )
-            .await?;
-        ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
-        let tenant = text(&ctx.record, "tenant_id");
-        ctx.from = self
-            .membership(&text(&ctx.record, "from_membership_id"), &tenant)
-            .await?;
-        ctx.to = self
-            .membership(&text(&ctx.record, "to_membership_id"), &tenant)
-            .await?;
+        let select = |sql: &str| self.a.s.statement(sql, vec![action.id.clone().into()]);
+        let member = |column| {
+            select(&format!(
+                "{MEMBER_WITH_USER} WHERE (m.id,m.tenant_id) = (
+                SELECT {column},tenant_id FROM auth_ownership_transfer WHERE id=?)"
+            ))
+        };
+        let [record, from, to, tenant] = <[_; 4]>::try_from(self.a.s.batch_read(vec![
+            select("SELECT * FROM auth_ownership_transfer WHERE id=?")?,
+            member("from_membership_id")?,
+            member("to_membership_id")?,
+            select(&format!("{TENANTS} WHERE t.id=(SELECT tenant_id FROM auth_ownership_transfer WHERE id=?)"))?,
+        ]).await?).map_err(|_| Failure::unavailable())?
+            .map(|rows| rows.into_iter().next().unwrap_or_default());
+        ensure(
+            !record.is_null() && !from.is_null() && !to.is_null(),
+            404,
+            "NOT_FOUND",
+        )?;
+        ctx.record = record;
+        ctx.from = from;
+        ctx.to = to;
         let actor = if action.op == "transfer.accept" {
             &ctx.to
         } else {
@@ -64,7 +70,8 @@ impl Service<'_> {
             ensure(actor["role"] == "OWNER", 403, "FORBIDDEN")?;
         }
         ctx.guards.push(self.member_guard(actor)?);
-        ctx.tenant = self.tenant(&tenant).await?;
+        ensure(!tenant.is_null(), 404, "NOT_FOUND")?;
+        ctx.tenant = tenant;
         ensure(ctx.tenant["status"] == "ACTIVE", 403, "TENANT_DISABLED")?;
         ctx.guards.push(self.tenant_guard(&ctx.tenant, true)?);
         Ok(())
@@ -233,7 +240,9 @@ impl Service<'_> {
             )?
         } else {
             self.a.s.statement(
-                "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES (?,?,?,'OWNER','ACTIVE',?)",
+                "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at,version)
+                 VALUES (?1,?2,?3,'OWNER','ACTIVE',?4,
+                    (SELECT COALESCE(MAX(version)+1,0) FROM auth_tenant_membership WHERE tenant_id=?2 AND user_id=?3))",
                 vec![uuid().into(), tenant.clone(), target.clone(), n.into()],
             )?
         });

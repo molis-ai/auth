@@ -120,26 +120,32 @@ async function fixture(t: TestContext) {
     return { id, account, bearer }
   }
 
-  function post(path: string, bearer: string, body: unknown) {
+  function post(
+    path: string,
+    bearer: string,
+    body: unknown,
+    contentType: string | null = 'application/json',
+  ) {
     return proxy.fetch(
       new Request(origin + path, {
         method: 'POST',
         headers: {
           Origin: 'http://127.0.0.1:4207',
           Authorization: 'Bearer ' + bearer,
-          'Content-Type': 'application/json',
+          ...(contentType ? { 'Content-Type': contentType } : {}),
         },
-        body: JSON.stringify(body),
+        body: new TextEncoder().encode(JSON.stringify(body)),
       }),
     )
   }
 
-  function navigate(path: string, cookies?: string, bearer?: string) {
+  function navigate(path: string, cookies?: string, bearer?: string, ip?: string) {
     const url = new URL(path, origin)
     assert.equal(url.origin, origin)
     const headers = new Headers({ 'Sec-Fetch-Mode': 'navigate' })
     if (cookies) headers.set('Cookie', cookies)
     if (bearer) headers.set('Authorization', 'Bearer ' + bearer)
+    if (ip) headers.set('CF-Connecting-IP', ip)
     return proxy.fetch(new Request(url, { headers }))
   }
 
@@ -198,6 +204,29 @@ async function fixture(t: TestContext) {
   async function session(webCookie: string) {
     return success(await navigate('/api/account/session', webCookie), 'AccountView')
   }
+  async function browserTransaction(webCookie: string) {
+    const view = await navigate('/api/account/session', webCookie)
+    const csrf = view.headers.get('X-CSRF-Token')
+    assert.ok(csrf)
+    const response = await proxy.fetch(
+      new Request(origin + '/api/account/reauthentications', {
+        method: 'POST',
+        headers: {
+          Cookie: webCookie,
+          Origin: origin,
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrf,
+        },
+        body: JSON.stringify({
+          method: 'PHONE_OTP',
+          operation: 'CHANGE_PASSWORD',
+          target: { kind: 'PASSWORD' },
+        }),
+      }),
+    )
+    assert.equal(response.status, 200, await response.clone().text())
+    return (await response.json()).data.handle as string
+  }
 
   return {
     db,
@@ -212,6 +241,7 @@ async function fixture(t: TestContext) {
     row,
     targetCounts,
     session,
+    browserTransaction,
   }
 }
 
@@ -250,6 +280,51 @@ test('management handoff completes all four steps and the browser inherits the s
   assert.equal(account.user.userId, source.account)
   assert.equal(account.session.clientId, 'auth-web')
   assert.notEqual(account.session.loginSessionId, source.id)
+})
+
+test('handoff writes require JSON and browser navigation returns 429 with Retry-After', async (t) => {
+  const f = await fixture(t)
+  const source = await f.source()
+  const next = await f.approved(source.bearer)
+  const readHandoff = () => f.row(next.id)
+  const before = await readHandoff()
+  for (const type of [null, 'text/plain']) {
+    await apiError(
+      await f.post(
+        api,
+        source.bearer,
+        { redirectUri, initiatorChallenge: challenge(secret()) },
+        type,
+      ),
+      400,
+      'INVALID_REQUEST',
+    )
+    await apiError(
+      await f.post(
+        api + '/approve',
+        source.bearer,
+        { handoffId: next.id, initiatorProof: next.proof },
+        type,
+      ),
+      400,
+      'INVALID_REQUEST',
+    )
+  }
+  const ip = '192.0.2.51'
+  const bucket = hash('auth:management-handoff-browser:' + ip)
+  await f.db
+    .prepare('INSERT INTO auth_rate_bucket(bucket_hash,hits,expires_at) VALUES (?,120,?)')
+    .bind(bucket, Date.now() + 55_000)
+    .run()
+  for (const url of [next.startUrl, next.finishUrl]) {
+    const response = await f.navigate(url, next.bound, undefined, ip)
+    assert.equal(response.status, 429, await response.clone().text())
+    assert.deepEqual(response.headers.getSetCookie(), [])
+    assert.equal(response.headers.get('Location'), null)
+    assert.match(response.headers.get('Retry-After') ?? '', /^[1-9][0-9]?$/)
+    assert.match(await response.text(), /请求过于频繁/)
+  }
+  assert.deepEqual(await readHandoff(), before)
 })
 
 test('management handoff start, approve and concurrent finish consume exactly once', async (t) => {
@@ -328,6 +403,13 @@ test('management handoff rotates a previous browser identity and clears the bind
   const first = await f.approved(previous.bearer)
   const oldWeb = cookie(await f.navigate(first.finishUrl, first.bound), 'molis-auth-web')
   assert.equal((await f.session(oldWeb.pair)).user.userId, previous.account)
+  await f.browserTransaction(oldWeb.pair)
+  const oldTransactions = () =>
+    f.db
+      .prepare('SELECT handle FROM auth_browser_transaction WHERE browser_hash=?')
+      .bind(cookieHash(oldWeb.pair))
+      .all()
+  assert.equal((await oldTransactions()).results.length, 1)
   const next = await f.source()
   const second = await f.approved(next.bearer)
   const finished = await f.navigate(second.finishUrl, oldWeb.pair + '; ' + second.bound)
@@ -347,6 +429,7 @@ test('management handoff rotates a previous browser identity and clears the bind
   const oldJar = await f.session(oldWeb.pair)
   assert.equal(oldJar.state, 'ANONYMOUS')
   assert.equal(oldJar.user, undefined)
+  assert.deepEqual((await oldTransactions()).results, [])
 })
 
 test('management handoff inherits authentication age, verification, epoch, sequence and expiry', async (t) => {
@@ -475,7 +558,7 @@ test('management handoff distinguishes an invalid link from a D1 outage', async 
   assert.match(response.headers.get('Content-Type') ?? '', /^text\/html\b/)
   assert.match(await response.text(), /服务暂时不可用/)
   const logs = await f.failures.forRequest(response.headers.get('X-Request-ID')!, [
-    'd1.first',
+    'd1.batch_read',
     'handoff.browser',
   ])
   assert.ok(

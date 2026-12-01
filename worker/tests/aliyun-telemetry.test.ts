@@ -69,6 +69,7 @@ test('AC-AUTH-02/03 Aliyun logs one sanitized JSON event per request and reports
       action: mail,
       body: { Code: 'BUSINESS_LIMIT_CONTROL' },
       status: 400,
+      reply: 'rate_limited',
       outcome: 'rate_limited',
     },
     {

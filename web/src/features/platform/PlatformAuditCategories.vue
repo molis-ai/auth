@@ -77,7 +77,7 @@ const { allEvents, categories, category, resultFilter } = platformAuditContext.u
 
     <div class="pa-rail-note">
       <strong>只读合规追踪</strong>
-      数据来源于 <span class="pa-mono">GET /api/account/platform/audit-events</span>（需 <span class="pa-mono">AUDIT_READ</span>），记录不可删除或篡改。
+      平台操作产生审计记录，有权限的管理员可以查看。
     </div>
   </aside>
 </template>

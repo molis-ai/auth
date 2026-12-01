@@ -23,7 +23,7 @@ const english: Record<string, string> = {
   '登录方式': 'Sign-in method', '暂不可用': 'Unavailable', '邮箱': 'Email',
   '手机号（+86）': 'Phone number (+86)', '密码': 'Password', '确认密码': 'Confirm password',
   '验证码': 'Verification code', '发送验证码': 'Send verification code', '登录': 'Sign in', '继续': 'Continue', '验证': 'Verify',
-  '完成注册': 'Create account', '正在处理…': 'Please wait…', '重新发送': 'Resend code',
+  '完成注册': 'Create account', '正在处理…': 'Please wait…', '重新发送': 'Resend code', '更换邮箱': 'Change email address', '更换手机号': 'Change phone number',
   '取消': 'Cancel', '记住邮箱': 'Remember email', '邮箱注册': 'Create account', '或使用以下方式': 'Or continue with',
   '未注册邮箱验证后将自动注册。': 'New emails create an account after verification.',
   '找回密码': 'Forgot password', '返回登录': 'Back to sign in', '显示密码': 'Show password',
