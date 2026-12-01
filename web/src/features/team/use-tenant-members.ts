@@ -54,7 +54,6 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   const active = computed(() => props.tenant.status === 'ACTIVE');
   const manager = computed(() => active.value && ['OWNER','ADMIN'].includes(props.tenant.myRole));
   const pageSizes = [10, 20, 50] as const;
-  const pageSizeMenu = ref<HTMLElement>();
   const billingScope = computed(() => JSON.stringify([
     props.viewerId, props.tenant.tenantId, props.tenant.membershipId, props.tenant.myRole, props.tenant.status,
   ]));
@@ -133,7 +132,6 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
     positionMore();
   }
   function selectPageSize(size: number) {
-    pageSizeMenu.value?.hidePopover();
     if (size !== props.size) emit('resize', size);
   }
   async function open(kind: string, member?: Member) {
@@ -199,7 +197,7 @@ export function useTenantMembers(props: Props, emit: Emit, tab: Ref<"members" | 
   }
 
   const { tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending } = toRefs(props);
-  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, close, dialogOpen, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
+  return { tab, emit, saving, active, manager, billingScope, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, close, dialogOpen, operation, title, role, target, invite, inviteKind, error, submit, pageSizes, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, canInviteByPhone, refreshPending };
 }
 
 export const tenantMembersContext = createRequiredContext<ReturnType<typeof useTenantMembers>>("TenantMembers");

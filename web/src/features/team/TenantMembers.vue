@@ -16,12 +16,15 @@ const state = useTenantMembers(props, emit, tab);
 tenantMembersContext.provide(state);
 const { saving, active, manager, billingScope, roleLabel, query, open } = state;
 const selectedRole = ref<"OWNER" | "ADMIN" | "MEMBER">("MEMBER");
+const ownRole = ref<typeof selectedRole.value>("MEMBER");
+const permissionSearch = ref("");
 function viewPermissions(role: string) {
   selectedRole.value = role === "OWNER" || role === "ADMIN" ? role : "MEMBER";
   tab.value = "permissions";
 }
 watch(() => props.tenant.myRole, role => {
-  selectedRole.value = role === "OWNER" || role === "ADMIN" ? role : "MEMBER";
+  ownRole.value = role === "OWNER" || role === "ADMIN" ? role : "MEMBER";
+  selectedRole.value = ownRole.value;
 }, { immediate: true });
 function showOwnPermissions() {
   if (tab.value !== "permissions") viewPermissions(props.tenant.myRole);
@@ -60,12 +63,13 @@ function showOwnPermissions() {
           </div>
         </nav>
 
-        <div v-if="tab === 'members'" class="tm-search-box">
+        <div v-if="tab !== 'billing'" class="tm-search-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          <input v-model="query" type="search" placeholder="搜索本页名称或邮箱" aria-label="搜索本页名称或邮箱" />
+          <input v-if="tab === 'members'" v-model="query" type="search" placeholder="搜索本页名称或邮箱" aria-label="搜索本页名称或邮箱" />
+          <input v-else v-model="permissionSearch" type="search" placeholder="搜索功能权限名称或说明" aria-label="搜索功能权限名称或说明" />
         </div>
         <button v-else-if="tab === 'billing' && billingEnabled" type="button" class="tm-topbar-action" :disabled="busy" @click="emit('openBilling', tenant.tenantId)">
           账单中心全屏查看 →
@@ -94,13 +98,16 @@ function showOwnPermissions() {
         团队已停用。仅团队所有者和管理员可以查看历史账单。
       </p>
 
-      <TeamRolePermissions v-if="tab === 'permissions'" v-model:highlight="selectedRole" />
+      <TeamRolePermissions v-if="tab === 'permissions'" v-model:highlight="selectedRole" v-model:search="permissionSearch"
+        :own-role="ownRole" :disabled-team="!active" />
       <TenantMemberTable @view-permissions="viewPermissions" />
     </div>
 
     <div v-if="tab === 'members'" class="tm-role-footnote">
       可在「角色权限」查看各角色当前可用的功能。
     </div>
+
+    <p v-if="tab === 'permissions'" class="tm-role-footnote">角色与付费席位相互独立。</p>
 
     <TenantMemberDialog />
   </section>

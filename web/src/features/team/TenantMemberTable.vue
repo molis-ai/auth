@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import TablePagination from "../../shared/components/TablePagination.vue";
 import { tenantMembersContext } from "./use-tenant-members.ts";
 
 defineEmits<{ viewPermissions: [role: string] }>();
-const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, role, error, pageSizes, pageSizeMenu, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
+const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, roleCounts, rows, openMoreId, morePlacement, toggleMore, open, role, error, pageSizes, selectPageSize, dialog, tenant, members, loading, busy, page, size, hasNext, refreshPending } = tenantMembersContext.use();
 </script>
 <template>
   <div v-show="tab === 'members'">
@@ -118,42 +119,9 @@ const { tab, emit, saving, active, manager, roleLabel, query, roleFilter, sort, 
       </table>
     </div>
 
-    <footer class="tm-pagination">
-      <span>本页 {{ rows.length }} 位成员</span>
-      <div class="tm-page-controls">
-        <button
-          type="button"
-          class="tm-page-size-trigger"
-          popovertarget="tm-page-sizes"
-          :disabled="busy || loading"
-        >
-          每页 {{ size }} 人
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
-        </button>
-        <div id="tm-page-sizes" ref="pageSizeMenu" class="tm-page-size-menu" popover role="group" aria-label="每页人数">
-          <button
-            v-for="option in pageSizes"
-            :key="option"
-            type="button"
-            :aria-pressed="size === option"
-            :disabled="busy || loading"
-            @click="selectPageSize(option)"
-          >
-            {{ option }} 人
-            <svg v-if="size === option" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-6" /></svg>
-          </button>
-        </div>
-        <nav class="tm-page-navigation" aria-label="成员分页">
-          <button type="button" :disabled="page <= 1 || busy || loading" aria-label="上一页" @click="emit('previous')">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4" /></svg>
-          </button>
-          <span>第 {{ page }} 页</span>
-          <button type="button" :disabled="!hasNext || busy || loading" aria-label="下一页" @click="emit('next')">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
-          </button>
-        </nav>
-      </div>
-    </footer>
+    <TablePagination menu-id="tm-page-sizes" label="成员分页" unit="人" :count-text="`本页 ${rows.length} 位成员`"
+      :sizes="pageSizes" :size="size" :page="page" :has-next="hasNext" :busy="busy || loading"
+      @resize="selectPageSize" @previous="emit('previous')" @next="emit('next')" />
   </div>
 </template>
 

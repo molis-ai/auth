@@ -430,11 +430,18 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       <div class="sk-policy-detail">
         <div class="sk-policy-header">
           <div><span class="sk-bone" style="width:96px;height:22px;" /><span class="sk-bone is-pill" style="width:180px;height:20px;" /></div>
-          <span class="sk-bone is-block" style="width:104px;height:36px;" />
+          <div class="sk-policy-actions"><span class="sk-bone is-block" /><span class="sk-bone is-block" /></div>
         </div>
         <div class="sk-policy-card">
-          <span class="sk-bone sk-policy-card-title" />
+          <div class="sk-policy-topbar">
+            <span class="sk-bone" style="width:190px;height:18px;" />
+            <span class="sk-bone is-block" style="width:224px;height:32px;" />
+          </div>
+          <div class="sk-policy-filters">
+            <span v-for="i in 4" :key="i" class="sk-bone is-pill" :style="{ width: i === 3 ? '83px' : '58px', height: '30px' }" />
+          </div>
           <LoadingSkeleton variant="role-policy-matrix" :rows="6" :role-columns="5" :status="false" />
+          <div class="sk-policy-footer"><span class="sk-bone" /><span class="sk-bone" /></div>
         </div>
       </div>
     </div>
@@ -445,7 +452,7 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
         <span class="sk-bone is-block" style="width:245px;height:32px;" />
       </div>
       <div class="sk-policy-matrix" :class="{ 'is-compact': roleColumns === 2, 'is-wide': roleColumns === 5 }">
-        <div v-for="i in rowCount + 1" :key="i" class="sk-policy-row" :style="{ '--sk-policy-columns': roleColumns }">
+        <div v-for="i in rowCount + 1" :key="i" class="sk-policy-row" data-collection-status :style="{ '--sk-policy-columns': roleColumns }">
           <div class="sk-list-copy">
             <span class="sk-bone" style="width:72%;height:13px;" />
             <span v-if="i > 1 && roleColumns !== 2" class="sk-bone" style="width:54%;height:11px;" />

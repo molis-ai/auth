@@ -158,41 +158,6 @@
 .tenant-members .tm-empty { text-align: center; height: 140px; color: var(--muted); }
 .tenant-members button.tm-clear-btn { height: 28px; min-height: 28px; padding: 0 10px; margin-left: 8px; font-size: 12px; border-radius: 7px; }
 
-.tenant-members .tm-pagination {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-  font-size: 12px; color: var(--muted); margin-top: 0; padding: 8px 20px;
-  border-top: 1px solid var(--line); border-radius: 0 0 14px 14px;
-  font-variant-numeric: tabular-nums;
-}
-.tenant-members .tm-page-controls, .tenant-members .tm-page-navigation { display: flex; align-items: center; gap: 4px; }
-.tenant-members .tm-page-controls { margin-inline-start: auto; gap: 10px; }
-.tenant-members .tm-page-navigation span { min-width: 46px; white-space: nowrap; text-align: center; }
-.tenant-members .tm-pagination button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 30px; min-height: 30px; padding: 0 8px; font-size: 12px;
-  background: transparent; border-color: transparent; color: var(--muted);
-}
-@media (hover: hover) {
-  .tenant-members .tm-pagination button:hover:not(:disabled) { background: #f2f2f6; color: var(--ink); }
-}
-.tenant-members .tm-page-navigation button { width: 30px; padding: 0; }
-.tenant-members .tm-pagination svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.tenant-members .tm-page-size-trigger { anchor-name: --tm-page-size-trigger; }
-.tenant-members .tm-page-size-menu {
-  width: 108px; box-sizing: border-box; padding: 4px; border: 1px solid var(--line);
-  border-radius: 10px; background: var(--surface); color: var(--ink);
-  box-shadow: 0 4px 16px rgba(25, 25, 27, 0.10);
-}
-.tenant-members .tm-page-size-menu:popover-open { display: grid; gap: 2px; }
-.tenant-members .tm-page-size-menu button { justify-content: space-between; width: 100%; color: var(--ink); }
-.tenant-members .tm-page-size-menu button[aria-pressed=true] { background: #efeff3; }
-@supports (position-anchor: --tm-page-size-trigger) {
-  .tenant-members .tm-page-size-menu {
-    position-anchor: --tm-page-size-trigger; inset: auto; right: anchor(right); bottom: calc(anchor(top) + 6px);
-    margin: 0; position-try-fallbacks: flip-block;
-  }
-}
-
 .tenant-members .tm-role-footnote {
   padding: 12px 18px; border-radius: 11px; background: var(--surface);
   border: 1px solid var(--line); font-size: 12px; color: var(--muted); line-height: 1.55;

@@ -298,7 +298,14 @@ pub fn json_response(value: Value, status: u16) -> worker::Result<worker::Respon
     Ok(r)
 }
 pub fn error_response(e: Failure, id: &str) -> worker::Result<worker::Response> {
-    json_response(json!({"error":{"code":e.code},"requestId":id}), e.status)
+    let error = match e.code {
+        "ROLE_POLICY_UNCHANGED" => json!({"code":"INVALID_REQUEST","message":"权限配置没有变化。"}),
+        "ROLE_POLICY_UNSAFE" => {
+            json!({"code":"INVALID_REQUEST","message":"每项功能必须包含完整角色授权，并保留安全保护规定的权限范围。"})
+        }
+        _ => json!({"code":e.code}),
+    };
+    json_response(json!({"error":error,"requestId":id}), e.status)
 }
 
 pub(crate) fn with_security_headers(

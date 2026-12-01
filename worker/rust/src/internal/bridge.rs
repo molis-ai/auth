@@ -6,7 +6,8 @@ use crate::{
     },
     core::http::*,
     core::identity::Auth,
-    role_policy::{self, cached, model::SUBSCRIPTION, remember, select_scope},
+    core::role_policy::{cached, model::SUBSCRIPTION, prime},
+    role_policy::{self, select_all},
     web::web_session::setting,
 };
 use serde::Deserialize;
@@ -224,7 +225,7 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         )?);
     }
     if read_policy {
-        statements.push(select_scope(a, SUBSCRIPTION)?);
+        statements.push(select_all(a)?);
     }
     let (row, policy_row) = if statements.len() == 1 {
         let statement = statements.pop().ok_or_else(Failure::unavailable)?;
@@ -238,9 +239,11 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         } else if path == AUTHORIZE_AUDIT {
             ctx.permission = crate::auth::management_access::first(&mut snapshot)?;
         }
-        let policy = read_policy
-            .then(|| crate::auth::management_access::first(&mut snapshot))
-            .transpose()?;
+        let policy = if read_policy {
+            Some(snapshot.next().ok_or_else(Failure::unavailable)?)
+        } else {
+            None
+        };
         (row, policy)
     };
     let origin = match scope {
@@ -293,18 +296,12 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 assertion["tenantStatus"] = ctx.tenant["status"].clone();
             }
         }
-        let version = policy_row
-            .as_ref()
-            .and_then(|row| match remember(SUBSCRIPTION, row) {
-                Ok(version) => Some(version),
-                Err(error) => {
-                    a.s.log_failure("role_policy.hint", &error, now());
-                    // Still authenticate the subject. Billing retains its last validated policy.
-                    None
-                }
-            })
-            .or(policy_version);
-        if let Some(version) = version {
+        if let Some(rows) = policy_row
+            && let Err(error) = prime(&rows)
+        {
+            a.s.log_failure("role_policy.hint", &error, now());
+        }
+        if let Some(version) = policy_version.or_else(|| cached(SUBSCRIPTION)) {
             assertion["rolePolicyVersion"] = json!(version);
         }
     }

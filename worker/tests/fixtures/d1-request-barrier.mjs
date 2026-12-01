@@ -13,7 +13,7 @@ const points = {
   'first-phone-binding': ['first', 'FROM auth_user_phone p JOIN auth_user u', 'after'],
 }
 
-class D1Database {
+export class D1Database {
   constructor(db, pause, transform = (sql) => sql, plans) {
     this.db = db
     this.pause = pause

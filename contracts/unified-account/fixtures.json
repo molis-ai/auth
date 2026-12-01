@@ -4561,40 +4561,47 @@
         "scopeId": "team-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           }
@@ -4653,40 +4660,47 @@
         "scopeId": "team-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           }
@@ -4739,52 +4753,61 @@
         "scopeId": "subscription-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           }
@@ -4849,58 +4872,68 @@
         "scopeId": "molis-work",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           },
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
           }
@@ -4971,10 +5004,12 @@
         "scopeId": "team-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -4988,6 +5023,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5001,6 +5037,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5014,6 +5051,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5027,6 +5065,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5040,6 +5079,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5110,10 +5150,12 @@
         "scopeId": "team-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5127,6 +5169,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5140,6 +5183,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5153,6 +5197,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5166,6 +5211,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5179,6 +5225,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5243,10 +5290,12 @@
         "scopeId": "subscription-management",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5260,6 +5309,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5273,6 +5323,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5286,6 +5337,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5299,6 +5351,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5312,6 +5365,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5325,6 +5379,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5338,6 +5393,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5414,10 +5470,12 @@
         "scopeId": "molis-work",
         "policyVersion": 1,
         "name": "xxxxxxxx",
+        "description": "xxxxxxxx",
         "capabilities": [
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5431,6 +5489,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5444,6 +5503,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5457,6 +5517,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5470,6 +5531,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5483,6 +5545,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5496,6 +5559,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5509,6 +5573,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5522,6 +5587,7 @@
           {
             "code": "team.member.read",
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true,
             "guards": [],
@@ -5606,40 +5672,47 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               }
@@ -5687,40 +5760,47 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               }
@@ -5768,40 +5848,47 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               },
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true
               }
@@ -5864,10 +5951,12 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5881,6 +5970,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5894,6 +5984,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5907,6 +5998,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5920,6 +6012,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5933,6 +6026,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -5992,10 +6086,12 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6009,6 +6105,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6022,6 +6119,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6035,6 +6133,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6048,6 +6147,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6061,6 +6161,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6120,10 +6221,12 @@
             "scopeId": "team-management",
             "policyVersion": 1,
             "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
             "capabilities": [
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6137,6 +6240,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6150,6 +6254,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6163,6 +6268,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6176,6 +6282,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -6189,6 +6296,7 @@
               {
                 "code": "team.member.read",
                 "name": "xxxxxxxx",
+                "description": "xxxxxxxx",
                 "allowDisabled": true,
                 "supportsSelf": true,
                 "guards": [],
@@ -7545,40 +7653,47 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 }
@@ -7626,40 +7741,47 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 }
@@ -7707,40 +7829,47 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 },
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true
                 }
@@ -7806,10 +7935,12 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7823,6 +7954,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7836,6 +7968,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7849,6 +7982,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7862,6 +7996,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7875,6 +8010,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7934,10 +8070,12 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7951,6 +8089,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7964,6 +8103,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7977,6 +8117,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -7990,6 +8131,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8003,6 +8145,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8062,10 +8205,12 @@
               "scopeId": "team-management",
               "policyVersion": 1,
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "capabilities": [
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8079,6 +8224,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8092,6 +8238,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8105,6 +8252,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8118,6 +8266,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8131,6 +8280,7 @@
                 {
                   "code": "team.member.read",
                   "name": "xxxxxxxx",
+                  "description": "xxxxxxxx",
                   "allowDisabled": true,
                   "supportsSelf": true,
                   "guards": [],
@@ -8206,10 +8356,12 @@
           "scopeId": "team-management",
           "policyVersion": 1,
           "name": "xxxxxxxx",
+          "description": "xxxxxxxx",
           "capabilities": [
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],
@@ -8223,6 +8375,7 @@
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],
@@ -8236,6 +8389,7 @@
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],
@@ -8249,6 +8403,7 @@
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],
@@ -8262,6 +8417,7 @@
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],
@@ -8275,6 +8431,7 @@
             {
               "code": "team.member.read",
               "name": "xxxxxxxx",
+              "description": "xxxxxxxx",
               "allowDisabled": true,
               "supportsSelf": true,
               "guards": [],

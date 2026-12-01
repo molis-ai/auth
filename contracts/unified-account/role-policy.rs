@@ -47,6 +47,7 @@ enum Guard {
 pub(crate) struct Capability {
     pub(crate) code: String,
     pub(crate) name: String,
+    pub(crate) description: String,
     pub(crate) allow_disabled: bool,
     pub(crate) supports_self: bool,
     guards: Vec<Guard>,
@@ -82,6 +83,7 @@ impl Capability {
 pub(crate) struct Definition {
     pub(crate) scope_id: String,
     pub(crate) name: String,
+    pub(crate) description: String,
     pub(crate) capabilities: Vec<Capability>,
 }
 
@@ -121,9 +123,9 @@ pub(crate) fn definitions() -> &'static [Definition] {
 }
 
 pub(crate) fn definition(scope: &str) -> Option<&'static Definition> {
-    definitions()
-        .iter()
-        .find(|item| item.scope_id == scope && !item.name.is_empty())
+    definitions().iter().find(|item| {
+        item.scope_id == scope && !item.name.is_empty() && !item.description.is_empty()
+    })
 }
 
 pub(crate) fn grant(grants: &Grants, role: Role, code: &str) -> Grant {

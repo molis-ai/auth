@@ -14,7 +14,7 @@ const grants = computed(() => Object.assign({}, ...scopes.value.map(scope => sco
 </script>
 
 <template>
-  <section class="team-role-preview" aria-label="角色权限速览">
+  <section class="team-role-preview role-policy-surface" aria-label="角色权限速览">
     <p>角色权限速览</p>
     <LoadingSkeleton v-if="loading" variant="role-policy-matrix" :rows="3" :role-columns="2" label="正在加载角色权限…" />
     <p v-else-if="error" class="tm-alert" role="alert">{{ error }} <button type="button" @click="retry">重试</button></p>

@@ -474,7 +474,7 @@ impl<'a> ReadQuery<'a> {
                 ctx.tenant = first(rows)?;
                 ctx.member = first(rows)?;
                 let can_read_disabled = allow_disabled
-                    && serde_json::from_value::<crate::role_policy::model::Role>(
+                    && serde_json::from_value::<crate::core::role_policy::model::Role>(
                         ctx.member["role"].clone(),
                     )
                     .is_ok_and(|role| role.can_read_disabled_tenant());

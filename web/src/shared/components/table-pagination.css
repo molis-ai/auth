@@ -1,0 +1,40 @@
+.tm-pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  font-size: 12px; color: var(--muted); margin-top: 0; padding: 8px 20px;
+  border-top: 1px solid var(--line); border-radius: 0 0 14px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tm-page-controls, .tm-page-navigation { display: flex; align-items: center; gap: 4px; }
+.tm-page-controls { margin-inline-start: auto; gap: 10px; }
+.tm-page-navigation span { min-width: 46px; white-space: nowrap; text-align: center; }
+.tm-pagination button {
+  border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 30px; min-height: 30px; padding: 0 8px; font-size: 12px;
+  background: transparent; border-color: transparent; color: var(--muted);
+}
+@media (hover: hover) {
+  .tm-pagination button:hover:not(:disabled) { background: #f2f2f6; color: var(--ink); }
+}
+.tm-page-navigation button { width: 30px; padding: 0; }
+.tm-pagination svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tm-page-size-trigger { anchor-name: var(--page-size-anchor); }
+.tm-page-size-menu {
+  width: 108px; box-sizing: border-box; padding: 4px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 4px 16px rgba(25, 25, 27, 0.10);
+}
+.tm-page-size-menu:popover-open { display: grid; gap: 2px; }
+.tm-page-size-menu button { justify-content: space-between; width: 100%; color: var(--ink); }
+.tm-page-size-menu button[aria-pressed=true] { background: #efeff3; }
+@supports (right: anchor(right)) {
+  .tm-page-size-menu {
+    position-anchor: var(--page-size-anchor); inset: auto; right: anchor(right); bottom: calc(anchor(top) + 6px);
+    margin: 0; position-try-fallbacks: flip-block;
+  }
+}
+.tm-pagination button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .tm-pagination { padding: 6px 12px; }
+  .tm-pagination button { min-height: 44px; }
+}

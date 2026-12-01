@@ -2297,7 +2297,12 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const etag = userRead.headers.get('ETag')!
         const userList = (await userRead.json()).data
         assert.ok(validateNamed('RolePolicyList', userList))
-        assert.equal((await snapshot(member, etag)).status, 304)
+        const unchanged = await snapshot(member, etag)
+        assert.equal(unchanged.status, 304)
+        assert.deepEqual(JSON.parse(unchanged.headers.get('X-Fixture-D1-Calls')!), {
+          read: 1,
+          write: 0,
+        })
         assert.equal((await snapshot({ ...member, accessToken: secret() }, etag)).status, 401)
 
         const update = (
@@ -2309,6 +2314,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const changed = structuredClone(policy.grants)
         changed['team.profile.edit'].ADMIN = 'NONE'
         const body = { expectedVersion: 0, grants: changed, reason: 'Change team profile editing' }
+        assert.equal((await update(body, secret(), member)).status, 403)
         assert.equal((await get(outsider)).status, 200)
         assert.equal((await update(body, secret(), outsider)).status, 403)
         assert.equal((await update(body, secret(), platform, 'unknown')).status, 400)
@@ -2329,11 +2335,10 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           const scope = checked.scopes.find((item: any) => item.scopeId === scopeId)
           const grants = structuredClone(scope.grants)
           grants[capability][role] = grant
-          assert.equal(
-            (await update({ ...body, grants }, secret(), platform, scopeId)).status,
-            400,
-            capability,
-          )
+          const invalid = await update({ ...body, grants }, secret(), platform, scopeId)
+          assert.equal(invalid.status, 400, capability)
+          assert.equal(invalid.error.code, 'INVALID_REQUEST')
+          assert.match(invalid.error.message, /安全保护/)
         }
         assert.equal(
           (await update({ ...body, grants: { ...changed, unknown: changed['team.profile.edit'] } }))
@@ -2368,6 +2373,11 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           'NONE',
         )
 
+        const noChange = await update({ expectedVersion: 1, grants: changed })
+        assert.equal(noChange.status, 400)
+        assert.equal(noChange.error.code, 'INVALID_REQUEST')
+        assert.match(noChange.error.message, /没有变化/)
+        assert.deepEqual(noChange.d1Calls, { read: 1, write: 0 })
         const audit = ok(
           await call(
             '/platform/audit-events?operation=role_policy.update&category=app',
