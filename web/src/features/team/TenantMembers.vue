@@ -77,6 +77,7 @@ function showOwnPermissions() {
           :viewer-id="viewerId"
           :tenant-id="tenant.tenantId"
           :owner-name="tenant.name"
+          :role-label="roleLabel(tenant.myRole)"
           :can-read-orders="['OWNER', 'ADMIN'].includes(tenant.myRole)"
           :can-manage-orders="manager"
           :tenant-disabled="!active"

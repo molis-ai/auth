@@ -806,6 +806,7 @@ try {
   const disabledDetailFromTeam = tenantDetails.length;
   await click("套餐与账单");
   await waitText(".tm-billing-body .billing-readonly-banner", "该团队已停用");
+  await waitText(".tm-billing-body .billing-subject-row .billing-pill:last-child", "所有者 · 只读");
   await page.wait(`Boolean(document.querySelector('.tm-billing-body .billing-orders [title="${teamPending.id}"]'))`);
   assert.ok(tenantDetails.slice(disabledDetailFromTeam).includes(managerTeam));
   await assertAbsent(".tm-billing-body .billing-order-actions");
@@ -815,6 +816,7 @@ try {
   await waitText(".billing-rail-item[aria-current=true]", "账单验收团队");
   console.log("PASS disabled owner opens read-only history from My Teams and expands the same ledger");
   await waitText(".billing-readonly-banner", "该团队已停用");
+  await waitText(".billing-subject-row .billing-pill:last-child", "所有者 · 只读");
   await page.wait(`Boolean(document.querySelector('.billing-orders [title="${teamPending.id}"]'))`);
   await waitText(".billing-subscription .billing-card-head", "已停用");
   await waitText(".billing-seats", "已分配 1 / 1 席位");

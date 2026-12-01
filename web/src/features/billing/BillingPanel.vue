@@ -11,7 +11,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<Events>();
 const state = useBillingSubject(props, emit);
 billingPanelContext.provide(state);
-const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canManage } = state;
+const { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canManage } = state;
 </script>
 
 <template>
@@ -23,7 +23,7 @@ const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone,
           <div class="billing-subject-row">
             <h2>{{ ownerName }}</h2>
             <span class="billing-pill" :class="ownerKind === 'TENANT' ? 'is-accent' : 'is-dark'">{{ subjectBadgeText }}</span>
-            <span class="billing-pill" :class="canManage ? 'is-neutral' : 'is-warning'">{{ effectiveRoleLabel }}{{ canManage ? "" : " · 只读" }}</span>
+            <span class="billing-pill" :class="canManage ? 'is-neutral' : 'is-warning'">{{ roleLabel }}{{ canManage ? "" : " · 只读" }}</span>
           </div>
           <p class="billing-subject-meta">Molis Work · 时区：{{ viewerZone }}（{{ zoneOffset }}）</p>
         </div>
@@ -46,7 +46,7 @@ const { ownerKind, avatarText, effectiveRoleLabel, subjectBadgeText, viewerZone,
       <div v-if="ownerKind === 'TENANT' && !canManage" class="billing-readonly-banner">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" /></svg>
         <span v-if="tenantDisabled">该团队已停用。你可以查看历史订单、订阅与积分流水，无法下单、付款或退款。</span>
-        <span v-else>你在 <strong>{{ ownerName }}</strong> 中的身份为普通成员：可查看团队套餐、共享余额及本人发起的消费流水；下单、续费与订单管理仅限团队所有者或管理员操作。</span>
+        <span v-else>你可以查看 <strong>{{ ownerName }}</strong> 中已向你开放的账单内容。</span>
       </div>
 
       <!-- Credit Asset Card -->
