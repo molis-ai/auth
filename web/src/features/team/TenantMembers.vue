@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
 const BillingPanel = lazyComponent(() => import('../billing/index.ts'), { variant: "billing-body" });
-const TeamRolePermissions = lazyComponent(() => import("./TeamRolePermissions.vue"), { variant: "role-policy-matrix", rows: 6, policyToolbar: true, delay: 0 });
 import { ref, watch } from "vue";
+import { loadTeamRolePermissions } from "../role-policy/index.ts";
 import TenantMemberDialog from "./TenantMemberDialog.vue";
 import TenantMemberTable from "./TenantMemberTable.vue";
 import { tenantMembersContext, useTenantMembers, type Props, type Events } from "./use-tenant-members.ts";
+
+const TeamRolePermissions = lazyComponent(loadTeamRolePermissions, { variant: "role-policy-matrix", rows: 6, policyToolbar: true, delay: 0 });
 
 const props = defineProps<Props>();
 const emit = defineEmits<Events>();

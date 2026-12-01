@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { RolePolicyMatrix, userPolicyPath, useRolePolicies, type TeamRole } from "../role-policy/index.ts";
-import "./team-role-permissions.css";
 
 defineProps<{ role: TeamRole }>();
 const roles = ["ADMIN", "MEMBER"] as const;

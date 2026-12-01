@@ -7,7 +7,7 @@ import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import {
   RolePolicyMatrix, allowedGrants, grantNames, platformPolicyPath, policyDiff, policyRoles,
   roleNames, useRolePolicies, type Capability, type GrantMatrix, type PolicyScope, type Role,
-} from "../role-policy/index.ts";
+} from "./index.ts";
 import "./platform-role-policies.css";
 
 const props = defineProps<{ capabilities: readonly string[]; busy: boolean }>();

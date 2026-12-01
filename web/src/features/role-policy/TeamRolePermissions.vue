@@ -3,8 +3,7 @@ import { computed, ref } from "vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import {
   RolePolicyMatrix, teamRoles, userPolicyPath, useRolePolicies, type Role, type TeamRole,
-} from "../role-policy/index.ts";
-import "./team-role-permissions.css";
+} from "./index.ts";
 
 const highlight = defineModel<TeamRole>("highlight", { required: true });
 const { scopes, loading, error, retry } = useRolePolicies(userPolicyPath);
