@@ -10,6 +10,7 @@ use crate::auth::management_access::{
     self as protocol, ACTIVE_MEMBER, ACTOR, ALL_ROLES, Access, Action, Change, Context, Lookup,
     Read, Service, expected, require_member,
 };
+use crate::platform::protocol as platform_write;
 use crate::role_policy::{load_team, team_access, team_write_guard};
 use crate::{auth::login_sessions, core::http::*, core::identity::Auth, core::security::uuid};
 use serde_json::{Value, json};
@@ -135,8 +136,12 @@ fn audit(
     )
 }
 pub(crate) const TENANTS: &str = "SELECT t.id,t.name,t.status,t.version,(SELECT user_id FROM auth_tenant_membership m WHERE m.tenant_id=t.id AND m.status='ACTIVE' AND m.role='OWNER') owner_user_id FROM auth_tenant t";
+const DIRECTORY_MEMBERS:&str="SELECT m.*,u.display_name,(SELECT e.canonical_email FROM auth_user_email e
+                 WHERE e.user_id=m.user_id AND e.verified_at IS NOT NULL ORDER BY e.created_at,e.id LIMIT 1) email
+                 FROM auth_tenant_membership m JOIN auth_user u ON u.id=m.user_id
+                 WHERE m.tenant_id=? AND m.status='ACTIVE'";
 const PLATFORM_TENANTS: &str = "SELECT t.id,t.name,t.status,t.version,
-    t.managed_at,t.created_at,t.updated_at,m.user_id owner_user_id,u.display_name owner_display_name,
+    t.managed_at,t.created_at,t.updated_at,m.user_id owner_user_id,m.id owner_membership_id,m.version owner_membership_version,u.display_name owner_display_name,
     (SELECT count(*) FROM auth_tenant_membership active WHERE active.tenant_id=t.id AND active.status='ACTIVE') member_count,
     (SELECT canonical_email FROM auth_user_email e WHERE e.user_id=m.user_id AND e.verified_at IS NOT NULL
      ORDER BY e.created_at,e.id LIMIT 1) owner_email
@@ -215,32 +220,6 @@ impl Service<'_> {
     pub async fn authorize(&self, action: &Action) -> Result<Context> {
         let mut ctx = Context::new();
         match action.op {
-            "tenant.create"
-            | "tenant.disable"
-            | "tenant.enable"
-            | "tenant.platform-transfer-owner" => {
-                let permission = if action.op == "tenant.create" {
-                    "TENANT_CREATE"
-                } else {
-                    "TENANT_STATUS"
-                };
-                self.platform_permission(&mut ctx, permission).await?;
-                if !action.tenant_id.is_empty() {
-                    ctx.tenant = self
-                        .a
-                        .s
-                        .one(
-                            &format!("{PLATFORM_TENANTS} WHERE t.id=?"),
-                            vec![action.tenant_id.clone().into()],
-                        )
-                        .await?;
-                    ensure(!ctx.tenant.is_null(), 404, "NOT_FOUND")?;
-                    ctx.guards.push(self.a.s.guard(
-                        "EXISTS(SELECT 1 FROM auth_tenant WHERE id=? AND version=?)",
-                        vec![ctx.tenant["id"].clone(), ctx.tenant["version"].clone()],
-                    )?);
-                }
-            }
             "tenant.self-create" => {
                 ensure(
                     crate::team::creation::policy(&self.a.env)? == "SELF_SERVICE",
@@ -312,12 +291,14 @@ impl Service<'_> {
         match action.op {
             "tenant.create" | "tenant.self-create" => {
                 // A self-service request cannot choose another account as owner.
-                let owner_id = if action.op == "tenant.self-create" {
-                    self.user()
+                let owner = if action.op == "tenant.self-create" {
+                    self.a
+                        .s
+                        .one(ACTIVE_OWNER_PROFILE, vec![self.user()])
+                        .await?
                 } else {
-                    b["ownerUserId"].clone()
+                    ctx.record.clone()
                 };
-                let owner = self.a.s.one(ACTIVE_OWNER_PROFILE, vec![owner_id]).await?;
                 ensure(!owner.is_null(), 404, "NOT_FOUND")?;
                 let id = uuid();
                 let member = uuid();
@@ -361,12 +342,13 @@ impl Service<'_> {
                         })?
                         .into();
                 } else {
-                    t["status"] = if action.op == "tenant.disable" {
+                    let next_status = if action.op == "tenant.disable" {
                         "DISABLED"
                     } else {
                         "ACTIVE"
-                    }
-                    .into();
+                    };
+                    ensure(t["status"] != next_status, 409, "VERSION_CONFLICT")?;
+                    t["status"] = next_status.into();
                 }
                 let w = vec![self.a.s.statement(
                     "UPDATE auth_tenant SET name=?,status=?,version=version+1,updated_at=? WHERE id=?",
@@ -389,7 +371,7 @@ impl Service<'_> {
                     w,
                 ))
             }
-            "tenant.platform-transfer-owner" => self.platform_transfer_owner(ctx, b).await,
+            "tenant.platform-transfer-owner" => self.platform_transfer_owner(ctx, b),
             "member.role" => {
                 expected(b, &ctx.record)?;
                 ensure(
@@ -578,6 +560,75 @@ fn platform_tenant_page(a: &Auth) -> Result<Read> {
 }
 
 async fn read(a: &Auth, action: &Action) -> Result<Value> {
+    if action.op == "tenant.platform-get"
+        && let Some(include) = a.query_values()?["include"].as_str()
+    {
+        let parts: Vec<_> = include.split(',').collect();
+        ensure(
+            matches!(
+                parts.as_slice(),
+                ["members"]
+                    | ["recentAudit"]
+                    | ["members", "recentAudit"]
+                    | ["recentAudit", "members"]
+            ),
+            400,
+            "INVALID_REQUEST",
+        )?;
+        let mut sections = vec![];
+        if parts.contains(&"members") {
+            let mut page = PageFilters::empty().source_page(
+                DIRECTORY_MEMBERS,
+                |m| Ok(directory_member_view(m)),
+                PageOrder::IdAsc,
+            );
+            page.args.push(json!(action.tenant_id));
+            sections.push(protocol::Section {
+                key: "members",
+                size: 10,
+                path: Some(format!("{}/members", action.path)),
+                page,
+            });
+        }
+        let audit = parts.contains(&"recentAudit");
+        if audit {
+            let mut filters = PageFilters::empty();
+            filters.bind("a.tenant_id=?", [json!(action.tenant_id)]);
+            filters.bind(
+                "a.target_type NOT IN ('ACCOUNT_SECURITY','LOCAL_BOOTSTRAP')",
+                [],
+            );
+            sections.push(protocol::Section {
+                key: "recentAudit",
+                size: 10,
+                path: None,
+                page: filters.source_page(
+                    crate::audit::SOURCE,
+                    crate::audit::audit_view,
+                    PageOrder::TimeDesc("occurred_at"),
+                ),
+            });
+        }
+        let access = if audit {
+            Access::Both("TENANT_READ", "AUDIT_READ")
+        } else {
+            Access::Permission("TENANT_READ")
+        };
+        return protocol::read(
+            a,
+            action,
+            access,
+            Some(Lookup {
+                sql: format!("{PLATFORM_TENANTS} WHERE t.id=?"),
+                id: action.tenant_id.clone(),
+            }),
+            Ok(Read::Expanded(
+                |ctx| Ok(platform_view(&ctx.record)),
+                sections,
+            )),
+        )
+        .await;
+    }
     if action.op == "tenant.platform-list" {
         return protocol::read(
             a,
@@ -637,10 +688,7 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
 
             }),
             Read::page(
-                "SELECT m.*,u.display_name,(SELECT e.canonical_email FROM auth_user_email e
-                 WHERE e.user_id=m.user_id AND e.verified_at IS NOT NULL ORDER BY e.created_at,e.id LIMIT 1) email
-                 FROM auth_tenant_membership m JOIN auth_user u ON u.id=m.user_id
-                 WHERE m.tenant_id=? AND m.status='ACTIVE'",
+                DIRECTORY_MEMBERS,
                 vec![action.tenant_id.clone().into()],
                 |row| Ok(directory_member_view(row)),
             ),
@@ -668,14 +716,145 @@ pub(crate) fn matches(path: &str) -> bool {
     })
 }
 
+async fn platform_snapshot<'a>(
+    a: &'a Auth,
+    runner: &protocol::MutationRunner<'a>,
+    action: &Action,
+    body: &Value,
+) -> Result<(platform_write::Snapshot<'a>, Context)> {
+    let create = action.op == "tenant.create";
+    let mut reads = vec![];
+    if !create {
+        reads.push(a.s.statement(
+            &format!("{PLATFORM_TENANTS} WHERE t.id=?"),
+            vec![action.tenant_id.clone().into()],
+        )?);
+    }
+    if create {
+        reads.push(a.s.statement(ACTIVE_OWNER_PROFILE, vec![body["ownerUserId"].clone()])?);
+    } else if action.op == "tenant.platform-transfer-owner" {
+        reads.push(a.s.statement(ACTIVE_OWNER_PROFILE, vec![body["newOwnerUserId"].clone()])?);
+        reads.push(a.s.statement("SELECT * FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE'",vec![action.tenant_id.clone().into(),body["newOwnerUserId"].clone()])?);
+    }
+    let mut snap = platform_write::load(
+        a,
+        runner,
+        action,
+        if create {
+            "TENANT_CREATE"
+        } else {
+            "TENANT_STATUS"
+        },
+        reads,
+    )
+    .await?;
+    snap.authorize(action, body).await?;
+    let mut ctx = Context::new();
+    ctx.guards
+        .push(snap.service.permission_guard(&snap.permission)?);
+    if !create {
+        ctx.tenant = protocol::first(&mut snap.rows)?;
+        ensure(!ctx.tenant.is_null(), 404, "NOT_FOUND")?;
+        ctx.guards
+            .push(snap.service.tenant_guard(&ctx.tenant, false)?);
+    }
+    if create || action.op == "tenant.platform-transfer-owner" {
+        ctx.record = protocol::first(&mut snap.rows)?;
+        if !create {
+            ctx.to = protocol::first(&mut snap.rows)?;
+        }
+    }
+    Ok((snap, ctx))
+}
+
+async fn platform_mutation(a: &Auth, action: &Action, b: &Value) -> Result<Value> {
+    let runner = protocol::MutationRunner::new(a)?;
+    let (snap, mut ctx) = platform_snapshot(a, &runner, action, b).await?;
+    if let Some(mut response) = protocol::MutationRunner::replay_data(&snap.receipt, b)? {
+        return Ok(response["data"].take());
+    }
+    let service = &snap.service;
+    let started = now();
+    let replayed = std::cell::Cell::new(false);
+    let result = runner
+        .run(
+            async {
+                let change = service.change(action, &ctx, b).await?;
+                let event = audit(service, action, &ctx, b, &change)?;
+                let mut writes = protocol::base(service)?;
+                writes.append(&mut ctx.guards);
+                writes.push(platform_write::charge(service, "platform:write")?);
+                writes.extend(change.writes);
+                let receipt = protocol::receipt(service, action, b, &runner.key, &change.result)?;
+                Ok(protocol::PreparedMutation {
+                    result: change.result,
+                    writes,
+                    audit: event,
+                    receipt,
+                })
+            },
+            async || {
+                let (current, _) = platform_snapshot(a, &runner, action, b).await?;
+                let reply = protocol::MutationRunner::replay_data(&current.receipt, b)?;
+                replayed.set(reply.is_some());
+                Ok(reply.map(|mut data| data["data"].take()))
+            },
+            "VERSION_CONFLICT",
+        )
+        .await;
+    if !replayed.get() {
+        let metric = match action.op {
+            "tenant.create" => "created",
+            "tenant.platform-transfer-owner" => "transfer_accepted",
+            _ => "status_changed",
+        };
+        crate::core::telemetry::outcome(
+            a,
+            "auth.tenant.event",
+            started,
+            &result,
+            [("action", json!(metric))],
+        );
+    }
+    result
+}
+
 pub async fn route(a: &Auth, path: &str, method: Method, b: Value) -> Result<Value> {
     let action = match action(path, method) {
         Ok(action) => action,
+        Err(_)
+            if path.starts_with("/api/v1/platform/tenants/")
+                && !matches!(
+                    path.split('/').skip(5).collect::<Vec<_>>().as_slice(),
+                    [_] | [_, "enable" | "disable" | "members" | "transfer-owner"]
+                ) =>
+        {
+            return Err(Failure {
+                status: 404,
+                code: "NOT_FOUND",
+            });
+        }
         Err(error) => {
             login_sessions::active(a).await?;
             return Err(error);
         }
     };
+    if path.starts_with("/api/v1/platform/tenants") {
+        if path.starts_with("/api/v1/platform/tenants/") {
+            shape("Id", &json!(action.tenant_id))?;
+        }
+        if !action.op.ends_with("list") {
+            fields(
+                a.query_values()?,
+                &[],
+                if action.op == "tenant.platform-get" {
+                    &["include"]
+                } else {
+                    &[]
+                },
+            )?;
+        }
+    }
     let Some(schema) = action.schema else {
         return read(a, &action).await;
     };
@@ -686,6 +865,9 @@ pub async fn route(a: &Auth, path: &str, method: Method, b: Value) -> Result<Val
             400,
             "INVALID_REQUEST",
         )?;
+    }
+    if path.starts_with("/api/v1/platform/tenants") {
+        return platform_mutation(a, &action, &b).await;
     }
     let runner = protocol::MutationRunner::new(a)?;
     let (service, receipt, _) = runner.load(action.op, &action.path, false, vec![]).await?;

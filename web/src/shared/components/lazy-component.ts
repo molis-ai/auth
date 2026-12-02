@@ -3,11 +3,12 @@ import { defineAsyncComponent, defineComponent, h, shallowRef, type AsyncCompone
 import { reportBrowserError } from "../telemetry.ts";
 import type { SkeletonVariant } from "./LoadingSkeleton.vue";
 
-const LoadingSkeleton = defineAsyncComponent(() => import("./LoadingSkeleton.vue"));
+export const LoadingSkeleton = defineAsyncComponent(() => import("./LoadingSkeleton.vue"));
 
 export interface LazyComponentOptions {
   variant?: SkeletonVariant;
   page?: () => string;
+  hasSubject?: () => boolean;
   label?: string;
   rows?: number;
   roleColumns?: number;
@@ -33,6 +34,7 @@ export function lazyComponent<T extends Component>(
       return h(LoadingSkeleton, {
         variant: options.variant ?? "profile",
         page: options.page?.(),
+        hasSubject: options.hasSubject?.(),
         label: options.label ?? "正在加载…",
         rows: options.rows,
         roleColumns: options.roleColumns,

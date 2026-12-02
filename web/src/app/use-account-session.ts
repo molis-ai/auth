@@ -203,7 +203,7 @@ export function useAccountSession(
       },
       async result => {
         if (scope !== accountGeneration.value) throw new AuthError("CANCELLED");
-        await after(result);
+        await after?.(result);
       },
       (error, retry) => {
         if (scope !== accountGeneration.value || expireAccount(error) || (error instanceof AuthError && error.code === "CANCELLED")) return;

@@ -6391,6 +6391,24 @@
               "minLength": 0,
               "maxLength": 128
             }
+          },
+          {
+            "name": "hasPermission",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "schema": {
+              "$ref": "./schemas.json#/$defs/PlatformCapability"
+            }
           }
         ],
         "responses": {
@@ -6580,6 +6598,23 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "permissions"
+              ]
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6589,7 +6624,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -6597,6 +6637,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformUserResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -7591,6 +7641,186 @@
         }
       }
     },
+    "/api/v1/platform/environments": {
+      "get": {
+        "operationId": "listPlatformEnvironments",
+        "tags": [
+          "API-10"
+        ],
+        "x-implementation-status": "CONTRACT_ONLY",
+        "x-authority": "platform:CLIENT_READ|APPLICATION_READ",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "PlatformEnvironmentListResponse",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/PlatformEnvironmentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error400",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error401",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error403",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error404",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error409",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error409"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error429",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error429"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Error501",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error501"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error503",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/applications": {
       "get": {
         "operationId": "listApplications",
@@ -7622,6 +7852,26 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2048
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "DISABLED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 128
             }
           }
         ],
@@ -8011,6 +8261,13 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8020,7 +8277,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -8028,6 +8290,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformApplicationResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -8822,6 +9094,13 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8831,7 +9110,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -8839,6 +9123,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformLoginClientResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -10612,6 +10906,26 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "members",
+                "recentAudit",
+                "members,recentAudit",
+                "recentAudit,members"
+              ]
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10621,7 +10935,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -10629,6 +10948,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformTenantViewResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -14859,6 +15188,13 @@
               "minLength": 0,
               "maxLength": 128
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14868,7 +15204,15 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "enum": [
+                    "private, no-cache",
+                    "no-store"
+                  ]
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -14876,6 +15220,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/AuditEventPageResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -15074,7 +15428,7 @@
             }
           },
           "304": {
-            "description": "Current policy unchanged",
+            "description": "Current representation unchanged",
             "headers": {
               "ETag": {
                 "schema": {
@@ -15277,7 +15631,7 @@
             }
           },
           "304": {
-            "description": "Current policy unchanged",
+            "description": "Current representation unchanged",
             "headers": {
               "ETag": {
                 "schema": {
@@ -19960,6 +20314,24 @@
               "minLength": 0,
               "maxLength": 128
             }
+          },
+          {
+            "name": "hasPermission",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "schema": {
+              "$ref": "./schemas.json#/$defs/PlatformCapability"
+            }
           }
         ],
         "responses": {
@@ -20149,6 +20521,23 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "permissions"
+              ]
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20158,7 +20547,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -20166,6 +20560,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformUserResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -21160,6 +21564,186 @@
         }
       }
     },
+    "/api/account/platform/environments": {
+      "get": {
+        "operationId": "product_listPlatformEnvironments",
+        "tags": [
+          "API-08"
+        ],
+        "x-implementation-status": "CONTRACT_ONLY",
+        "x-authority": "product",
+        "security": [
+          {
+            "productSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "PlatformEnvironmentListResponse",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/PlatformEnvironmentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error400",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error401",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error403",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error404",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error409",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error409"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error429",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error429"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Error501",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error501"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error503",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/$defs/Error503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/account/platform/applications": {
       "get": {
         "operationId": "product_listApplications",
@@ -21191,6 +21775,26 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2048
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "DISABLED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 128
             }
           }
         ],
@@ -21580,6 +22184,13 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -21589,7 +22200,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -21597,6 +22213,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformApplicationResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -22391,6 +23017,13 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -22400,7 +23033,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -22408,6 +23046,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformLoginClientResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -24181,6 +24829,26 @@
             "schema": {
               "$ref": "./schemas.json#/$defs/Id"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "members",
+                "recentAudit",
+                "members,recentAudit",
+                "recentAudit,members"
+              ]
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -24190,7 +24858,12 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "const": "private, no-cache"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -24198,6 +24871,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/PlatformTenantViewResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -28428,6 +29111,13 @@
               "minLength": 0,
               "maxLength": 128
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28437,7 +29127,15 @@
               "Cache-Control": {
                 "schema": {
                   "type": "string",
-                  "const": "no-store"
+                  "enum": [
+                    "private, no-cache",
+                    "no-store"
+                  ]
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -28445,6 +29143,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "./schemas.json#/$defs/AuditEventPageResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Current representation unchanged",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -28643,7 +29351,7 @@
             }
           },
           "304": {
-            "description": "Current policy unchanged",
+            "description": "Current representation unchanged",
             "headers": {
               "ETag": {
                 "schema": {
@@ -28846,7 +29554,7 @@
             }
           },
           "304": {
-            "description": "Current policy unchanged",
+            "description": "Current representation unchanged",
             "headers": {
               "ETag": {
                 "schema": {

@@ -119,6 +119,28 @@ struct Credential {
 }
 
 fn credential_statement(a: &Auth, digest: &str, refresh: bool) -> Result<D1PreparedStatement> {
+    credential_with_grants(a, digest, refresh, None)
+}
+
+pub(crate) fn credential_with_grants(
+    a: &Auth,
+    digest: &str,
+    refresh: bool,
+    grants: Option<(&str, Option<&str>)>,
+) -> Result<D1PreparedStatement> {
+    let mut args = vec![digest.into()];
+    let mut projection = "";
+    let mut joins = String::new();
+    if let Some((primary, other)) = grants {
+        projection = ",gp.version primary_grant_version";
+        joins.push_str(" LEFT JOIN auth_platform_permission gp ON gp.user_id=s.user_id AND gp.permission=?2 AND gp.status='ACTIVE'");
+        args.push(primary.into());
+        if let Some(other) = other {
+            projection = ",gp.version primary_grant_version,gs.version other_grant_version";
+            joins.push_str(" LEFT JOIN auth_platform_permission gs ON gs.user_id=s.user_id AND gs.permission=?3 AND gs.status='ACTIVE'");
+            args.push(other.into());
+        }
+    }
     let (table, used_at) = if refresh {
         ("auth_login_refresh_token", "t.used_at")
     } else {
@@ -138,7 +160,7 @@ fn credential_statement(a: &Auth, digest: &str, refresh: bool) -> Result<D1Prepa
                'identity_version',u.identity_version
              ) END credential_session,
              json_object('expires_at',t.expires_at,'session_revision',t.session_revision,
-                         'user_epoch',t.user_epoch,'used_at',{used_at}) credential_token
+                         'user_epoch',t.user_epoch,'used_at',{used_at}) credential_token{projection}
              FROM {table} t
              LEFT JOIN auth_login_session s ON s.id=t.login_session_id
              LEFT JOIN auth_user u ON u.id=s.user_id
@@ -146,8 +168,8 @@ fn credential_statement(a: &Auth, digest: &str, refresh: bool) -> Result<D1Prepa
              LEFT JOIN auth_application app
                ON app.id=c.application_id AND app.status='ACTIVE' AND c.status='ACTIVE'
              LEFT JOIN auth_environment e ON e.id=c.environment_id AND e.status='ACTIVE' AND app.id IS NOT NULL
-             WHERE t.token_hash=?"),
-        vec![digest.into()],
+             {joins} WHERE t.token_hash=?1"),
+        args,
     )
 }
 fn credential_result(
@@ -182,7 +204,7 @@ fn credential_result(
         client: row,
     })
 }
-fn token_digest(raw: &str) -> Result<String> {
+pub(crate) fn token_digest(raw: &str) -> Result<String> {
     ensure(token(raw), 401, "INVALID_CREDENTIALS")?;
     Ok(hash(raw))
 }

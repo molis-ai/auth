@@ -39,8 +39,16 @@ pub struct PageFilters {
     pub args: Vec<Value>,
 }
 impl PageFilters {
+    pub fn empty() -> Self {
+        Self {
+            values: json!({}),
+            conditions: vec![],
+            args: vec![],
+        }
+    }
+
     pub fn parse(a: &Auth, keys: &[&str]) -> Result<Self> {
-        let mut values = form(&a.query()?)?;
+        let mut values = a.query_values()?.clone();
         let mut allowed = vec!["limit", "cursor"];
         allowed.extend_from_slice(keys);
         fields(&values, &[], &allowed)?;
@@ -126,7 +134,7 @@ pub(crate) struct PageRequest {
 }
 impl PageRequest {
     pub(crate) fn parse(a: &Auth, filters: &Value) -> Result<Self> {
-        let q = form(&a.query()?)?;
+        let q = a.query_values()?;
         let mut allowed = vec!["limit", "cursor"];
         allowed.extend(
             filters
@@ -135,8 +143,8 @@ impl PageRequest {
                 .keys()
                 .map(String::as_str),
         );
-        fields(&q, &[], &allowed)?;
-        let limit = text(&q, "limit");
+        fields(q, &[], &allowed)?;
+        let limit = text(q, "limit");
         let limit = if limit.is_empty() {
             20
         } else {
@@ -148,7 +156,7 @@ impl PageRequest {
             limit.parse::<usize>().unwrap_or(0)
         };
         ensure((1..=100).contains(&limit), 400, "INVALID_REQUEST")?;
-        let raw = text(&q, "cursor");
+        let raw = text(q, "cursor");
         let cursor = if raw.is_empty() {
             None
         } else {

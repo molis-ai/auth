@@ -229,26 +229,29 @@ impl Store {
             Ok(results) => Ok(results),
             Err(e) => {
                 let msg = e.to_string();
-                Err(
-                    if msg.contains("CHECK constraint failed: auth_write_authorized") {
-                        Failure {
-                            status: 403,
-                            code: "FORBIDDEN",
-                        }
-                    } else if msg.contains("CHECK constraint failed") {
-                        Failure {
-                            status: 409,
-                            code: conflict,
-                        }
-                    } else if msg.contains("UNIQUE constraint failed") {
-                        Failure {
-                            status: 409,
-                            code: "ALREADY_EXISTS",
-                        }
-                    } else {
-                        self.database_failure(e, "d1.batch", started)
-                    },
-                )
+                Err(if msg.contains("CHECK constraint failed: hits > 0") {
+                    Failure {
+                        status: 429,
+                        code: "RATE_LIMITED",
+                    }
+                } else if msg.contains("CHECK constraint failed: auth_write_authorized") {
+                    Failure {
+                        status: 403,
+                        code: "FORBIDDEN",
+                    }
+                } else if msg.contains("CHECK constraint failed") {
+                    Failure {
+                        status: 409,
+                        code: conflict,
+                    }
+                } else if msg.contains("UNIQUE constraint failed") {
+                    Failure {
+                        status: 409,
+                        code: "ALREADY_EXISTS",
+                    }
+                } else {
+                    self.database_failure(e, "d1.batch", started)
+                })
             }
         }
     }

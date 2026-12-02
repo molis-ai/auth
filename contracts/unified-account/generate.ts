@@ -364,6 +364,7 @@ add(
     createdAt: time, updatedAt: time, memberCount: version,
     ownerDisplayName: nullable(str(0, 120)),
     ownerEmail: nullable(str(3, 254, { format: 'email' })),
+    members: ref('MembershipPage'), recentAudit: arr(ref('AuditEvent'), 10),
   }, ['tenantId', 'name', 'status', 'ownerUserId', 'version']),
 )
 add(
@@ -386,8 +387,9 @@ add('TenantMember', obj({
 add('TenantUpdateRequest', obj({ name, ...expected }))
 add('TenantCreateRequest', obj({ name, ownerUserId: id, reason }))
 add('PlatformTenantTransferRequest', obj({ newOwnerUserId: id, ...expected, reason }))
-add('PlatformApplication', obj({ applicationId: id, name, status: en('ACTIVE', 'DISABLED'), version }))
+add('PlatformApplication', obj({ applicationId: id, name, status: en('ACTIVE', 'DISABLED'), version, clientCount: version }, ['applicationId','name','status','version']))
 add('PlatformApplicationPage', obj({ items: arr(ref('PlatformApplication')), nextCursor: nullable(str(1, 2048)) }))
+add('PlatformEnvironmentList', arr(obj({ environmentId: id, name: id, kind: en('LOCAL','TEST','PRODUCTION'), status: en('ACTIVE','DISABLED') })))
 add('ApplicationCreateRequest', obj({ name }))
 add('ApplicationUpdateRequest', obj({ name, status: en('ACTIVE', 'DISABLED'), ...expected }))
 const origins = { ...arr(str(1, 2048, { format: 'http-origin' }), 32, 1), uniqueItems: true }
@@ -396,7 +398,7 @@ add('PlatformLoginClient', obj({ clientId: id, applicationId: id, clientType: en
 add('PlatformLoginClientPage', obj({ items: arr(ref('PlatformLoginClient')), nextCursor: nullable(str(1, 2048)) }))
 add('LoginClientCreateRequest', obj({ clientId: id, clientType: en('WEB', 'MACOS', 'CLI'), environmentId: id, allowedOrigins: origins, redirectAllowlist: redirects }))
 add('LoginClientUpdateRequest', obj({ status: en('ACTIVE', 'DISABLED'), allowedOrigins: origins, redirectAllowlist: redirects, expectedPolicyVersion: version, ...expected }))
-add('PlatformUser', obj({ userId: id, displayName: name, email: nullable(str(3,254,{format:'email'})), status: en('ACTIVE', 'DISABLED'), version }))
+add('PlatformUser', obj({ userId: id, displayName: name, email: nullable(str(3,254,{format:'email'})), status: en('ACTIVE', 'DISABLED'), version, activePermissionCount: version, permissions: arr(ref('PlatformPermission')) }, ['userId','displayName','email','status','version']))
 add('PlatformUserPage', obj({ items: arr(ref('PlatformUser')), nextCursor: nullable(str(1, 2048)) }))
 add('UserEmailRequest', obj({ email:str(3,254,{format:'email'}), ...expected, reason }))
 add('UserStatusRequest', obj({ status: en('ACTIVE', 'DISABLED'), ...expected, reason }))
@@ -462,13 +464,13 @@ add(
     tenantId: nullable(id),
     occurredAt: time,
     result: en('SUCCEEDED', 'DENIED'),
-    changes: arr(
+    changes: nullable(arr(
       obj({
         field: id, before: nullable(str(0, 1000)), after: nullable(str(0, 1000)),
         capability: id, role: en('OWNER', 'ADMIN', 'MEMBER', 'SELF'),
       }, ['field', 'before', 'after']),
       100,
-    ),
+    )),
     reason: nullable(reason),
     requestId: id,
   }, ['auditEventId', 'actorUserId', 'operation', 'target', 'tenantId', 'occurredAt', 'result', 'changes']),
@@ -1034,6 +1036,7 @@ for (const [method, path, operation, input, output, permission] of [
   ['patch', '/platform/users/{userId}/status', 'setPlatformUserStatus', 'UserStatusRequest', 'PlatformUser', 'USER_STATUS'],
   ['get', '/platform/users/{userId}/permissions', 'listPlatformPermissions', undefined, 'PlatformPermissionPage', 'PLATFORM_PERMISSION_WRITE'],
   ['patch', '/platform/users/{userId}/permissions/{capability}', 'setPlatformPermission', 'PlatformPermissionRequest', 'PlatformPermission', 'PLATFORM_PERMISSION_WRITE'],
+  ['get', '/platform/environments', 'listPlatformEnvironments', undefined, 'PlatformEnvironmentList', 'CLIENT_READ|APPLICATION_READ'],
   ['get', '/platform/applications', 'listApplications', undefined, 'PlatformApplicationPage', 'APPLICATION_READ'],
   ['get', '/platform/applications/{applicationId}', 'getApplication', undefined, 'PlatformApplication', 'APPLICATION_READ'],
   ['post', '/platform/applications', 'createApplication', 'ApplicationCreateRequest', 'PlatformApplication', 'APPLICATION_WRITE'],
@@ -1757,7 +1760,10 @@ const auditFilters = {
 }
 const managementFilters: Record<string, Record<string, Schema>> = {
   '/platform/tenants': directoryFilters,
-  '/platform/users': directoryFilters,
+  '/platform/applications': directoryFilters,
+  '/platform/users': { ...directoryFilters, hasPermission: en('true','false'), capability: ref('PlatformCapability') },
+  '/platform/users/{userId}': { include: en('permissions') },
+  '/platform/tenants/{tenantId}': { include: en('members','recentAudit','members,recentAudit','recentAudit,members') },
   '/platform/audit-events': auditFilters,
 }
 
@@ -1818,13 +1824,15 @@ for (const e of endpoints) {
   })
   const responses: Record<string, unknown> = { '200': response(outputName) }
   for (const status of Object.keys(errorCodes)) responses[status] = response(`Error${status}`)
-  if (e.method === 'get' && path.endsWith('/role-policies')) {
+  const platformDetail = /\/platform\/(users|applications|clients|tenants)\/\{[^}]+\}$/.test(path)
+  const historicalAudit = path.endsWith('/platform/audit-events')
+  if (e.method === 'get' && (path.endsWith('/role-policies') || platformDetail || historicalAudit)) {
     const etag = { schema: { type: 'string' } }
     parameters.push({ name: 'If-None-Match', in: 'header', schema: etag.schema })
     const current = responses['200'] as ReturnType<typeof response>
     current.headers['ETag'] = etag
-    current.headers['Cache-Control'] = { schema: { type: 'string', const: 'private, no-cache' } }
-    responses['304'] = { description: 'Current policy unchanged', headers: { ETag: etag } }
+    current.headers['Cache-Control'] = { schema: historicalAudit ? en('private, no-cache','no-store') : { type: 'string', const: 'private, no-cache' } }
+    responses['304'] = { description: 'Current representation unchanged', headers: { ETag: etag } }
   }
   const operation: Record<string, unknown> = {
     operationId: e.operationId,

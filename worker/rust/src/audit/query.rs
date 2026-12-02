@@ -8,13 +8,21 @@ use crate::{
 use serde_json::{Value, json};
 use worker::Method;
 
-fn audit_view(r: &Value) -> Result<Value> {
+pub(crate) const SOURCE: &str = "SELECT a.*, u.display_name actor_display_name, s.name tenant_name
+         FROM auth_management_audit a
+         LEFT JOIN auth_user u ON u.id=a.actor_user_id
+         LEFT JOIN auth_tenant s ON s.id=a.tenant_id";
+pub(crate) fn audit_view(r: &Value) -> Result<Value> {
     let changes = if r["change_summary"].is_null() {
         Value::Null
     } else {
         let summary: Value = stored_json(r, "change_summary")?;
         ensure(summary.is_object(), 503, "AUTH_UNAVAILABLE")?;
-        summary["changes"].clone()
+        if r["outcome"] == "DENIED" && summary["code"].is_string() {
+            json!([])
+        } else {
+            summary["changes"].clone()
+        }
     };
     Ok(
         json!({"auditEventId":r["id"],"actorUserId":r["actor_user_id"],"operation":r["operation"],"target":{"kind":r["target_type"],"id":r["target_id"]},"tenantId":r["tenant_id"],"occurredAt":iso(&r["occurred_at"]),"result":if r["outcome"]=="SUCCESS"{"SUCCEEDED"}else{"DENIED"},"changes":changes,"reason":r["reason"],"requestId":r["request_id"],"actorDisplayName":r["actor_display_name"],"tenantName":r["tenant_name"]}),
@@ -80,17 +88,13 @@ fn audit_page(a: &Auth, action: &Action) -> Result<Read> {
         }
     }
     if let Some(category) = filters.values["category"].as_str() {
-        let prefixes = match category {
-            "account" => &["user.*", "permission.*"][..],
-            "tenant" => &["tenant.*", "member.*", "invitation.*", "transfer.*"],
-            "app" => &["application.*", "client.*", "role_policy.*"],
+        let predicate = match category {
+            "account" => "a.target_type = 'USER'",
+            "tenant" => "a.target_type IN ('TENANT','MEMBERSHIP','INVITATION','TRANSFER')",
+            "app" => "a.target_type IN ('APPLICATION','CLIENT','ROLE_POLICY')",
             _ => return Err(Failure::invalid_request()),
         };
-        let predicate = vec!["a.operation GLOB ?"; prefixes.len()].join(" OR ");
-        filters.bind(
-            format!("({predicate})"),
-            prefixes.iter().map(|prefix| json!(prefix)),
-        );
+        filters.bind(predicate, []);
     }
     if let Some(result) = filters.values["result"].as_str() {
         let outcome = match result {
@@ -125,16 +129,22 @@ fn audit_page(a: &Auth, action: &Action) -> Result<Read> {
         "a.target_id",
         "a.tenant_id",
         "a.reason",
+        "u.display_name",
+        "s.name",
     ])?;
-    Ok(filters
-        .source_page(
-            "SELECT a.*, u.display_name actor_display_name, s.name tenant_name
-         FROM auth_management_audit a
-         LEFT JOIN auth_user u ON u.id=a.actor_user_id
-         LEFT JOIN auth_tenant s ON s.id=a.tenant_id",
-            audit_view,
-            PageOrder::TimeDesc("occurred_at"),
+    let source = if filters.values["category"].is_string()
+        && filters.values["tenantId"].is_null()
+        && filters.values["operation"].is_null()
+    {
+        SOURCE.replace(
+            "auth_management_audit a",
+            "auth_management_audit a INDEXED BY ix_management_audit_mgmt_target_type_time",
         )
+    } else {
+        SOURCE.to_owned()
+    };
+    Ok(filters
+        .source_page(&source, audit_view, PageOrder::TimeDesc("occurred_at"))
         .into())
 }
 
@@ -155,6 +165,12 @@ pub async fn route(a: &Auth, path: &str, method: Method) -> Result<Value> {
             *tenant,
             crate::role_policy::team_access(a, "team.audit.read").await?,
         ),
+        _ if path.starts_with("/api/v1/platform/audit-events/") => {
+            return Err(Failure {
+                status: 404,
+                code: "NOT_FOUND",
+            });
+        }
         _ => {
             login_sessions::active(a).await?;
             return Err(Failure {

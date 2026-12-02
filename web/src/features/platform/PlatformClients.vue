@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { cursorCollection } from "../../shared/api/cursor-collection.ts";
+import TablePagination from "../../shared/components/TablePagination.vue";
+
+import { cursorPagination } from "../../shared/api/cursor-collection.ts";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
@@ -9,10 +11,11 @@ import type { WriteOptions } from "../../shared/api/idempotent-submit.ts";
 const props = defineProps<{
   client: AccountClient;
   applicationId: string;
+  total?: number;
   capabilities: string[];
   submitWrite: <T>(path: string, body: unknown, options: WriteOptions<T>) => Promise<void>;
 }>();
-const emit = defineEmits<{ count: [applicationId: string, count: number]; expired: [error: unknown] }>();
+const emit = defineEmits<{ created: [applicationId: string]; expired: [error: unknown] }>();
 interface LoginClient {
   clientId: string;
   clientType: string;
@@ -26,10 +29,23 @@ interface LoginClient {
 
 const canRead = computed(() => props.capabilities.includes("CLIENT_READ"));
 const canWrite = computed(() => props.capabilities.includes("CLIENT_WRITE"));
-const directory = cursorCollection<LoginClient>(props.client);
-const { items: clients, nextCursor } = directory;
+const directory = cursorPagination<LoginClient>(props.client);
+const { items: clients } = directory;
 const busy = ref(false);
-const loaded = ref(false);
+const loading = ref(true);
+const environments = ref<{ environmentId: string; name: string; status: string }[]>([]);
+const environmentError = ref("");
+const environmentsLoading = ref(false);
+const lifetime = new AbortController();
+async function loadEnvironments() {
+  environmentsLoading.value = true;
+  environmentError.value = "";
+  try {
+    environments.value = await props.client.request("/platform/environments", undefined, "GET", undefined, lifetime.signal);
+  } catch (error) {
+    if (active) { environmentError.value = accountErrorMessage(error); emit("expired", error); }
+  } finally { environmentsLoading.value = false; }
+}
 const message = ref("");
 const dialog = ref<HTMLDialogElement>();
 const mode = ref<"create" | "edit">();
@@ -56,13 +72,11 @@ async function run(task: () => Promise<void>, errorMessage = message) {
   }
 }
 
-async function load(append = false) {
+async function load() {
   if (!canRead.value || !active) return;
-  if (append) await directory.more();
-  else await directory.first(listPath, 10);
-  if (!active) return;
-  emit("count", props.applicationId, clients.value.length);
-  loaded.value = true;
+  try {
+    await directory.first(listPath, directory.size.value, { revalidate: true });
+  } finally { loading.value = false; }
 }
 function addressSummary(values: string[]) {
   if (!values.length) return "—";
@@ -79,6 +93,7 @@ async function showDialog(nextMode: "create" | "edit") {
 function openCreate() {
   if (!canWrite.value || busy.value || mode.value) return;
   Object.assign(draft, initialDraft);
+  void loadEnvironments();
   void showDialog("create");
 }
 
@@ -105,10 +120,11 @@ function applyClient(saved: LoginClient) {
   if (!active) return;
   if (canRead.value) {
     const sameClient = (client: LoginClient) => client.clientId === saved.clientId;
-    if (clients.value.some(sameClient)) directory.replace(sameClient, saved);
+    if (directory.contains(sameClient)) directory.replace(sameClient, saved);
     else directory.prepend(saved);
-    emit("count", props.applicationId, clients.value.length);
+
   }
+  if (mode.value === "create") emit("created", props.applicationId);
   closeDialog();
 }
 
@@ -121,7 +137,6 @@ function createClient() {
     redirectAllowlist: [draft.callback.trim()],
   }, {
     committed: applyClient,
-    after: () => load(),
     success: "客户端已登记",
     refreshMessage: "客户端已登记，但客户端列表暂未刷新。",
   }), dialogError);
@@ -140,7 +155,6 @@ function saveClient() {
   }, {
     method: "PATCH",
     committed: applyClient,
-    after: () => load(),
     success: "客户端配置已保存",
     refreshMessage: "客户端配置已保存，但客户端列表暂未刷新。",
   }), dialogError);
@@ -150,6 +164,7 @@ defineExpose({ openCreate, busy });
 onMounted(() => void run(load));
 onBeforeUnmount(() => {
   active = false;
+  lifetime.abort();
   directory.clear();
   dialog.value?.close();
 });
@@ -159,12 +174,13 @@ onBeforeUnmount(() => {
   <div class="pc-section">
     <section v-if="canRead" class="app-settings-card">
       <div class="app-card-head">
-        <h3>登录客户端{{ loaded ? "（" + clients.length + "）" : "" }}</h3>
+        <h3>登录客户端{{ total !== undefined ? "（" + total + "）" : "" }}</h3>
         <p>管理登录客户端的允许来源与回调地址</p>
+        <button type="button" class="app-button is-small pc-refresh pm-button" :disabled="busy" @click="run(load)">刷新客户端</button>
       </div>
-      <div v-if="message" class="pc-alert" role="alert">
+      <div v-if="message" class="pc-alert pm-alert" role="alert">
         <span>{{ message }}</span>
-        <button type="button" class="app-button is-small" :disabled="busy" @click="run(load)">刷新客户端</button>
+        <button type="button" class="app-button is-small pm-button" :disabled="busy" @click="run(load)">刷新客户端</button>
       </div>
       <div v-if="clients.length" class="pc-list console-table-wrap" :class="{ 'is-scrollable': clients.length > 10 }" tabindex="0" role="region" aria-label="登录客户端列表">
         <table class="console-table">
@@ -172,37 +188,39 @@ onBeforeUnmount(() => {
           <tbody>
             <tr v-for="client in clients" :key="client.clientId" class="pc-item">
               <td><strong class="pc-mono">{{ client.clientId }}</strong></td>
-              <td>{{ client.clientType === "WEB" ? "网页" : client.clientType === "DESKTOP" ? "桌面端" : client.clientType }}</td>
+              <td>{{ client.clientType === "WEB" ? "网页" : client.clientType === "MACOS" ? "macOS" : client.clientType === "CLI" ? "命令行" : client.clientType === "DESKTOP" ? "桌面端" : client.clientType }}</td>
               <td>{{ client.environmentId }}</td>
-              <td><span class="pc-pill" :class="client.status === 'ACTIVE' ? 'is-success' : 'is-danger'">{{ client.status === "ACTIVE" ? "正常" : "已停用" }}</span></td>
+              <td><span class="pc-pill pm-pill" :class="client.status === 'ACTIVE' ? 'is-success' : 'is-danger'">{{ client.status === "ACTIVE" ? "正常" : "已停用" }}</span></td>
               <td>
                 <span class="pc-address" :title="client.allowedOrigins[0]">{{ addressSummary(client.allowedOrigins) }}</span>
                 <small class="table-secondary pc-address" :title="client.redirectAllowlist[0]">{{ addressSummary(client.redirectAllowlist) }}</small>
               </td>
-              <td v-if="canWrite"><button type="button" class="app-button is-small" :disabled="busy" @click="openEdit(client)">配置白名单</button></td>
+              <td v-if="canWrite"><button type="button" class="app-button is-small pm-button" :disabled="busy" @click="openEdit(client)">配置白名单</button></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <LoadingSkeleton v-else-if="!loaded && busy" variant="clients" embedded label="正在读取客户端…" />
-      <p v-else-if="loaded" class="pc-empty">该应用下暂无已登记的登录客户端。</p>
-      <button v-if="nextCursor" type="button" class="app-button is-small" :disabled="busy" @click="run(() => load(true))">加载更多客户端</button>
+      <LoadingSkeleton v-else-if="loading" variant="clients" :rows="Math.min(total ?? 3, directory.size.value)" embedded label="正在读取客户端…" />
+      <p v-else-if="!message" class="pc-empty">该应用下暂无已登记的登录客户端。</p>
+      <TablePagination v-if="!loading || clients.length" menu-id="platform-client-size" label="客户端分页" unit="项" :sizes="[10, 20, 50]"
+      :size="directory.size.value" :page="directory.page.value" :has-next="directory.hasNext.value" :busy="busy || loading"
+      :count-text="'本页 ' + clients.length + ' 项'" @previous="directory.previous" @next="run(directory.next)" @resize="limit => run(async () => { await directory.resize(limit) })" />
     </section>
 
     <dialog
       v-if="canWrite"
       ref="dialog"
-      class="app-operation-dialog"
+      class="app-operation-dialog pm-dialog"
       :class="mode === 'create' ? 'client-create-dialog' : 'client-edit-dialog'"
       aria-labelledby="pc-dialog-title"
       @cancel.prevent="cancel"
     >
       <form v-if="mode" @submit.prevent="mode === 'create' ? createClient() : saveClient()">
-        <header class="app-dialog-head">
+        <header class="app-dialog-head pm-dialog-head">
           <h3 id="pc-dialog-title">{{ mode === "create" ? "登记登录客户端" : "配置白名单" }}</h3>
-          <button type="button" class="app-dialog-close" aria-label="关闭" :disabled="busy" @click="cancel">×</button>
+          <button type="button" class="app-dialog-close pm-dialog-close" aria-label="关闭" :disabled="busy" @click="cancel">×</button>
         </header>
-        <div class="app-dialog-body">
+        <div class="app-dialog-body pm-dialog-body">
           <template v-if="mode === 'create'">
             <label class="app-field">
               客户端 ID
@@ -211,13 +229,17 @@ onBeforeUnmount(() => {
             <div class="pc-fields-row">
               <label class="app-field">
                 类型
-                <select v-model="draft.kind" :disabled="busy"><option>WEB</option><option>MACOS</option><option>CLI</option></select>
+                <select v-model="draft.kind" :disabled="busy"><option value="WEB">网页</option><option value="MACOS">macOS</option><option value="CLI">命令行</option></select>
               </label>
               <label class="app-field">
-                环境 ID
-                <input v-model="draft.environment" required :disabled="busy" placeholder="例如：prod-cn" />
+                环境
+                <select v-model="draft.environment" required :disabled="busy || environmentsLoading">
+                  <option value="" disabled>{{ environmentsLoading ? "正在读取环境…" : "选择环境" }}</option>
+                  <option v-for="env in environments" :key="env.environmentId" :value="env.environmentId" :disabled="env.status !== 'ACTIVE'">{{ env.name }}</option>
+                </select>
               </label>
             </div>
+            <p v-if="environmentError" role="alert">{{ environmentError }} <button type="button" @click="loadEnvironments">重试</button></p>
             <label class="app-field">
               允许来源
               <input v-model="draft.origin" type="url" required :disabled="busy" placeholder="https://studio.molis.ai" />
@@ -244,32 +266,31 @@ onBeforeUnmount(() => {
               <textarea v-model="editDraft.callbacks" required maxlength="4096" :disabled="busy" />
             </label>
           </template>
-          <p v-if="dialogError" class="app-dialog-error" role="alert">{{ dialogError }}</p>
+          <p v-if="dialogError" class="app-dialog-error pm-dialog-error" role="alert">{{ dialogError }}</p>
         </div>
-        <footer class="app-dialog-foot">
-          <button type="button" class="app-button" :disabled="busy" @click="cancel">取消</button>
-          <button type="submit" class="app-button is-primary" :disabled="busy">{{ mode === "create" ? "登记" : "保存客户端" }}</button>
+        <footer class="app-dialog-foot pm-dialog-foot">
+          <button type="button" class="app-button pm-button" :disabled="busy" @click="cancel">取消</button>
+          <button type="submit" class="app-button is-primary pm-button" :disabled="busy">{{ mode === "create" ? "登记" : "保存客户端" }}</button>
         </footer>
       </form>
     </dialog>
   </div>
 </template>
 
-<style scoped>
+<style>
+.pc-section .app-card-head { position: relative; padding-right: 110px; }
+.pc-refresh { position: absolute; right: 16px; top: 12px; }
 .pc-section { min-width: 0; }
 .pc-list { --table-min-width: 720px; }
 .pc-list td { white-space: nowrap; }
 .pc-address { display: block; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
 .pc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
-.pc-pill {
-  display: inline-flex; align-items: center; min-height: 23px; padding: 0 9px;
-  border-radius: 999px; font-size: 11.5px; font-weight: 500; border: 1px solid transparent; overflow-wrap: anywhere;
-}
-.pc-pill.is-accent { background: var(--accent-soft); color: var(--accent); border-color: #d5def5; }
-.pc-pill.is-neutral { background: #efeff2; color: var(--muted); border-color: #e2e2e7; }
-.pc-pill.is-dark { background: #222227; color: #f5f5f7; }
-.pc-pill.is-success { background: #ecf7f0; color: #216b46; border-color: #cbe8d7; }
-.pc-pill.is-danger { background: #fdf1f2; color: #a62b33; border-color: #f4d3d6; }
+
+
+
+
+
+
 .pc-empty, .pc-client-target { margin: 0; }
 .pc-empty { font-size: 13px; color: var(--muted); }
 .pc-alert {

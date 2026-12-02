@@ -76,7 +76,7 @@ export async function refreshAfterWrite<T>(
 }
 
 export interface WriteOptions<T> {
-  after: (result: T) => Promise<void>;
+  after?: (result: T) => Promise<void>;
   committed?: (result: T) => void;
   action?: string;
   method?: string;

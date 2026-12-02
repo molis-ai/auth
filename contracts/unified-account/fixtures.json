@@ -2246,6 +2246,18 @@
       "value": null
     },
     {
+      "name": "PlatformEnvironmentList:minimal-valid",
+      "schema": "PlatformEnvironmentList",
+      "valid": true,
+      "value": []
+    },
+    {
+      "name": "PlatformEnvironmentList:wrong-root-type",
+      "schema": "PlatformEnvironmentList",
+      "valid": false,
+      "value": null
+    },
+    {
       "name": "ApplicationCreateRequest:minimal-valid",
       "schema": "ApplicationCreateRequest",
       "valid": true,
@@ -7244,6 +7256,21 @@
     {
       "name": "PlatformPermissionResponse:wrong-root-type",
       "schema": "PlatformPermissionResponse",
+      "valid": false,
+      "value": null
+    },
+    {
+      "name": "PlatformEnvironmentListResponse:minimal-valid",
+      "schema": "PlatformEnvironmentListResponse",
+      "valid": true,
+      "value": {
+        "data": [],
+        "requestId": "xxxxxxxx"
+      }
+    },
+    {
+      "name": "PlatformEnvironmentListResponse:wrong-root-type",
+      "schema": "PlatformEnvironmentListResponse",
       "valid": false,
       "value": null
     },

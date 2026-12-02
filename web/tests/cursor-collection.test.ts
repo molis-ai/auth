@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { effectScope } from "vue";
-import { cursorCollection } from "../src/shared/api/cursor-collection.ts";
+import { cursorCollection, cursorPagination } from "../src/shared/api/cursor-collection.ts";
 
 test("collections request one page at a time and retry the same cursor after failure", async () => {
   const calls: string[] = [];
@@ -68,4 +68,57 @@ test("disposing a collection aborts its pending requests", async () => {
   assert.equal(signal?.aborted, true);
   assert.equal(await pending, false);
   assert.equal(collection.loading.value, false);
+});
+
+test("bounded cursor pages reuse previous responses, reset size and discard stale scopes", async () => {
+  const paths: string[] = [];
+  const pager = cursorPagination<number>({ async request<T>(path: string) {
+    paths.push(path);
+    return (path.includes("cursor=") ? { items: [3], nextCursor: null } : { items: [1,2], nextCursor: "next" }) as T;
+  } });
+  await pager.first("/a", 2);
+  await pager.next();
+  assert.deepEqual(pager.items.value, [3]);
+  pager.previous();
+  await pager.next();
+  assert.equal(paths.length, 2);
+  await pager.resize(20);
+  assert.equal(pager.page.value, 1);
+  assert.equal(paths.at(-1), "/a?limit=20");
+  await pager.first("/b", 10, { initialPage: { items: [4], nextCursor: null } });
+  assert.deepEqual(pager.items.value, [4]);
+  assert.equal(pager.hasNext.value, false);
+});
+
+test("inserting at the head preserves page boundaries and reads the next cursor once", async () => {
+  let reads = 0;
+  const pager = cursorPagination<number>({ async request<T>() {
+    reads++;
+    return { items: [3,4], nextCursor: null } as T;
+  } });
+  await pager.first("/clients",2,{initialPage:{items:[1,2],nextCursor:"next"}});
+  pager.prepend(0);
+  assert.deepEqual(pager.items.value,[0,1]);
+  await pager.next();
+  assert.deepEqual(pager.items.value,[2,3]);
+  await pager.next();
+  assert.deepEqual(pager.items.value,[4]);
+  pager.previous();
+  assert.deepEqual(pager.items.value,[2,3]);
+  assert.equal(reads,1);
+});
+
+test("a failed page size change keeps the current cursor, page size and visible rows", async () => {
+  const paths: string[] = [];
+  const pager = cursorPagination<number>({ async request<T>(path: string) {
+    paths.push(path);
+    if (path.includes("limit=50")) throw Error("offline");
+    return { items: [3], nextCursor: null } as T;
+  } });
+  await pager.first("/items",2,{initialPage:{items:[1,2],nextCursor:"next"}});
+  await assert.rejects(pager.resize(50),/offline/);
+  assert.equal(pager.size.value,2);
+  assert.deepEqual(pager.items.value,[1,2]);
+  await pager.next();
+  assert.equal(paths.at(-1),"/items?limit=2&cursor=next");
 });

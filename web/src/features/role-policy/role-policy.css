@@ -1,54 +1,54 @@
 .platform-role-policies { display:grid; grid-template-columns:248px minmax(0,1fr); min-height:100svh; }
-.platform-role-policies .role-policy-rail { padding:22px 12px 24px; background:#f9f9fb; border-right:1px solid var(--line); }
-.platform-role-policies .role-policy-rail h1 { margin:0 10px 16px; font-size:16px; }
-.platform-role-policies .role-policy-rail nav { display:grid; gap:4px; }
-.platform-role-policies button.role-policy-module { min-height:58px; padding:8px 10px; display:flex; align-items:center; justify-content:space-between; text-align:left; border:1px solid transparent; border-radius:8px; background:transparent; }
-.platform-role-policies button.role-policy-module[aria-current] { border-color:#e4e6f0; background:#e8edfb; font-weight:600; }
-.platform-role-policies .role-policy-dot { width:8px; height:8px; border-radius:50%; background:#218b58; flex:none; }
-.platform-role-policies .role-policy-detail { display:grid; align-content:start; min-width:0; padding:28px 36px; gap:16px; width:100%; max-width:1012px; box-sizing:border-box; }
-.platform-role-policies .role-policy-header { display:flex; min-height:54px; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.platform-role-policies .role-policy-header h2 { margin:0; font-size:21px; }
-.platform-role-policies .role-policy-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; }
-.platform-role-policies .role-policy-title code, .platform-role-policies .role-policy-status { padding:3px 8px; border-radius:999px; color:var(--muted); background:#f0f0f3; }
-.platform-role-policies .role-policy-status { color:#1d6243; background:#e6f3eb; }
-.platform-role-policies .role-policy-status.has-draft { color:#85430d; background:#fff0dd; }
+.role-policy-rail { padding:22px 12px 24px; background:#f9f9fb; border-right:1px solid var(--line); }
+.role-policy-rail h1 { margin:0 10px 16px; font-size:16px; }
+.role-policy-rail nav { display:grid; gap:4px; }
+button.role-policy-module { min-height:58px; padding:8px 10px; display:flex; align-items:center; justify-content:space-between; text-align:left; border:1px solid transparent; border-radius:8px; background:transparent; }
+button.role-policy-module[aria-current] { border-color:#e4e6f0; background:#e8edfb; font-weight:600; }
+.role-policy-dot { width:8px; height:8px; border-radius:50%; background:#218b58; flex:none; }
+.role-policy-detail { display:grid; align-content:start; min-width:0; padding:28px 36px; gap:16px; width:100%; max-width:1000px; box-sizing:border-box; }
+.role-policy-header { display:flex; min-height:54px; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.role-policy-header h2 { margin:0; font-size:21px; }
+.role-policy-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; }
+.role-policy-title code, .role-policy-status { padding:3px 8px; border-radius:999px; color:var(--muted); background:#f0f0f3; }
+.role-policy-status { color:#1d6243; background:#e6f3eb; }
+.role-policy-status.has-draft { color:#85430d; background:#fff0dd; }
 .platform-role-policies .role-policy-card { min-width:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface); }
 .platform-role-policies .role-policy-card h3 { margin:0; font-size:15px; line-height:20px; }
 .platform-role-policies .role-policy-card .role-policy-table { --table-min-width:696px; }
-.platform-role-policies .role-policy-draft, .platform-role-policies .role-policy-notice, .platform-role-policies .role-policy-page-alert { margin:0; padding:8px 12px; border-radius:8px; font-size:13px; }
-.platform-role-policies .role-policy-draft { display:flex; gap:12px; align-items:center; justify-content:space-between; color:#85430d; background:#fff5e7; }
-.platform-role-policies .role-policy-draft button { min-height:28px; padding:3px 8px; }
-.platform-role-policies .role-policy-notice, .platform-role-policies .role-policy-page-alert { color:#8e2530; background:#fff0f1; }
-.platform-role-policies .role-policy-page-alert { grid-column:1/-1; align-self:start; margin:24px; }
-.platform-role-policies button.role-policy-primary { min-height:36px; padding:5px 12px; background:var(--primary); border-color:var(--primary); color:white; }
-.platform-role-policies button.role-policy-primary:disabled { opacity:.55; }
+.role-policy-draft, .role-policy-notice, .role-policy-page-alert { margin:0; padding:8px 12px; border-radius:8px; font-size:13px; }
+.role-policy-draft { display:flex; gap:12px; align-items:center; justify-content:space-between; color:#85430d; background:#fff5e7; }
+.role-policy-draft button { min-height:28px; padding:3px 8px; }
+.role-policy-notice, .role-policy-page-alert { color:#8e2530; background:#fff0f1; }
+.role-policy-page-alert { grid-column:1/-1; align-self:start; margin:24px; }
+button.role-policy-primary { min-height:36px; padding:5px 12px; background:var(--primary); border-color:var(--primary); color:white; }
+button.role-policy-primary:disabled { opacity:.55; }
 /* Locked controls explain the restriction on click. */
-.platform-role-policies button.role-policy-cell[aria-disabled=true] { cursor:not-allowed !important; }
+button.role-policy-cell[aria-disabled=true] { cursor:not-allowed !important; }
 
-.platform-role-policies .role-policy-review { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:0; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:var(--surface); }
-.platform-role-policies .role-policy-review::backdrop { background:#0006; }
-.platform-role-policies .role-policy-review form { margin:0; }
-.platform-role-policies .role-policy-review :is(header,footer,.role-policy-review-body) { padding:16px 20px; }
-.platform-role-policies .role-policy-review header { border-bottom:1px solid var(--line); }
-.platform-role-policies .role-policy-review h3 { margin:0; }
-.platform-role-policies .role-policy-review footer { display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--line); }
-.platform-role-policies .role-policy-review-body, .platform-role-policies .role-policy-review label { display:grid; gap:8px; }
-.platform-role-policies .role-policy-review textarea { width:100%; }
-.platform-role-policies .role-policy-diff { max-height:36vh; overflow:auto; margin:0 0 8px; padding:0; list-style:none; }
-.platform-role-policies .role-policy-diff li { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.role-policy-review { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:0; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:var(--surface); }
+.role-policy-review::backdrop { background:#0006; }
+.role-policy-review form { margin:0; }
+.role-policy-review :is(header,footer,.role-policy-review-body) { padding:16px 20px; }
+.role-policy-review header { border-bottom:1px solid var(--line); }
+.role-policy-review h3 { margin:0; }
+.role-policy-review footer { display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--line); }
+.role-policy-review-body, .role-policy-review label { display:grid; gap:8px; }
+.role-policy-review textarea { width:100%; }
+.role-policy-diff { max-height:36vh; overflow:auto; margin:0 0 8px; padding:0; list-style:none; }
+.role-policy-diff li { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
 @media (hover:hover) {
-  .platform-role-policies button.role-policy-module:enabled:not([aria-current]):hover,
-  .platform-role-policies button.role-policy-cell:enabled:not([aria-disabled]):hover { background:#eef1fa; }
-  .platform-role-policies button.role-policy-primary:enabled:hover { background:#343439; }
+  button.role-policy-module:enabled:not([aria-current]):hover,
+  button.role-policy-cell:enabled:not([aria-disabled]):hover { background:#eef1fa; }
+  button.role-policy-primary:enabled:hover { background:#343439; }
 }
 @media (max-width:1080px) {
   .platform-role-policies { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; min-height:0; }
-  .platform-role-policies .role-policy-rail { padding:16px 20px; border-right:0; border-bottom:1px solid var(--line); }
-  .platform-role-policies .role-policy-rail nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .role-policy-rail { padding:16px 20px; border-right:0; border-bottom:1px solid var(--line); }
+  .role-policy-rail nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 }
 @media (max-width:600px) {
-  .platform-role-policies .role-policy-rail, .platform-role-policies .role-policy-detail { padding:12px; }
-  .platform-role-policies button.role-policy-module { font-size:12px; padding-inline:6px; }
+  .role-policy-rail, .role-policy-detail { padding:12px; }
+  button.role-policy-module { font-size:12px; padding-inline:6px; }
 }
 
 .role-policy-surface .role-policy-table { --table-min-width: 585px; --table-max-height: 518px; }
@@ -92,17 +92,17 @@
 }
 .role-policy-surface .role-policy-table td.tm-empty { height: 148px; padding: 8px 20px; color: var(--muted); }
 .role-policy-surface :is(button,.role-grant,.role-policy-table):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.role-policy-surface .role-policy-table:focus-visible { outline-offset: -2px; }
+.role-policy-surface .role-policy-surface .role-policy-table:focus-visible { outline-offset: -2px; }
 .role-policy-surface .sk-policy-matrix-wrapper { margin: 0; }
 
-.platform-role-policies .role-policy-rail-title { display:flex; align-items:center; justify-content:space-between; margin: 0 10px 16px; }
-.platform-role-policies .role-policy-rail-title h1 { margin:0; }
-.platform-role-policies .role-policy-rail-title span, .platform-role-policies .tm-card-topbar code {
+.role-policy-rail-title { display:flex; align-items:center; justify-content:space-between; margin: 0 10px 16px; }
+.role-policy-rail-title h1 { margin:0; }
+.role-policy-rail-title span, .platform-role-policies .tm-card-topbar code {
   border: 1px solid var(--line); background:#efeff2; color:var(--muted); padding:2px 8px; border-radius:999px; font-size:11px;
 }
-.platform-role-policies .role-policy-module small { display:block; color:var(--muted); font-size:11px; font-weight:400; margin-top:3px; }
-.platform-role-policies .role-policy-dot.has-draft { background:#c67731; }
-.platform-role-policies .role-policy-header p { margin:4px 0 0; color:var(--muted); font-size:12.5px; }
+.role-policy-module small { display:block; color:var(--muted); font-size:11px; font-weight:400; margin-top:3px; }
+.role-policy-dot.has-draft { background:#c67731; }
+.role-policy-header p { margin:4px 0 0; color:var(--muted); font-size:12.5px; }
 .platform-role-policies .role-policy-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .platform-role-policies .role-policy-actions button { font-size:12.5px; min-height:36px; }
 .platform-role-policies .tm-card-topbar {
@@ -126,18 +126,18 @@
 .platform-role-policies :is(.role-policy-draft,.role-policy-notice) {
   display:flex; align-items:center; justify-content:space-between; gap:8px; border-block:1px solid #f0daca; border-radius:0; padding:8px 20px;
 }
-.platform-role-policies .role-policy-notice { border-color:#f0cdd1; }
-.platform-role-policies .role-policy-notice button { height:26px; min-height:26px; padding:0 6px; color:inherit; background:transparent; border:0; }
-.platform-role-policies button.role-policy-cell {
+.role-policy-notice { border-color:#f0cdd1; }
+.role-policy-notice button { height:26px; min-height:26px; padding:0 6px; color:inherit; background:transparent; border:0; }
+button.role-policy-cell {
   position:relative; display:inline-flex; align-items:center; justify-content:center; gap:3px;
   min-width:68px; min-height:28px; padding:2px 6px; border:1px solid #efeff2; border-radius:8px;
   background:#f7f7f9; color:#656575; font-size:12px; white-space:nowrap;
 }
-.platform-role-policies button.role-policy-cell[data-grant=ALL] { background:#ecf7f0; color:#216b46; border-color:#cbe8d7; }
-.platform-role-policies button.role-policy-cell[data-grant=SELF] { background:#e9edfb; color:#3f559e; border-color:#d5def5; }
-.platform-role-policies button.role-policy-cell[data-changed] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-.platform-role-policies .role-policy-lock { width:12px; height:12px; opacity:.7; }
-.platform-role-policies button.role-policy-cell[data-changed]::after {
+button.role-policy-cell[data-grant=ALL] { background:#ecf7f0; color:#216b46; border-color:#cbe8d7; }
+button.role-policy-cell[data-grant=SELF] { background:#e9edfb; color:#3f559e; border-color:#d5def5; }
+button.role-policy-cell[data-changed] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.role-policy-lock { width:12px; height:12px; opacity:.7; }
+button.role-policy-cell[data-changed]::after {
   content:""; position:absolute; right:2px; top:2px; width:5px; height:5px; border-radius:50%; background:var(--accent);
 }
 .platform-role-policies button.tm-clear-btn { height:28px; min-height:28px; padding:0 10px; margin-inline-start:8px; font-size:12px; }
@@ -146,14 +146,14 @@
   .role-policy-surface .role-policy-table tbody tr:not([data-collection-status]):hover > * { background:#fafafc; }
   .role-policy-surface .role-policy-table tbody tr:not([data-collection-status]):hover td.role-highlight { background:#edf1fb; }
   .role-policy-surface .role-policy-table tbody tr:not([data-collection-status]):hover .role-grant[data-grant=NONE] { color:#9c9ca8; }
-  .platform-role-policies button.role-policy-cell:enabled:hover { border-color:#b9bfd5; }
-  .platform-role-policies button.role-policy-cell[aria-disabled=true]:enabled:hover { border-color:var(--line); }
+  button.role-policy-cell:enabled:hover { border-color:#b9bfd5; }
+  button.role-policy-cell[aria-disabled=true]:enabled:hover { border-color:var(--line); }
 }
 @media (max-width:600px) {
-  .platform-role-policies .role-policy-module small { line-height:1.3; }
+  .role-policy-module small { line-height:1.3; }
   .platform-role-policies .tm-search-box { width:100%; }
   .platform-role-policies .tm-search-box input { width:100%; }
-  .role-policy-surface .role-policy-table th:first-child, .role-policy-surface .role-policy-table tbody th { padding-inline:12px; }
+  .role-policy-table th:first-child, .role-policy-surface .role-policy-table tbody th { padding-inline:12px; }
 }
 
 .role-policy-surface.team-role-preview p { margin-bottom:6px; }
@@ -161,19 +161,19 @@
 .role-policy-surface.team-role-preview .role-policy-table th:first-child { width:54%; }
 .role-policy-surface.team-role-preview .role-policy-table :is(th,td) { height:36px; padding-inline:6px; }
 .role-policy-surface.team-role-preview .role-policy-table th[data-role] { width: auto; }
-.platform-role-policies .role-policy-rail-caption { color:var(--muted); font-size:11.5px; margin:0 10px 5px; }
-.platform-role-policies .role-policy-module-copy { display:flex; align-items:center; gap:10px; }
-.platform-role-policies .role-policy-module-avatar {
+.role-policy-rail-caption { color:var(--muted); font-size:11.5px; margin:0 10px 5px; }
+.role-policy-module-copy { display:flex; align-items:center; gap:10px; }
+.role-policy-module-avatar {
   display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:8px;
   background:#eae8f8; color:#454698; font-weight:650;
 }
-.platform-role-policies .role-policy-header .role-policy-module-avatar { width:44px; height:44px; border-radius:11px; font-size:18px; }
-.platform-role-policies .role-policy-status { display:inline-flex; align-items:center; gap:5px; }
-.platform-role-policies .role-policy-status i { width:6px; height:6px; background:currentColor; border-radius:50%; }
+.role-policy-header .role-policy-module-avatar { width:44px; height:44px; border-radius:11px; font-size:18px; }
+.role-policy-status { display:inline-flex; align-items:center; gap:5px; }
+.role-policy-status i { width:6px; height:6px; background:currentColor; border-radius:50%; }
 .platform-role-policies .tm-filter-cnt { opacity:.72; font-size:11px; }
 @media(max-width:600px) {
   .role-policy-surface .role-policy-table th[data-role] { width:86px; }
   .role-policy-surface .role-policy-table th.role-policy-retention { width:84px; }
   .role-policy-surface .role-policy-table { --table-min-width:515px; }
-  .platform-role-policies .role-policy-module .role-policy-module-avatar { display:none; }
+  .role-policy-module .role-policy-module-avatar { display:none; }
 }

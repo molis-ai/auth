@@ -182,49 +182,18 @@ impl Service<'_> {
 }
 
 impl Service<'_> {
-    pub(super) async fn platform_transfer_owner(
-        &self,
-        ctx: &Context,
-        body: &Value,
-    ) -> Result<Change> {
+    pub(super) fn platform_transfer_owner(&self, ctx: &Context, body: &Value) -> Result<Change> {
         expected(body, &ctx.tenant)?;
         let tenant = &ctx.tenant["id"];
         let previous = &ctx.tenant["owner_user_id"];
         let target = &body["newOwnerUserId"];
         ensure(target != previous, 409, "VERSION_CONFLICT")?;
 
-        let member = |user: &Value| {
-            self.a.s.statement(
-                "SELECT * FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE'",
-                vec![tenant.clone(), user.clone()],
-            )
-        };
-        let [old_members, new_users, new_members]: [Vec<Value>; 3] = self
-            .a
-            .s
-            .batch_read(vec![
-                member(previous)?,
-                self.a
-                    .s
-                    .statement(super::ACTIVE_OWNER_PROFILE, vec![target.clone()])?,
-                member(target)?,
-            ])
-            .await?
-            .try_into()
-            .map_err(|_| Failure::unavailable())?;
-        let owner = old_members
-            .into_iter()
-            .next()
-            .filter(|m| m["role"] == "OWNER")
-            .ok_or(Failure {
-                status: 409,
-                code: "VERSION_CONFLICT",
-            })?;
-        let new_user = new_users.into_iter().next().ok_or(Failure {
-            status: 404,
-            code: "NOT_FOUND",
-        })?;
-        let new_member = new_members.into_iter().next();
+        let owner = json!({"id":ctx.tenant["owner_membership_id"],"version":ctx.tenant["owner_membership_version"],
+            "tenant_id":tenant,"user_id":previous,"status":"ACTIVE","role":"OWNER"});
+        ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
+        let new_user = &ctx.record;
+        let new_member = (!ctx.to.is_null()).then_some(&ctx.to);
         let n = now();
         let mut writes = vec![
             self.member_guard(&owner)?,
@@ -233,7 +202,7 @@ impl Service<'_> {
                 vec![target.clone()],
             )?,
         ];
-        writes.push(if let Some(member) = &new_member {
+        writes.push(if let Some(member) = new_member {
             self.member_guard(member)?
         } else {
             self.a.s.guard(
@@ -245,7 +214,7 @@ impl Service<'_> {
             "UPDATE auth_tenant_membership SET role='ADMIN',version=version+1 WHERE id=?",
             vec![owner["id"].clone()],
         )?);
-        writes.push(if let Some(member) = &new_member {
+        writes.push(if let Some(member) = new_member {
             self.a.s.statement(
                 "UPDATE auth_tenant_membership SET role='OWNER',version=version+1 WHERE id=?",
                 vec![member["id"].clone()],

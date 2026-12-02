@@ -66,3 +66,35 @@ pub(crate) fn account(
         vec![uuid().into(), user.clone(), client.clone(), operation.into(), user, summary, a.request_id.clone().into(), now().into()],
     )
 }
+
+pub(crate) fn denied(
+    s: &Service<'_>,
+    action: &Action,
+    body: &Value,
+    code: &str,
+) -> Result<D1PreparedStatement> {
+    let (kind, target) = match action.op {
+        "user.status" | "user.email" | "permission.set" => ("USER", action.id.as_str()),
+        "role_policy.update" => ("ROLE_POLICY", action.id.as_str()),
+        "application.create" => ("APPLICATION", s.a.request_id.as_str()),
+        "application.update" => ("APPLICATION", action.id.as_str()),
+        "client.create" => (
+            "CLIENT",
+            body["clientId"]
+                .as_str()
+                .ok_or_else(Failure::invalid_request)?,
+        ),
+        "client.update" => ("CLIENT", action.id.as_str()),
+        "tenant.create" => ("TENANT", s.a.request_id.as_str()),
+        "tenant.disable" | "tenant.enable" | "tenant.platform-transfer-owner" => {
+            ("TENANT", action.tenant_id.as_str())
+        }
+        _ => return Err(Failure::unavailable()),
+    };
+    // A refused attempt can name a nonexistent tenant. Keep that target in
+    // target_id and populate the optional FK only when the team exists.
+    s.a.s.statement("INSERT INTO auth_management_audit(id,actor_user_id,client_id,tenant_id,operation,target_type,target_id,outcome,reason,change_summary,request_id,occurred_at)
+        VALUES (?,?,?,(SELECT id FROM auth_tenant WHERE id=?),?,?,?,'DENIED',?,?,?,?)",
+        vec![uuid().into(),s.user(),s.s["client_id"].clone(),action.tenant_id.clone().into(),action.op.into(),kind.into(),target.into(),
+             body["reason"].as_str().map(|s|s.chars().take(500).collect::<String>()).into(),json!({"code":code}).to_string().into(),s.a.request_id.clone().into(),now().into()])
+}

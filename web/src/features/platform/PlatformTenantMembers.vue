@@ -1,76 +1,59 @@
 <script setup lang="ts">
+import TablePagination from "../../shared/components/TablePagination.vue";
+
+import type { cursorPagination } from "../../shared/api/cursor-collection.ts";
 import { roleLabel } from "../../shared/format/role-label.ts";
-import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import type { PlatformTenantMember } from "./platform-tenants.ts";
 
 defineProps<{
   members: readonly PlatformTenantMember[];
   count?: number;
   loading: boolean;
-  canLoadMore: boolean;
+  pager: ReturnType<typeof cursorPagination<PlatformTenantMember>>;
 }>();
-const emit = defineEmits<{ more: [] }>();
+const emit = defineEmits<{ error: [error: unknown] }>();
 </script>
 
 <template>
-<section class="pt-card" aria-labelledby="pt-member-heading">
+<section class="pt-card pm-card" aria-labelledby="pt-member-heading">
   <header class="pt-card-head">
     <div>
       <h3 id="pt-member-heading">团队成员<span v-if="count !== undefined"> · {{ count }} 人</span></h3>
       <p>查看当前成员与角色</p>
     </div>
-    <span class="pt-pill is-neutral">只读</span>
+    <span class="pt-pill is-neutral pm-pill">只读</span>
   </header>
-  <div v-if="members.length" class="console-table-wrap is-scrollable" style="--table-max-height:360px" tabindex="0" role="region" aria-label="团队成员列表">
+  <div v-if="members.length || loading" :aria-busy="loading" class="console-table-wrap is-scrollable" style="--table-max-height:360px" tabindex="0" role="region" aria-label="团队成员列表">
     <table class="console-table">
       <thead><tr><th>成员姓名</th><th>邮箱</th><th>角色</th></tr></thead>
       <tbody>
+        <template v-if="loading && !members.length">
+          <tr v-for="i in Math.min(count ?? 3, 10)" :key="i" data-collection-status>
+            <td v-for="col in 3" :key="col">
+              <span v-if="i === 1 && col === 1" class="sk-sr-only" role="status">正在加载成员…</span>
+              <span class="sk-bone" style="width:65%;height:13px" />
+            </td>
+          </tr>
+        </template>
         <tr v-for="member in members" :key="member.membershipId">
           <td><strong>{{ member.displayName || member.userId }}</strong></td>
           <td><span class="pt-member-email" :title="member.email ?? undefined">{{ member.email ?? "—" }}</span></td>
-          <td><span class="pt-pill is-neutral">{{ roleLabel(member.role) }}</span></td>
+          <td><span class="pt-pill is-neutral pm-pill">{{ roleLabel(member.role) }}</span></td>
         </tr>
       </tbody>
     </table>
   </div>
-  <div v-else-if="loading" class="pt-kv-list">
-    <LoadingSkeleton variant="member-list" :rows="3" label="正在加载成员…" />
-  </div>
-  <div v-else class="pt-empty-state is-compact" role="status">
+  <div v-else class="pt-empty-state is-compact pm-empty-state" role="status">
     暂无可显示的成员
   </div>
-  <div v-if="canLoadMore" class="pt-members-more">
-    <button type="button" class="pt-btn pt-btn-secondary pt-btn-sm" :disabled="loading"
-      @click="emit('more')">加载更多成员</button>
-  </div>
+  <TablePagination menu-id="platform-member-size" label="团队成员分页" unit="人" :sizes="[10, 20, 50]"
+      :size="pager.size.value" :page="pager.page.value" :has-next="pager.hasNext.value" :busy="loading"
+      :count-text="'本页 ' + members.length + ' 人'" @previous="pager.previous" @next="pager.next().catch(error => emit('error', error))" @resize="limit => pager.resize(limit).catch(error => emit('error', error))" />
 </section>
 </template>
 
 <style scoped>
+.console-table tbody tr { height: 38px; }
 .console-table td { padding-block: 7px; }
 .pt-member-email { display: block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-card {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(25, 25, 27, 0.04); overflow: hidden;
-}
-.pt-card-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 15px 20px; border-bottom: 1px solid var(--line);
-}
-.pt-card-head h3 { margin: 0; font-size: 14.5px; font-weight: 650; color: var(--ink); }
-.pt-card-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-.pt-pill {
-  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
-  font-size: 11.5px; font-weight: 600; white-space: nowrap;
-  background: #efeff2; color: var(--muted); border: 1px solid var(--line);
-}
-.pt-empty-state { padding: 22px 18px; text-align: center; font-size: 13px; color: var(--muted); }
-.pt-members-more { padding: 12px 20px; border-top: 1px solid var(--line); }
-.pt-members-more button {
-  min-height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; border-radius: 7px;
-  background: var(--surface); border: 1px solid #d5d5db; color: var(--ink);
-}
-@media (hover: hover) {
-  .pt-members-more button:enabled:hover { background: #fafafb; border-color: #c2c2cb; }
-}
 </style>

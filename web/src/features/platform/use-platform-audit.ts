@@ -1,15 +1,11 @@
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AuthError } from "../../shared/api/account-client.ts";
-import { cursorCollection } from "../../shared/api/cursor-collection.ts";
+import { cursorPagination } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 import {
-  auditActorLabel,
-  auditOperationMeta,
-  formatAuditTimestamp,
-  formatRelativeAuditTime,
+  createAuditRowFormatter,
   platformAuditPath,
-  targetKindTone,
   type AuditCategory,
   type AuditEvent,
 } from "./platform-audit.ts";
@@ -34,17 +30,15 @@ export function usePlatformAudit(props: Props, emit: Emit) {
 
   const hasTenantRead = computed(() => props.capabilities.includes("TENANT_READ"));
 
-  const auditCollection = cursorCollection<AuditEvent>(client);
+  const auditCollection = cursorPagination<AuditEvent>(client);
   const allEvents = auditCollection.items;
-  const nextCursor = auditCollection.nextCursor;
-  const loadingMore = computed(() => auditCollection.loading.value && allEvents.value.length > 0);
-
   const category = ref<AuditCategory>("all");
   const resultFilter = ref<"ALL" | "SUCCEEDED" | "DENIED">("ALL");
   const query = ref("");
   const tenantScope = ref<string | null>(props.initialTenantScope ?? null);
   const selectedEvent = ref<AuditEvent | null>(null);
-  const busy = auditCollection.loading;
+  const initialLoading = ref(true);
+  const busy = computed(() => initialLoading.value || auditCollection.loading.value);
   const { applied: appliedQuery, reset: resetSearch } = useDebouncedSearch(query);
   const message = ref("");
 
@@ -61,8 +55,8 @@ export function usePlatformAudit(props: Props, emit: Emit) {
   const isFiltered = computed(() => Boolean(
     tenantScope.value || category.value !== "all" || resultFilter.value !== "ALL" || appliedQuery.value,
   ));
-  const succeededCount = computed(() => allEvents.value.filter(e => e.result === "SUCCEEDED").length);
-  const deniedCount = computed(() => allEvents.value.filter(e => e.result === "DENIED").length);
+  const succeededCount = computed(() => allEvents.value.reduce((sum, event) => sum + Number(event.result === "SUCCEEDED"), 0));
+  const deniedCount = computed(() => allEvents.value.length - succeededCount.value);
 
   const categories: ReadonlyArray<{ id: AuditCategory; label: string }> = [
     { id: "all", label: "全部事件" },
@@ -110,7 +104,7 @@ export function usePlatformAudit(props: Props, emit: Emit) {
         result: resultFilter.value,
         tenantId: scope,
         q: appliedQuery.value,
-      }), 50);
+      }), auditCollection.size.value, { revalidate: true });
       if (!loaded || !active) return;
       if (scope && scope === tenantScope.value) {
         const name = allEvents.value.find(event => event.tenantId === scope)?.tenantName;
@@ -125,16 +119,9 @@ export function usePlatformAudit(props: Props, emit: Emit) {
     }
   }
 
-  async function loadMore() {
-    if (!nextCursor.value) return;
-    try {
-      const before = allEvents.value.length;
-      const loaded = await auditCollection.more();
-      if (loaded && active) {
-        const added = allEvents.value.length - before;
-        emit("notify", `已通过 cursor 游标追加加载 ${added} 条更早日志`);
-      }
-    } catch (error) {
+  async function changePage(task: () => Promise<unknown>) {
+    try { await task(); }
+    catch (error) {
       if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
       message.value = accountErrorMessage(error);
       emit("expired", error);
@@ -154,16 +141,15 @@ export function usePlatformAudit(props: Props, emit: Emit) {
     selectedEvent.value = null;
     void load();
   });
-  onMounted(() => void load());
+  onMounted(() => void load().finally(() => { initialLoading.value = false; }));
   onBeforeUnmount(() => {
     active = false;
     nameRequest?.abort();
     auditCollection.clear();
   });
-  const eventRows = computed(() => allEvents.value.map(event => ({
-    event, timestamp: formatAuditTimestamp(event.occurredAt), relative: formatRelativeAuditTime(event.occurredAt),
-  })));
-  return { hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succeededCount, deniedCount, busy, message, load, loadMore, nextCursor, loadingMore, resetFilters, isFiltered, categories, category, resultFilter, query, auditActorLabel, auditOperationMeta, targetKindTone, eventRows };
+  const formatRow = createAuditRowFormatter();
+  const eventRows = computed(() => allEvents.value.map(formatRow));
+  return { hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succeededCount, deniedCount, busy, message, load, changePage, auditCollection, resetFilters, isFiltered, categories, category, resultFilter, query, eventRows };
 }
 
 export const platformAuditContext = createRequiredContext<ReturnType<typeof usePlatformAudit>>("PlatformAudit");

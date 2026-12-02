@@ -337,6 +337,13 @@
       "outputSchema": "PlatformPermission"
     },
     {
+      "operationId": "listPlatformEnvironments",
+      "authority": "platform:CLIENT_READ|APPLICATION_READ",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "PlatformEnvironmentList"
+    },
+    {
       "operationId": "listApplications",
       "authority": "platform:APPLICATION_READ",
       "idempotency": "NOT_APPLICABLE",
@@ -804,6 +811,13 @@
       "idempotency": "REQUIRED",
       "inputSchema": "PlatformPermissionRequest",
       "outputSchema": "PlatformPermission"
+    },
+    {
+      "operationId": "product_listPlatformEnvironments",
+      "authority": "product",
+      "idempotency": "NOT_APPLICABLE",
+      "inputSchema": null,
+      "outputSchema": "PlatformEnvironmentList"
     },
     {
       "operationId": "product_listApplications",

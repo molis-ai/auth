@@ -1,5 +1,6 @@
 const TTL_MS = 30_000;
 const MAX_ENTRIES = 64;
+const PLATFORM_READ = /^\/platform\/(?:users|tenants|applications|environments|audit-events)(?:\/|$)/;
 const CACHEABLE = new Set(["/tenants", "/tenant-creation-policy", "/login-methods", "/role-policies", "/billing/catalog/plans"]);
 
 type Pending = { result: Promise<unknown>; controller: AbortController; readers: number };
@@ -17,7 +18,7 @@ export class ReadOnlyCache {
 
   read(path: string) {
     const [resource, query] = path.split("?", 2);
-    if (!this.scope || !CACHEABLE.has(resource) || new URLSearchParams(query).has("cursor")) return;
+    if (!this.scope || (!CACHEABLE.has(resource) && !PLATFORM_READ.test(resource)) || new URLSearchParams(query).has("cursor")) return;
     const entry = this.entries.get(path);
     if (entry && "expires" in entry) {
       if (entry.expires > Date.now()) return { hit: true as const, value: entry.value };
@@ -69,6 +70,26 @@ export class ReadOnlyCache {
     } finally {
       signal.removeEventListener("abort", cancel);
       if (!signal.aborted) entry.readers--;
+    }
+  }
+
+  afterWrite(path: string) {
+    if (/^\/(tenants|invitations|ownership-transfers)(?:\/|$)/.test(path)) {
+      this.invalidate("/platform/tenants");
+      this.invalidate("/platform/audit-events");
+    }
+    if (path.startsWith("/platform/")) {
+      this.invalidate("/platform/audit-events");
+      const resource = path.split("/")[2];
+      this.invalidate("/platform/" + (resource === "clients" ? "applications" : resource));
+      if (resource === "users" || resource === "role-policies")
+        this.invalidate("/platform/tenants");
+    }
+    if (path.startsWith("/platform/role-policies/")) this.invalidate("/role-policies");
+    else if (path.startsWith("/billing/")) this.invalidate("/billing/");
+    else {
+      for (const prefix of ["/tenants", "/tenant-creation-policy", "/login-methods"])
+        this.invalidate(prefix);
     }
   }
 

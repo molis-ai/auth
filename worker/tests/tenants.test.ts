@@ -71,17 +71,42 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
             'Idempotency-Key': key,
             ...(actor ? { Authorization: 'Bearer ' + actor.accessToken } : {}),
             ...(proof ? { 'X-Auth-Initiator-Proof': proof } : {}),
-            ...(barrier ? { 'X-Fixture-Barrier': barrier } : {}),
+            'X-Fixture-Barrier': barrier ?? 'd1-trace',
             ...(callerOrigin ? { Origin: callerOrigin } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         }),
       )
+      const payload = await r.json()
       const counts = r.headers.get('X-Fixture-D1-Calls')
+      if (path.startsWith('/platform/') && body && r.ok) {
+        const calls = JSON.parse(counts!)
+        console.log('PLATFORM_D1', method, path, counts)
+        assert.equal(calls.read, 1)
+        assert.ok(calls.write <= 1)
+        const replay = await p.fetch(
+          new Request(origin + '/api/v1' + path, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': key,
+              Authorization: 'Bearer ' + actor.accessToken,
+              'X-Fixture-Barrier': 'd1-trace',
+            },
+            body: JSON.stringify(body),
+          }),
+        )
+        assert.equal(replay.status, 200)
+        assert.deepEqual(JSON.parse(replay.headers.get('X-Fixture-D1-Calls')!), {
+          read: 1,
+          write: 0,
+        })
+        assert.deepEqual((await replay.json()).data, payload.data)
+      }
       const plans = r.headers.get('X-Fixture-Query-Plans')
       return {
         status: r.status,
-        ...(await r.json()),
+        ...payload,
         ...(counts
           ? {
               d1Calls: JSON.parse(counts),
@@ -1757,7 +1782,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         )
 
         for (const [path, index, indexedAccess] of [
-          ['/platform/audit-events?limit=50', 'ix_management_audit_time', 'SCAN'],
+          ['/platform/audit-events?limit=50', 'ix_management_audit_mgmt_time', 'SCAN'],
           [
             `/platform/audit-events?tenantId=${focus.tenantId}&limit=2`,
             'ix_management_audit_tenant',
@@ -1765,7 +1790,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           ],
           [
             '/platform/audit-events?result=DENIED&limit=10',
-            'ix_management_audit_outcome_time',
+            'ix_management_audit_mgmt_outcome_time',
             'SEARCH',
           ],
           [
@@ -1856,7 +1881,47 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           return call(auditPath + '?' + params, undefined, platform)
         }
 
+        const refused = await call(
+          path + '/disable',
+          { expectedVersion: 0, reason: 'Read-only operator' },
+          tenantReader,
+        )
+        assert.equal(refused.status, 403)
+        const denials = ok(
+          await call(
+            auditPath + '?tenantId=' + team.tenantId + '&result=DENIED&category=tenant',
+            undefined,
+            platform,
+          ),
+          'AuditEventPage',
+        ).items
+        assert.ok(
+          denials.some(
+            (event: any) =>
+              event.requestId === refused.requestId && event.operation === 'tenant.disable',
+          ),
+        )
+        assert.equal(
+          (
+            await call(
+              path + '/enable',
+              { expectedVersion: 0, reason: 'Already enabled' },
+              platform,
+            )
+          ).status,
+          409,
+        )
         const detail = ok(await call(path, undefined, tenantReader), 'PlatformTenantView')
+        const aggregate = await call(path + '?include=members,recentAudit', undefined, platform)
+        const expanded = ok(aggregate, 'PlatformTenantView')
+        assert.deepEqual(aggregate.d1Calls, { read: 1, write: 0 })
+        assert.equal(expanded.members.items[0].userId, initialOwner.userId)
+        assert.ok(expanded.recentAudit.some((event: any) => event.operation === 'tenant.create'))
+        assert.equal(
+          (await call(path + '?include=recentAudit', undefined, tenantReader)).status,
+          403,
+        )
+        assert.equal((await call(path + '/unrecognized', undefined, tenantReader)).d1Calls.read, 0)
         assert.equal(detail.memberCount, 1)
         assert.equal(detail.ownerUserId, initialOwner.userId)
         assert.equal(detail.ownerEmail, 'qa-governance-owner@example.test')
@@ -1968,8 +2033,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           'd1-trace',
         )
         const transferred = ok(response, 'PlatformTenantView')
-        // Session and receipt share a read. Permission, tenant and all owner lookups use the other three.
-        assert.deepEqual(response.d1Calls, { read: 4, write: 1 })
+        assert.deepEqual(response.d1Calls, { read: 1, write: 1 })
         assert.deepEqual(
           transferred,
           ok(await call(path, undefined, tenantReader), 'PlatformTenantView'),
@@ -2045,7 +2109,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const expected = (
           await db
             .prepare(
-              "SELECT id FROM auth_management_audit WHERE tenant_id=? AND lower(reason) LIKE '%governance%' ORDER BY occurred_at DESC,id DESC",
+              "SELECT id FROM auth_management_audit WHERE tenant_id=? AND outcome='SUCCESS' ORDER BY occurred_at DESC,id DESC",
             )
             .bind(team.tenantId)
             .all()
@@ -2060,7 +2124,8 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const third = ok(await logs(filters, second.nextCursor), 'AuditEventPage')
         assert.equal(third.nextCursor, null)
         const items = [...first.items, ...second.items, ...third.items]
-        assert.equal(items.length, 5)
+        assert.equal(items.length, 6)
+        assert.equal(items.filter((event) => /governance/i.test(event.reason ?? '')).length, 5)
         assert.deepEqual(
           items.map((item) => item.auditEventId),
           expected,
@@ -2380,11 +2445,34 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         assert.deepEqual(noChange.d1Calls, { read: 1, write: 0 })
         const audit = ok(
           await call(
-            '/platform/audit-events?operation=role_policy.update&category=app',
+            '/platform/audit-events?operation=role_policy.update&category=app&result=SUCCEEDED',
             undefined,
             platform,
           ),
           'AuditEventPage',
+        )
+        const denials = ok(
+          await call(
+            '/platform/audit-events?operation=role_policy.update&category=app&result=DENIED',
+            undefined,
+            platform,
+          ),
+          'AuditEventPage',
+        ).items
+        assert.ok(
+          denials.some(
+            (ev: any) => ev.actorUserId === outsider.userId && ev.target.id === policy.scopeId,
+          ),
+        )
+        assert.ok(
+          denials.some(
+            (ev: any) => ev.actorUserId === member.userId && ev.target.id === policy.scopeId,
+          ),
+        )
+        assert.ok(
+          denials.some(
+            (ev: any) => ev.actorUserId === platform.userId && ev.target.id === policy.scopeId,
+          ),
         )
         assert.equal(audit.items.length, 1)
         assert.equal(audit.items[0].target.kind, 'ROLE_POLICY')

@@ -278,11 +278,19 @@ pub(crate) fn identity_changed(a: &Auth, user: &str) -> Result<Writes> {
     ])
 }
 pub(crate) fn revoke_password(a: &Auth, user: &str, keep: Option<&Value>) -> Result<Writes> {
+    revoke_with_status(a, user, keep, None)
+}
+pub(crate) fn revoke_with_status(
+    a: &Auth,
+    user: &str,
+    keep: Option<&Value>,
+    status: Option<&str>,
+) -> Result<Writes> {
     let n = now();
     let kept = keep.map(|s| s["id"].clone()).unwrap_or(Value::Null);
     let mut w=vec![
         a.s.statement("INSERT INTO auth_security_sequence(kind,created_at) VALUES ('REVOCATION',?)",vec![n.into()])?,
-        a.s.statement("UPDATE auth_user SET account_version=account_version+1,identity_version=identity_version+1,session_epoch=session_epoch+1,revoked_before_seq=(SELECT MAX(seq) FROM auth_security_sequence),updated_at=? WHERE id=?",vec![n.into(),user.into()])?,
+        a.s.statement("UPDATE auth_user SET status=COALESCE(?,status),account_version=account_version+1,identity_version=identity_version+1,session_epoch=session_epoch+1,revoked_before_seq=(SELECT MAX(seq) FROM auth_security_sequence),updated_at=? WHERE id=?",vec![status.into(),n.into(),user.into()])?,
         a.s.statement("UPDATE auth_login_session SET revoked_at=?,session_revision=session_revision+1 WHERE user_id=? AND revoked_at IS NULL AND (? IS NULL OR id<>?)",vec![n.into(),user.into(),kept.clone(),kept.clone()])?,
     ];
     if keep.is_some() {

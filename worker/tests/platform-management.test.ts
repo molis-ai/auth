@@ -8,17 +8,27 @@ import { validateNamed } from '../../contracts/unified-account/validate.ts'
 
 test('AUTH-U-04 central platform applications and clients require explicit current authority', async () => {
   const origin = 'http://127.0.0.1:8787'
-  const p = await getRustProxy({
-    AUTH_ORIGIN: origin,
-    PLATFORM_ADMIN_IDS: 'admin',
-    UNIFIED_ACCOUNT_CONFIG: JSON.stringify({
-      environmentId: 'unified-local',
-      kind: 'LOCAL',
-      authOrigin: origin,
-      deliveryMode: 'MOCK',
-      providerMode: 'MOCK',
-    }),
-  })
+  const p = await getRustProxy(
+    {
+      AUTH_ORIGIN: origin,
+      PLATFORM_ADMIN_IDS: 'admin',
+      UNIFIED_ACCOUNT_CONFIG: JSON.stringify({
+        environmentId: 'unified-local',
+        kind: 'LOCAL',
+        authOrigin: origin,
+        deliveryMode: 'MOCK',
+        providerMode: 'MOCK',
+      }),
+    },
+    undefined,
+    undefined,
+    {
+      fixtureEntrypoint: readFileSync(
+        new URL('./fixtures/d1-request-barrier.mjs', import.meta.url),
+        'utf8',
+      ),
+    },
+  )
   try {
     await initializeLocalRuntime(p)
     const db = p.env.DB
@@ -70,13 +80,43 @@ test('AUTH-U-04 central platform applications and clients require explicit curre
           method,
           headers: {
             'Content-Type': 'application/json',
+            'X-Fixture-Barrier': 'd1-trace',
             'Idempotency-Key': key,
             ...(token ? { Authorization: 'Bearer ' + token } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
         }),
       )
-      return { status: response.status, ...(await response.json()) }
+      const calls = JSON.parse(response.headers.get('X-Fixture-D1-Calls')!)
+      const data = {
+        status: response.status,
+        ...(await response.json()),
+        d1Calls: calls,
+        retryAfter: response.headers.get('Retry-After'),
+      }
+      if (method !== 'GET' && response.ok) {
+        console.log('PLATFORM_D1', method, path, JSON.stringify(calls))
+        assert.equal(calls.read, 1)
+        assert.ok(calls.write <= 1)
+        const replay = await p.fetch(
+          new Request(origin + '/api/v1/platform' + path, {
+            method,
+            headers: {
+              Authorization: 'Bearer ' + token,
+              'Idempotency-Key': key,
+              'Content-Type': 'application/json',
+              'X-Fixture-Barrier': 'd1-trace',
+            },
+            body: JSON.stringify(body),
+          }),
+        )
+        assert.deepEqual((await replay.json()).data, data.data)
+        assert.deepEqual(JSON.parse(replay.headers.get('X-Fixture-D1-Calls')!), {
+          read: 1,
+          write: 0,
+        })
+      }
+      return data
     }
     function ok(value: any, schema: string) {
       assert.equal(value.status, 200, JSON.stringify(value))
@@ -260,6 +300,133 @@ test('AUTH-U-04 central platform applications and clients require explicit curre
       n,
     ).run()
     ok(await call('/users'), 'PlatformUserPage')
+    const countDenied = async () =>
+      Number(
+        (
+          await db
+            .prepare("SELECT count(*) n FROM auth_management_audit WHERE outcome='DENIED'")
+            .first()
+        ).n,
+      )
+    const conditional = async (resource: string, token: string, etag?: string) =>
+      p.fetch(
+        new Request(origin + '/api/v1/platform' + resource, {
+          headers: { Authorization: 'Bearer ' + token, ...(etag ? { 'If-None-Match': etag } : {}) },
+        }),
+      )
+    for (const resource of [
+      '/users/target',
+      '/applications/' + app.applicationId,
+      '/clients/managed-client',
+      '/audit-events?to=' + encodeURIComponent(new Date(n - 1).toISOString()),
+    ]) {
+      const fresh = await conditional(resource, access)
+      assert.equal(fresh.status, 200)
+      assert.equal(fresh.headers.get('Cache-Control'), 'private, no-cache')
+      const tag = fresh.headers.get('ETag')
+      assert.ok(tag)
+      assert.equal((await conditional(resource, access, tag)).status, 304)
+      assert.equal((await conditional(resource, secret(), tag)).status, 401)
+    }
+    for (const [capability, endpoint, body, operation] of [
+      [
+        'USER_STATUS',
+        '/users/target/status',
+        { status: 'DISABLED', expectedVersion: 0, reason: 'denied status' },
+        'user.status',
+      ],
+      [
+        'PLATFORM_PERMISSION_WRITE',
+        '/users/target/permissions/CLIENT_READ',
+        { enabled: true, expectedVersion: null, reason: 'denied grant' },
+        'permission.set',
+      ],
+    ] as const) {
+      await statement(
+        "UPDATE auth_platform_permission SET status='REVOKED',revoked_at=? WHERE user_id='admin' AND permission=?",
+        n,
+        capability,
+      ).run()
+      const denied = await call(endpoint, body, 'PATCH')
+      assert.equal(denied.status, 403)
+      assert.deepEqual(denied.d1Calls, { read: 1, write: 1 })
+      const events = ok(
+        await call('/audit-events?result=DENIED&category=account&operation=' + operation),
+        'AuditEventPage',
+      ).items
+      assert.ok(
+        events.some(
+          (event: any) =>
+            event.requestId === denied.requestId &&
+            event.target.kind === 'USER' &&
+            event.reason === body.reason,
+        ),
+      )
+      await statement(
+        "UPDATE auth_platform_permission SET status='ACTIVE',revoked_at=NULL WHERE user_id='admin' AND permission=?",
+        capability,
+      ).run()
+    }
+    const beforeDenied = await countDenied()
+    const malformed = await call(
+      '/users/target/status',
+      { status: 'DISABLED', expectedVersion: 0, reason: '   ' },
+      'PATCH',
+    )
+    assert.equal(malformed.status, 400)
+    assert.equal(
+      (
+        await call(
+          '/users/target/status',
+          { status: 'DISABLED', expectedVersion: 0, reason: 'test' },
+          'PATCH',
+          secret(),
+          null,
+        )
+      ).status,
+      401,
+    )
+    assert.equal(await countDenied(), beforeDenied)
+    for (const [path, body] of [
+      [
+        '/users/target/permissions/CLIENT_READ',
+        { enabled: false, expectedVersion: null, reason: 'absent' },
+      ],
+      ['/users/target/status', { status: 'ACTIVE', expectedVersion: 0, reason: 'same' }],
+    ] as const) {
+      assert.equal((await call(path, body, 'PATCH')).status, 409)
+    }
+    assert.equal(
+      (
+        await db
+          .prepare("SELECT COUNT(*) n FROM auth_platform_permission WHERE user_id='target'")
+          .first()
+      ).n,
+      0,
+    )
+    assert.equal(
+      (await call('/applications/' + app.applicationId + '/clients', clientBody)).error.code,
+      'ALREADY_EXISTS',
+    )
+    const filtered = ok(
+      await call('/applications?q=Updated&status=ACTIVE'),
+      'PlatformApplicationPage',
+    )
+    assert.equal(
+      filtered.items.find((a: any) => a.applicationId === app.applicationId).clientCount,
+      1,
+    )
+    assert.ok(
+      ok(await call('/environments'), 'PlatformEnvironmentList').some(
+        (e: any) => e.environmentId === 'unified-local',
+      ),
+    )
+    assert.ok(
+      ok(
+        await call('/users?hasPermission=true&capability=USER_READ'),
+        'PlatformUserPage',
+      ).items.some((u: any) => u.userId === 'admin'),
+    )
     const user = ok(await call('/users/target'), 'PlatformUser')
     const granted = ok(
       await call(
@@ -284,6 +451,31 @@ test('AUTH-U-04 central platform applications and clients require explicit curre
       ).status,
       403,
     )
+    const expandedReply = await call('/users/target?include=permissions')
+    assert.equal(ok(expandedReply, 'PlatformUser').permissions[0].capability, 'CLIENT_READ')
+    assert.deepEqual(expandedReply.d1Calls, { read: 1, write: 0 })
+    for (const kind of ['platform:write', 'platform:search']) {
+      await statement(
+        'INSERT OR REPLACE INTO auth_rate_bucket VALUES (?,60,?)',
+        kind + ':admin',
+        Date.now() + 60000,
+      ).run()
+      const count = await countDenied()
+      const limited =
+        kind === 'platform:write'
+          ? await call(
+              '/users/target/status',
+              { status: 'DISABLED', expectedVersion: 0, reason: 'limited' },
+              'PATCH',
+            )
+          : await call('/users?q=target')
+      assert.equal(limited.status, 429)
+      assert.ok(Number(limited.retryAfter) > 0)
+      assert.deepEqual(limited.d1Calls, { read: 1, write: 0 })
+      assert.deepEqual((await call('/users')).d1Calls, { read: 1, write: 0 })
+      assert.equal(await countDenied(), count)
+      await statement('DELETE FROM auth_rate_bucket WHERE bucket_hash=?', kind + ':admin').run()
+    }
     const stopped = ok(
       await call(
         '/users/target/status',

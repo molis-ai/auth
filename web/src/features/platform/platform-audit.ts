@@ -158,3 +158,31 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
   return false;
 }
+
+export function createAuditRowFormatter() {
+  function format(event: AuditEvent) {
+    return { event, timestamp: formatAuditTimestamp(event.occurredAt), relative: formatRelativeAuditTime(event.occurredAt),
+      operationMeta: auditOperationMeta(event.operation), actorLabel: auditActorLabel(event), targetTone: targetKindTone(event.target.kind) };
+  }
+  const cache = new WeakMap<AuditEvent, ReturnType<typeof format>>();
+  return (event: AuditEvent) => {
+    const existing = cache.get(event);
+    if (existing) return existing;
+    const row = format(event);
+    cache.set(event, row);
+    return row;
+  };
+}
+
+const auditFields: Record<string, string> = {
+  status: "状态", name: "名称", email: "邮箱", ownerUserId: "所有者", role: "团队角色",
+  capability: "权限", enabled: "启用状态", userId: "用户", applicationId: "应用",
+  clientId: "客户端", allowedOrigins: "允许来源", redirectAllowlist: "回调地址", reason: "操作原因",
+  version: "版本", displayName: "昵称", policyVersion: "配置版本", environmentId: "环境",
+};
+export function auditFieldLabel(field: string) { return auditFields[field] ?? "其他设置"; }
+export function auditValueLabel(field: string, value: unknown) {
+  if (field === "status" && value === "ACTIVE") return "正常";
+  if (field === "status" && value === "DISABLED") return "已停用";
+  return formatDiffValue(value);
+}

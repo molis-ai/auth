@@ -105,21 +105,6 @@ impl Service<'_> {
     pub fn member_guard(&self, m: &Value) -> Result<D1PreparedStatement> {
         self.a.s.guard("EXISTS(SELECT 1 FROM auth_tenant_membership WHERE id=? AND tenant_id=? AND user_id=? AND status='ACTIVE' AND role=? AND version=?)",vec![m["id"].clone(),m["tenant_id"].clone(),m["user_id"].clone(),m["role"].clone(),m["version"].clone()])
     }
-    pub async fn platform_permission(&self, ctx: &mut Context, permission: &str) -> Result<()> {
-        ctx.permission = self
-            .a
-            .s
-            .one(
-                &format!(
-                    "SELECT * FROM auth_platform_permission WHERE user_id=? AND {ACTIVE_PERMISSION}"
-                ),
-                vec![self.user(), permission.into()],
-            )
-            .await?;
-        ensure(!ctx.permission.is_null(), 403, "FORBIDDEN")?;
-        ctx.guards.push(self.permission_guard(&ctx.permission)?);
-        Ok(())
-    }
     pub fn permission_guard(&self, permission: &Value) -> Result<D1PreparedStatement> {
         self.a.s.guard(
             &format!("EXISTS(SELECT 1 FROM auth_platform_permission WHERE user_id=? AND {ACTIVE_PERMISSION} AND version=?)"),
@@ -286,15 +271,34 @@ pub const ACTOR: &str = "(SELECT user_id FROM actor)";
 pub enum Access {
     Session,
     Permission(&'static str),
+    Both(&'static str, &'static str),
+    Either(&'static str, &'static str),
     Member([&'static str; 3], bool),
 }
 
+impl Access {
+    fn grants(self) -> Option<(&'static str, Option<&'static str>)> {
+        match self {
+            Self::Permission(cap) => Some((cap, None)),
+            Self::Both(cap, other) | Self::Either(cap, other) => Some((cap, Some(other))),
+            _ => None,
+        }
+    }
+}
+pub struct Section {
+    pub key: &'static str,
+    pub page: PageQuery,
+    pub size: usize,
+    pub path: Option<String>,
+}
 pub struct Lookup {
     pub sql: String,
     pub id: String,
 }
 
 pub enum Read {
+    Rows(PageQuery),
+    Expanded(fn(&Context) -> Result<Value>, Vec<Section>),
     Detail(fn(&Context) -> Result<Value>),
     Page {
         sql: String,
@@ -381,7 +385,7 @@ fn sign_cursor(a: &Auth, scope: &str, authority: &Value, anchor: Value) -> Resul
             "scopeHash":hash(&authority.to_string()),
             "authority":authority,
             "anchor":anchor,
-            "exp":now()+CURSOR_TTL_MS,
+            "exp":now()/60_000*60_000+CURSOR_TTL_MS,
         })
         .to_string(),
     );
@@ -416,6 +420,7 @@ struct ReadQuery<'a> {
     digest: String,
     principal_sql: String,
     principal_args: Vec<Value>,
+    search: bool,
 }
 
 pub(crate) fn first(rows: &mut impl Iterator<Item = Vec<Value>>) -> Result<Value> {
@@ -433,10 +438,7 @@ impl<'a> ReadQuery<'a> {
         let mut statements = vec![credential];
         match self.access {
             Access::Session => {}
-            Access::Permission(permission) => statements.push(self.a.s.statement(
-                &format!("SELECT * FROM auth_platform_permission WHERE user_id={who} AND {ACTIVE_PERMISSION}"),
-                vec![self.digest.clone().into(), permission.into()],
-            )?),
+            Access::Permission(_) | Access::Either(..) | Access::Both(..) => {},
             Access::Member(..) => statements.extend([
                 self.a.s.statement(
                     "SELECT id,status,version FROM auth_tenant WHERE id=?",
@@ -466,9 +468,16 @@ impl<'a> ReadQuery<'a> {
         let mut ctx = Context::new();
         match self.access {
             Access::Session => {}
-            Access::Permission(_) => {
-                ctx.permission = first(rows)?;
-                ensure(!ctx.permission.is_null(), 403, "FORBIDDEN")?;
+            access @ (Access::Permission(_) | Access::Both(..) | Access::Either(..)) => {
+                let version = &service.c["primary_grant_version"];
+                let other = &service.c["other_grant_version"];
+                let permitted = match access {
+                    Access::Both(..) => !version.is_null() && !other.is_null(),
+                    Access::Either(..) => !version.is_null() || !other.is_null(),
+                    _ => !version.is_null(),
+                };
+                ensure(permitted, 403, "FORBIDDEN")?;
+                ctx.permission = json!({"version":version});
             }
             Access::Member(roles, allow_disabled) => {
                 ctx.tenant = first(rows)?;
@@ -507,6 +516,16 @@ impl<'a> ReadQuery<'a> {
                     values.push(authority["permissionVersion"].clone());
                 }
                 required.push(sql + ")");
+            }
+            access @ (Access::Both(primary, other) | Access::Either(primary, other)) => {
+                let operator = if matches!(access, Access::Both(..)) {
+                    "AND"
+                } else {
+                    "OR"
+                };
+                let gate = "EXISTS(SELECT 1 FROM auth_platform_permission WHERE user_id=principal.user_id AND permission=? AND status='ACTIVE')";
+                required.push(format!("({gate} {operator} {gate})"));
+                values.extend([primary.into(), other.into()]);
             }
             Access::Member(roles, allow_disabled) => {
                 values.extend([self.action.tenant_id.clone().into(), json!(roles)]);
@@ -591,11 +610,13 @@ impl<'a> ReadQuery<'a> {
             values.push(cursor.map_or_else(|| json!(""), |saved| saved["anchor"]["after"].clone()));
             (" WHERE id>?".into(), "id".into())
         };
-        let mut gate = "EXISTS(SELECT 1 FROM actor)".to_owned();
-        if let Some(target) = self.lookup {
-            gate.push_str(&format!(" AND EXISTS(SELECT 1 FROM ({}))", target.sql));
-            values.push(target.id.clone().into());
-        }
+        let gate = if self.search {
+            values.extend([now().into(), crate::platform::protocol::LIMIT.into()]);
+            "EXISTS(SELECT 1 FROM actor) AND NOT EXISTS(SELECT 1 FROM auth_rate_bucket WHERE bucket_hash='platform:search:'||(SELECT user_id FROM actor) AND expires_at>? AND hits>=?)"
+        } else {
+            "EXISTS(SELECT 1 FROM actor)"
+        };
+
         values.push(size.into());
         // SQLite evaluates LIMIT first. A zero limit skips the protected
         // SELECT, even when its row projection or WHERE expression can fail.
@@ -606,11 +627,7 @@ impl<'a> ReadQuery<'a> {
     }
 
     fn credential(&self) -> Result<D1PreparedStatement> {
-        login_sessions::active_lookup(
-            self.a,
-            login_sessions::bearer(&self.a.header("Authorization")),
-        )
-        .map(|(_, statement)| statement)
+        login_sessions::credential_with_grants(self.a, &self.digest, false, self.access.grants())
     }
 }
 
@@ -621,9 +638,9 @@ pub async fn read(
     lookup: Option<Lookup>,
     plan: Result<Read>,
 ) -> Result<Value> {
-    let (digest, credential) =
-        login_sessions::active_lookup(a, login_sessions::bearer(&a.header("Authorization")))?;
+    let digest = login_sessions::token_digest(login_sessions::bearer(&a.header("Authorization")))?;
     let (principal_sql, principal_args) = login_sessions::active_actor(a, &digest);
+    let search = matches!(&plan,Ok(Read::Page{filters,..}) if action.path.starts_with("/api/v1/platform/") && filters["q"].as_str().is_some_and(|s|!s.trim().is_empty()));
     let query = ReadQuery {
         a,
         action,
@@ -632,6 +649,7 @@ pub async fn read(
         digest,
         principal_sql,
         principal_args,
+        search,
     };
     let parsed_page = match &plan {
         Ok(Read::Page { filters, order, .. }) => Some((|| -> Result<_> {
@@ -651,7 +669,7 @@ pub async fn read(
     let browser = a.s.read_fence()?;
     let has_fence = browser.is_some();
     let mut statements = browser.into_iter().collect::<Vec<_>>();
-    statements.extend(query.prerequisites(credential)?);
+    statements.extend(query.prerequisites(query.credential()?)?);
     statements.extend(query.lookup_statement()?);
     if let (
         Ok(Read::Page {
@@ -661,6 +679,30 @@ pub async fn read(
     ) = (&plan, &parsed_page)
     {
         statements.push(query.page(limit + 1, sql, args, *order, cursor.as_ref())?);
+    }
+    if let Ok(Read::Rows(page)) = &plan {
+        let (actor, mut values) = query.actor(None);
+        values.extend_from_slice(&page.args);
+        statements.push(a.s.statement(&format!("{actor} SELECT * FROM ({}) ORDER BY id LIMIT CASE WHEN EXISTS(SELECT 1 FROM actor) THEN -1 ELSE 0 END",page.sql),values)?);
+    }
+    if let Ok(Read::Expanded(_, sections)) = &plan {
+        for section in sections {
+            statements.push(query.page(
+                section.size + 1,
+                &section.page.sql,
+                &section.page.args,
+                section.page.order,
+                None,
+            )?);
+        }
+    }
+
+    if search {
+        statements.push(crate::platform::protocol::rate_read(
+            a,
+            &query.digest,
+            "platform:search",
+        )?);
     }
     let mut rows = match a.s.batch_read(statements).await {
         Ok(rows) => rows.into_iter(),
@@ -677,6 +719,41 @@ pub async fn read(
     let snapshot = query.context(&mut rows, true)?;
     match plan? {
         Read::Detail(view) => view(&snapshot.ctx),
+        Read::Rows(page) => Ok(json!(
+            rows.next()
+                .ok_or_else(Failure::unavailable)?
+                .iter()
+                .map(page.view)
+                .collect::<Result<Vec<_>>>()?
+        )),
+        Read::Expanded(view, sections) => {
+            let mut data = view(&snapshot.ctx)?;
+            for section in sections {
+                let records = rows.next().ok_or_else(Failure::unavailable)?;
+                let items = records
+                    .iter()
+                    .take(section.size)
+                    .map(section.page.view)
+                    .collect::<Result<Vec<_>>>()?;
+                data[section.key] = if let Some(path) = section.path {
+                    let next = if records.len() > section.size {
+                        let scope=hash(&json!({"path":path,"limit":section.size,"filters":section.page.filters,"order":section.page.order.time_column()}).to_string());
+                        sign_cursor(
+                            a,
+                            &scope,
+                            &snapshot.authority(),
+                            section.page.order.anchor(&records[section.size - 1]),
+                        )?
+                    } else {
+                        Value::Null
+                    };
+                    json!({"items":items,"nextCursor":next})
+                } else {
+                    json!(items)
+                };
+            }
+            Ok(data)
+        }
         Read::Page { view, order, .. } => {
             let (limit, scope, cursor) = parsed_page.ok_or_else(Failure::unavailable)??;
             let authority = snapshot.authority();
@@ -686,6 +763,21 @@ pub async fn read(
                     400,
                     "INVALID_REQUEST",
                 )?;
+            }
+            if search {
+                let bucket = rows
+                    .next_back()
+                    .ok_or_else(Failure::unavailable)?
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
+                crate::platform::protocol::check_rate(a, &bucket)?;
+                let mut writes = base(&snapshot.service)?;
+                writes.push(crate::platform::protocol::charge(
+                    &snapshot.service,
+                    "platform:search",
+                )?);
+                a.s.batch(writes, "VERSION_CONFLICT").await?;
             }
             let rows = rows.next().ok_or_else(Failure::unavailable)?;
             let items = rows

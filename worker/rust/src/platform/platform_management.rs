@@ -1,11 +1,12 @@
 //! Application and client administration. Every commit rechecks the session and explicit permission.
 use crate::{
-    auth::login_sessions,
     auth::management_access::{self as protocol, Access, Lookup, Read},
     auth::management_access::{Action, Change, Context, Service},
     core::http::*,
     core::identity::Auth,
+    core::management_protocol::{PageFilters, PageOrder},
     core::security::uuid,
+    platform::protocol as platform_write,
 };
 use serde_json::{Value, json};
 use worker::Method;
@@ -15,14 +16,15 @@ pub fn matches(path: &str) -> bool {
         "/api/v1/platform/applications",
         "/api/v1/platform/clients",
         "/api/v1/platform/users",
+        "/api/v1/platform/environments",
     ]
     .iter()
     .any(|p| path == *p || path.starts_with(&format!("{p}/")))
 }
-const APPLICATIONS: &str = "SELECT * FROM auth_application";
+const APPLICATIONS: &str = "SELECT app.*,(SELECT count(*) FROM auth_client c WHERE c.application_id=app.id) client_count FROM auth_application app";
 const CLIENTS: &str = "SELECT c.* FROM auth_client c";
 fn application_view(v: &Value) -> Value {
-    json!({"applicationId":v["id"],"name":v["name"],"status":v["status"],"version":v["version"]})
+    json!({"applicationId":v["id"],"clientCount":v["client_count"],"name":v["name"],"status":v["status"],"version":v["version"]})
 }
 fn client_view(v: &Value) -> Result<Value> {
     let origins: Vec<String> = stored_json(v, "allowed_origins")?;
@@ -35,6 +37,7 @@ fn action(path: &str, method: Method) -> Result<Action> {
     let p: Vec<_> = path.trim_start_matches('/').split('/').collect();
     let mut id = String::new();
     let (op, schema) = match (&p[2..], method.clone()) {
+        (["platform", "environments"], Method::Get) => ("environment.list", None),
         (["platform", "applications"], Method::Get) => ("application.list", None),
         (["platform", "applications"], Method::Post) => {
             ("application.create", Some("ApplicationCreateRequest"))
@@ -77,44 +80,81 @@ fn action(path: &str, method: Method) -> Result<Action> {
         capability: None,
     })
 }
-impl Service<'_> {
-    async fn administration_context(&self, action: &Action) -> Result<Context> {
-        let mut ctx = Context::new();
-        let permission = match action.op {
-            "application.create" | "application.update" => "APPLICATION_WRITE",
-            "client.create" | "client.update" => "CLIENT_WRITE",
-            _ => crate::platform::platform_accounts::permission(action),
-        };
-        self.platform_permission(&mut ctx, permission).await?;
-        if !action.op.starts_with("application.") && !action.op.starts_with("client.") {
-            crate::platform::platform_accounts::context(self, action, &mut ctx).await?;
-            return Ok(ctx);
-        }
-        if ["application.update", "client.create"].contains(&action.op) {
-            ctx.record = self
-                .a
-                .s
-                .one(
-                    &format!("{APPLICATIONS} WHERE id=?"),
-                    vec![action.id.clone().into()],
-                )
-                .await?;
-            ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
-            ctx.guards.push(application_guard(self, &ctx.record)?);
-        } else if action.op == "client.update" {
-            ctx.record = self
-                .a
-                .s
-                .one(
-                    &format!("{CLIENTS} WHERE c.client_id=?"),
-                    vec![action.id.clone().into()],
-                )
-                .await?;
-            ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
-            ctx.guards.push(self.a.s.guard("EXISTS(SELECT 1 FROM auth_client c WHERE c.client_id=? AND c.version=? AND c.policy_version=?)",vec![ctx.record["client_id"].clone(),ctx.record["version"].clone(),ctx.record["policy_version"].clone()])?);
-        }
-        Ok(ctx)
+fn write_permission(action: &Action) -> &'static str {
+    match action.op {
+        "application.create" | "application.update" => "APPLICATION_WRITE",
+        "client.create" | "client.update" => "CLIENT_WRITE",
+        _ => super::platform_accounts::permission(action),
     }
+}
+
+async fn write_snapshot<'a>(
+    a: &'a Auth,
+    runner: &protocol::MutationRunner<'a>,
+    action: &Action,
+    body: &Value,
+) -> Result<(platform_write::Snapshot<'a>, Context)> {
+    use super::platform_accounts::{USERS, user_guard};
+    let id = || vec![action.id.clone().into()];
+    let mut reads = vec![];
+    match action.op {
+        "application.create" => {}
+        "application.update" | "client.create" => {
+            reads.push(a.s.statement(&format!("{APPLICATIONS} WHERE id=?"), id())?)
+        }
+        "client.update" => {
+            reads.push(a.s.statement(&format!("{CLIENTS} WHERE c.client_id=?"), id())?)
+        }
+        _ => reads.push(a.s.statement(&format!("{USERS} WHERE u.id=?"), id())?),
+    }
+    match action.op {
+        "client.create" => {
+            reads.push(a.s.statement(
+                "SELECT id,version FROM auth_environment WHERE id=? AND status='ACTIVE'",
+                vec![body["environmentId"].clone()],
+            )?);
+            reads.push(a.s.statement(
+                "SELECT id FROM auth_client WHERE client_id=?",
+                vec![body["clientId"].clone()],
+            )?);
+        }
+        "permission.set" => reads.push(a.s.statement(
+            "SELECT * FROM auth_platform_permission WHERE user_id=? AND permission=?",
+            vec![action.id.clone().into(), action.capability.clone().into()],
+        )?),
+        "user.email" => reads.push(a.s.statement(
+            "SELECT id FROM auth_user_email WHERE canonical_email=? AND user_id<>?",
+            vec![email(&body["email"])?.into(), action.id.clone().into()],
+        )?),
+        _ => {}
+    }
+    let mut snap = platform_write::load(a, runner, action, write_permission(action), reads).await?;
+    snap.authorize(action, body).await?;
+    let mut ctx = Context::new();
+    ctx.guards
+        .push(snap.service.permission_guard(&snap.permission)?);
+    if action.op != "application.create" {
+        ctx.record = protocol::first(&mut snap.rows)?;
+        ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
+        ctx.guards.push(match action.op {
+            "application.update"|"client.create" => application_guard(&snap.service,&ctx.record)?,
+            "client.update" => a.s.guard("EXISTS(SELECT 1 FROM auth_client WHERE client_id=? AND version=? AND policy_version=?)",vec![ctx.record["client_id"].clone(),ctx.record["version"].clone(),ctx.record["policy_version"].clone()])?,
+            _ => user_guard(&snap.service,&ctx.record)?,
+        });
+    }
+    match action.op {
+        "client.create" => {
+            ctx.record["environment"] = protocol::first(&mut snap.rows)?;
+            ctx.record["existing_client"] = protocol::first(&mut snap.rows)?;
+        }
+        "user.email" => ctx.record["email_conflict"] = protocol::first(&mut snap.rows)?,
+        "permission.set" => ctx.target_permission = protocol::first(&mut snap.rows)?,
+        _ => {}
+    }
+    Ok((snap, ctx))
+}
+
+impl Service<'_> {
     async fn administration_change(
         &self,
         action: &Action,
@@ -131,7 +171,7 @@ impl Service<'_> {
             })?;
             let mut row = ctx.record.clone();
             let writes = if action.op == "application.create" {
-                row = json!({"id":uuid(),"name":title,"status":"ACTIVE","version":0});
+                row = json!({"id":uuid(),"name":title,"status":"ACTIVE","version":0,"client_count":0});
                 vec![self.a.s.statement(
                     "INSERT INTO auth_application(id,name) VALUES (?,?)",
                     vec![row["id"].clone(), row["name"].clone()],
@@ -170,14 +210,8 @@ impl Service<'_> {
             ensure(row["status"] == "ACTIVE", 403, "FORBIDDEN")?;
             let client = text(b, "clientId");
             ensure(!client.starts_with("svc_"), 400, "INVALID_REQUEST")?;
-            let env = self
-                .a
-                .s
-                .one(
-                    "SELECT id,version FROM auth_environment WHERE id=? AND status='ACTIVE'",
-                    vec![b["environmentId"].clone()],
-                )
-                .await?;
+            ensure(row["existing_client"].is_null(), 409, "ALREADY_EXISTS")?;
+            let env = &row["environment"];
             ensure(!env.is_null(), 400, "INVALID_REQUEST")?;
             writes.push(self.a.s.guard("EXISTS(SELECT 1 FROM auth_environment WHERE id=? AND version=? AND status='ACTIVE')",vec![env["id"].clone(),env["version"].clone()])?);
             row = json!({"id":uuid(),"client_id":client,"application_id":action.id,"client_type":b["clientType"],"status":"ACTIVE","version":0,"environment_id":env["id"],"policy_version":0,"allowed_origins":b["allowedOrigins"].to_string(),"redirects":b["redirectAllowlist"].to_string()});
@@ -240,7 +274,6 @@ fn audit(
                     "clientType",
                     "status",
                     "environmentId",
-                    "product",
                     "allowedOrigins",
                     "redirectAllowlist",
                 ],
@@ -309,6 +342,48 @@ fn application_guard(s: &Service<'_>, row: &Value) -> Result<worker::D1PreparedS
 }
 
 async fn read(a: &Auth, action: &Action) -> Result<Value> {
+    if action.op == "user.get" && a.query_values()?.get("include").is_some() {
+        ensure(
+            a.query_values()?["include"] == "permissions",
+            400,
+            "INVALID_REQUEST",
+        )?;
+        let (target, read) = super::platform_accounts::user_with_permissions(action);
+        return protocol::read(
+            a,
+            action,
+            Access::Both("USER_READ", "PLATFORM_PERMISSION_WRITE"),
+            Some(target),
+            Ok(read),
+        )
+        .await;
+    }
+    if action.op == "environment.list" {
+        let page=PageFilters::empty().source_page("SELECT id,kind,status FROM auth_environment", |r|Ok(json!({"environmentId":r["id"],"name":r["id"],"kind":r["kind"],"status":r["status"]})),PageOrder::IdAsc);
+        return protocol::read(
+            a,
+            action,
+            Access::Either("CLIENT_READ", "APPLICATION_READ"),
+            None,
+            Ok(Read::Rows(page)),
+        )
+        .await;
+    }
+    if action.op == "application.list" {
+        let mut filters = PageFilters::parse(a, &["q", "status"])?;
+        filters.status(&["ACTIVE", "DISABLED"])?;
+        filters.search(&["id", "name"])?;
+        return protocol::read(
+            a,
+            action,
+            Access::Permission("APPLICATION_READ"),
+            None,
+            Ok(filters
+                .page(APPLICATIONS, |r| Ok(application_view(r)), PageOrder::IdAsc)
+                .into()),
+        )
+        .await;
+    }
     if action.op == "user.list" {
         return protocol::read(
             a,
@@ -324,11 +399,6 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
         id: action.id.clone(),
     };
     let (permission, lookup, plan) = match action.op {
-        "application.list" => (
-            "APPLICATION_READ",
-            None,
-            Read::page(APPLICATIONS, vec![], |row| Ok(application_view(row))),
-        ),
         "application.get" => (
             "APPLICATION_READ",
             Some(application()),
@@ -360,13 +430,30 @@ pub async fn route(a: &Auth, path: &str, method: Method, body: Value) -> Result<
     let action = action(path, method)?;
     if let Some(schema) = action.schema {
         shape(schema, &body)?;
+        if body.get("reason").is_some() {
+            ensure(
+                !text(&body, "reason").trim().is_empty(),
+                400,
+                "INVALID_REQUEST",
+            )?;
+        }
     }
-    let q = form(&a.query()?)?;
+    let q = a.query_values()?;
     fields(
-        &q,
+        q,
         &[],
         match action.op {
-            "user.list" => &["limit", "cursor", "status", "q"],
+            "user.list" => &[
+                "limit",
+                "cursor",
+                "status",
+                "q",
+                "hasPermission",
+                "capability",
+            ],
+            "application.list" => &["limit", "cursor", "q", "status"],
+            "user.get" => &["include"],
+            "environment.list" => &[],
             op if op.ends_with(".list") => &["limit", "cursor"],
             _ => &[],
         },
@@ -375,49 +462,50 @@ pub async fn route(a: &Auth, path: &str, method: Method, body: Value) -> Result<
         return read(a, &action).await;
     }
     let runner = protocol::MutationRunner::new(a)?;
-    let (service, receipt, _) = runner.load(action.op, &action.path, false, vec![]).await?;
-    let ctx = service.administration_context(&action).await?;
-    if let Some(result) =
-        protocol::MutationRunner::replay_data(&receipt, &body)?.map(|mut data| data["data"].take())
-    {
-        let mut guards = protocol::base(&service)?;
-        guards.extend(ctx.guards);
-        a.s.batch(guards, "VERSION_CONFLICT").await?;
-        return Ok(result);
+    let (snap, mut ctx) = write_snapshot(a, &runner, &action, &body).await?;
+    if let Some(mut reply) = protocol::MutationRunner::replay_data(&snap.receipt, &body)? {
+        return Ok(reply["data"].take());
     }
-    runner
+    let service = &snap.service;
+    let duplicate = match action.op {
+        "client.create" => "ALREADY_EXISTS",
+        "user.email" => "IDENTITY_IN_USE",
+        _ => "VERSION_CONFLICT",
+    };
+    let rechecking = std::cell::Cell::new(false);
+    let result = runner
         .run(
             async {
                 let change = service.administration_change(&action, &ctx, &body).await?;
-                let management_event = audit(&service, &action, &ctx, &body, &change.result)?;
-                let mut writes = protocol::base(&service)?;
-                writes.extend(ctx.guards);
+                let event = audit(service, &action, &ctx, &body, &change.result)?;
+                let mut writes = protocol::base(service)?;
+                writes.append(&mut ctx.guards);
+                writes.push(platform_write::charge(service, "platform:write")?);
                 writes.extend(change.writes);
                 let receipt =
-                    protocol::receipt(&service, &action, &body, &runner.key, &change.result)?;
+                    protocol::receipt(service, &action, &body, &runner.key, &change.result)?;
                 Ok(protocol::PreparedMutation {
                     result: change.result,
                     writes,
-                    audit: management_event,
+                    audit: event,
                     receipt,
                 })
             },
             async || {
-                let (s, c) = login_sessions::active(a).await?;
-                let service = Service { a, s, c };
-                let ctx = service.administration_context(&action).await?;
-                if let Some(result) =
-                    protocol::replay(&service, &action, &body, &runner.key).await?
-                {
-                    let mut guards = protocol::base(&service)?;
-                    guards.extend(ctx.guards);
-                    a.s.batch(guards, "VERSION_CONFLICT").await?;
-                    Ok(Some(result))
-                } else {
-                    Ok(None)
-                }
+                rechecking.set(true);
+                let (current, _) = write_snapshot(a, &runner, &action, &body).await?;
+                Ok(
+                    protocol::MutationRunner::replay_data(&current.receipt, &body)?
+                        .map(|mut result| result["data"].take()),
+                )
             },
-            "VERSION_CONFLICT",
+            duplicate,
         )
-        .await
+        .await;
+    match result {
+        Err(e) if e.code == "FORBIDDEN" && !rechecking.get() => {
+            Err(snap.denial(&action, &body, e).await)
+        }
+        result => result,
+    }
 }
