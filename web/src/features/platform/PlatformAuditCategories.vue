@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { platformAuditContext } from "./use-platform-audit.ts";
 
-const { allEvents, categories, category, resultFilter } = platformAuditContext.use();
+const { allEvents, categories, category } = platformAuditContext.use();
 </script>
 <template>
-  <aside class="pa-rail" aria-label="审计日志分类筛选">
-    <div class="pa-rail-head">
-      <div class="pa-rail-title-wrap">
+  <aside class="pa-rail pm-rail" aria-label="审计日志分类筛选">
+    <div class="pa-rail-head pm-rail-head">
+      <div class="pa-rail-title-wrap pm-rail-title-wrap">
         <h1>审计日志</h1>
-        <span class="pa-pill-count pa-num">{{ allEvents.length }}</span>
+        <span class="pa-pill-count pa-num pm-rail-count pm-num">本页 {{ allEvents.length }} 条</span>
       </div>
     </div>
 
-    <div class="pa-rail-section-label">事件分类</div>
+    <div class="pa-rail-section-label pm-rail-section-label">事件分类</div>
     <div class="pa-rail-list">
       <button
         v-for="cat in categories"
@@ -42,40 +42,12 @@ const { allEvents, categories, category, resultFilter } = platformAuditContext.u
               <path d="M2 10h20" />
             </template>
           </svg>
-          <span class="pa-truncate">{{ cat.label }}</span>
+          <span class="pa-truncate pm-truncate">{{ cat.label }}</span>
         </span>
       </button>
     </div>
 
-    <div class="pa-rail-section-label pa-section-spaced">执行结果</div>
-    <div class="pa-filter-pills" role="group" aria-label="按执行结果筛选">
-      <button
-        type="button"
-        class="pa-filter-pill"
-        :class="{ 'is-active': resultFilter === 'ALL' }"
-        @click="resultFilter = 'ALL'"
-      >
-        全部
-      </button>
-      <button
-        type="button"
-        class="pa-filter-pill"
-        :class="{ 'is-active': resultFilter === 'SUCCEEDED' }"
-        @click="resultFilter = 'SUCCEEDED'"
-      >
-        成功
-      </button>
-      <button
-        type="button"
-        class="pa-filter-pill"
-        :class="{ 'is-active': resultFilter === 'DENIED' }"
-        @click="resultFilter = 'DENIED'"
-      >
-        已拒绝
-      </button>
-    </div>
-
-    <div class="pa-rail-note">
+    <div class="pa-rail-note pm-rail-note">
       <strong>只读合规追踪</strong>
       平台操作产生审计记录，有权限的管理员可以查看。
     </div>

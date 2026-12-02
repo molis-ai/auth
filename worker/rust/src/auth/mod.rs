@@ -7,6 +7,7 @@ pub(crate) mod login_commands;
 pub(crate) mod login_sessions;
 pub(crate) mod management_access;
 pub(crate) mod management_handoff;
+mod management_mutation;
 pub(crate) mod registration;
 pub(crate) mod sensitive_transactions;
 pub(crate) mod sync_read_proof;

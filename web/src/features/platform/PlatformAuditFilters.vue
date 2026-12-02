@@ -19,28 +19,28 @@ const { resultFilter, query } = platformAuditContext.use();
         placeholder="搜索操作类型、操作原因或相关 ID…"
       />
     </div>
-    <div class="pa-filter-pills">
+    <div class="pa-filter-pills pm-filter-pills" role="group" aria-label="按执行结果筛选">
       <button
         type="button"
-        class="pa-filter-pill"
+        class="pa-filter-pill pm-filter-pill"
         :class="{ 'is-active': resultFilter === 'ALL' }"
-        @click="resultFilter = 'ALL'"
+        :aria-pressed="resultFilter === 'ALL'" @click="resultFilter = 'ALL'"
       >
         全部结果
       </button>
       <button
         type="button"
-        class="pa-filter-pill"
+        class="pa-filter-pill pm-filter-pill"
         :class="{ 'is-active': resultFilter === 'SUCCEEDED' }"
-        @click="resultFilter = 'SUCCEEDED'"
+        :aria-pressed="resultFilter === 'SUCCEEDED'" @click="resultFilter = 'SUCCEEDED'"
       >
         仅成功
       </button>
       <button
         type="button"
-        class="pa-filter-pill"
+        class="pa-filter-pill pm-filter-pill"
         :class="{ 'is-active': resultFilter === 'DENIED' }"
-        @click="resultFilter = 'DENIED'"
+        :aria-pressed="resultFilter === 'DENIED'" @click="resultFilter = 'DENIED'"
       >
         仅拒绝
       </button>

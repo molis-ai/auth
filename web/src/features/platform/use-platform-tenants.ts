@@ -1,15 +1,12 @@
+import { usePlatformTask } from "./use-platform-task.ts";
+import { formatAuditTimestamp, formatRelativeAuditTime } from "../../shared/format/date.ts";
+import { copyToClipboard } from "../../shared/format/clipboard.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AuthError } from "../../shared/api/account-client.ts";
-import { cursorCollection } from "../../shared/api/cursor-collection.ts";
-import { accountErrorMessage } from "../../shared/api/errors.ts";
+import { cursorCollection, cursorPagination } from "../../shared/api/cursor-collection.ts";
 import {
   auditActorLabel,
   auditOperationMeta,
-  copyToClipboard,
-  formatAuditTimestamp,
-  formatRelativeAuditTime,
-  platformAuditPath,
   type AuditEvent,
 } from "./platform-audit.ts";
 import { platformTenantPath as teamPath, tenantOwner, type PlatformTenant, type PlatformTenantMember } from "./platform-tenants.ts";
@@ -30,7 +27,7 @@ export type Events = {
 type Emit = EmitFor<Events>;
 
 export function usePlatformTenants(props: Props, emit: Emit) {
-  const { client, submitWrite } = useAccountContext();
+  const { client } = useAccountContext();
 
   const canCreate = computed(() => props.capabilities.includes("TENANT_CREATE"));
   const canSetStatus = computed(() => props.capabilities.includes("TENANT_STATUS"));
@@ -42,15 +39,17 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   const nextCursor = tenantCollection.nextCursor;
   const loadingMore = computed(() => tenantCollection.loading.value && tenants.value.length > 0);
 
-  const memberCollection = cursorCollection<PlatformTenantMember>(client);
+  const memberCollection = cursorPagination<PlatformTenantMember>(client);
   const members = memberCollection.items;
-  const membersLoading = memberCollection.loading;
-  const memberCursor = memberCollection.nextCursor;
+  const scopeLoading = ref(false);
+  const scopeFailed = ref(false);
+  const membersLoading = computed(() => scopeLoading.value || memberCollection.loading.value);
+  const auditsLoading = computed(() => hasAuditRead.value && scopeLoading.value);
   const detail = ref<PlatformTenant>();
   const detailRequested = ref(Boolean(props.initialTenantId));
-  const directoryLoading = tenantCollection.loading;
+  const initialLoading = ref(true);
+  const directoryLoading = computed(() => initialLoading.value || tenantCollection.loading.value);
 
-  let detailGeneration = 0;
   let scopeRead: AbortController | undefined;
   let scopeRequest = Promise.resolve();
   const auditEvents = ref<AuditEvent[]>([]);
@@ -58,65 +57,31 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   const search = ref("");
   const { applied: appliedSearch, reset: resetSearch } = useDebouncedSearch(search);
   const statusFilter = ref<"ALL" | "ACTIVE" | "DISABLED">("ALL");
-  const busy = ref(false);
   const message = ref("");
   const activeAuditEvent = ref<AuditEvent | null>(null);
 
   const dialogs = ref<InstanceType<typeof PlatformTenantDialogs>>();
-  let active = true;
+  const { active, reportError, run, busy } = usePlatformTask(error => emit("expired", error), message);
 
   const hasFilters = computed(() => statusFilter.value !== "ALL" || Boolean(appliedSearch.value));
   const selectedTenant = computed(() =>
-    tenants.value.find(team => team.tenantId === selectedTenantId.value)
-      ?? (detail.value?.tenantId === selectedTenantId.value ? detail.value : undefined)
+    (detail.value?.tenantId === selectedTenantId.value ? detail.value : undefined)
+      ?? tenants.value.find(team => team.tenantId === selectedTenantId.value)
       ?? (detailRequested.value ? null : tenants.value[0] ?? null),
   );
   const selectedOwner = computed(() => selectedTenant.value ? tenantOwner(selectedTenant.value) : null);
   const relatedAudits = auditEvents;
   const latestRelatedAudit = computed(() => relatedAudits.value[0] ?? null);
-  let detailRead: AbortController | undefined;
-  async function loadDetail(tenantId: string) {
-    detailRead?.abort();
-    const request = new AbortController();
-    detailRead = request;
-    const generation = ++detailGeneration;
-    const team = await client.request<PlatformTenant>(teamPath(tenantId), undefined, "GET", undefined, request.signal);
-    if (active && generation === detailGeneration && selectedTenantId.value === tenantId) detail.value = team;
-  }
-
   watch(() => props.initialTenantId, tenantId => {
     if (!tenantId) return;
     detailRequested.value = true;
     selectedTenantId.value = tenantId;
-    detail.value = undefined;
-    if (!tenants.value.some(team => team.tenantId === tenantId)) {
-      void loadDetail(tenantId).catch(reportError);
-    }
   });
-
-  async function run(task: () => Promise<void>) {
-    if (busy.value) return;
-    busy.value = true;
-    message.value = "";
-    try {
-      await task();
-    } catch (error) {
-      if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-      message.value = accountErrorMessage(error);
-      emit("expired", error);
-    } finally {
-      if (active) busy.value = false;
-    }
-  }
-
-  function reportError(error: unknown) {
-    if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-    message.value = accountErrorMessage(error);
-    emit("expired", error);
-  }
 
   async function loadScope(tenantId: string | undefined, keepMembers = false) {
     scopeRead?.abort();
+    scopeFailed.value = false;
+    scopeLoading.value = Boolean(tenantId);
     if (!keepMembers) {
       auditEvents.value = [];
       memberCollection.clear();
@@ -124,17 +89,38 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     if (!tenantId) return;
     const request = new AbortController();
     scopeRead = request;
-    const requests: Promise<unknown>[] = [memberCollection.first(`${teamPath(tenantId)}/members`)];
-    if (hasAuditRead.value) {
-      requests.push(client.request<{ items: AuditEvent[] }>(
-        platformAuditPath({ tenantId, limit: 10 }), undefined, "GET", undefined, request.signal,
-      ).then(page => {
-        if (!request.signal.aborted) auditEvents.value = page.items;
-      }));
+    const path = teamPath(tenantId);
+    const resource = path + "?" + new URLSearchParams({ include: hasAuditRead.value ? "members,recentAudit" : "members" });
+    type Detail = PlatformTenant & { members: {items: PlatformTenantMember[]; nextCursor: string | null}; recentAudit?: AuditEvent[] };
+    let seeded = false;
+    function apply(team: Detail) {
+      detail.value = team;
+      tenantCollection.replace(t => t.tenantId === tenantId, team);
+      if (!seeded || (memberCollection.page.value === 1 && memberCollection.size.value === 10 && !memberCollection.loading.value)) {
+        void memberCollection.first(path + "/members", 10, { initialPage: team.members });
+        seeded = true;
+      }
+      auditEvents.value = team.recentAudit ?? [];
     }
-    const outcomes = await Promise.allSettled(requests);
-    if (!request.signal.aborted) {
-      for (const outcome of outcomes) if (outcome.status === "rejected") reportError(outcome.reason);
+    try {
+      const cached = client.peekRead<Detail>(resource);
+      if (cached) {
+        apply(cached);
+        scopeLoading.value = false;
+        client.invalidateReads(resource);
+      }
+      const team = await client.request<Detail>(resource, undefined, "GET", undefined, request.signal);
+      if (!request.signal.aborted) apply(team);
+    } catch (error) {
+      if (!request.signal.aborted) {
+        scopeFailed.value = true;
+        detailRequested.value = false;
+        auditEvents.value = [];
+        memberCollection.clear();
+        reportError(error);
+      }
+    } finally {
+      if (scopeRead === request) scopeLoading.value = false;
     }
   }
 
@@ -143,22 +129,18 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
     if (appliedSearch.value) params.set("q", appliedSearch.value);
     const path = params.size ? `/platform/tenants?${params}` : "/platform/tenants";
-    const loaded = await tenantCollection.first(path, 30);
-    if (loaded && showFeedback && active) {
-      if (detailRequested.value && selectedTenantId.value && !tenants.value.some(team => team.tenantId === selectedTenantId.value)) {
-        await loadDetail(selectedTenantId.value);
-      }
-      const tenantId = selectedTenant.value?.tenantId;
-      await loadScope(tenantId, true);
-      emit("notify", "已同步最新平台团队列表");
-    }
+    const tenantId = selectedTenantId.value || selectedTenant.value?.tenantId;
+    const [loaded] = await Promise.all([
+      tenantCollection.first(path, 30, { revalidate: true }),
+      showFeedback && tenantId ? loadScope(tenantId, true) : Promise.resolve(),
+    ]);
+    if (loaded && showFeedback && active() && !scopeFailed.value) emit("notify", "已同步最新平台团队列表");
   }
 
   function applyCommitted(team: PlatformTenant) {
     const previous = selectedTenant.value;
     const matchesId = (row: PlatformTenant) => row.tenantId === team.tenantId;
     const updated = { ...(previous && matchesId(previous) ? previous : undefined), ...team };
-    detailGeneration++;
     selectedTenantId.value = team.tenantId;
     detailRequested.value = true;
     detail.value = updated;
@@ -170,25 +152,14 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     if (previous?.tenantId === team.tenantId) scopeRequest = loadScope(team.tenantId, true);
   }
 
-  async function refreshCommitted(team: PlatformTenant, created: boolean) {
+  async function refreshCommitted(_team: PlatformTenant, created: boolean) {
     await nextTick();
-    if (!active) return;
+    if (!active()) return;
     if (created || hasFilters.value) await load();
-    // Exact idempotent responses recorded before the new projection can still
-    // be replayed. Refresh their missing metadata using the ordinary detail read.
-    if (team.memberCount === undefined && selectedTenantId.value === team.tenantId) {
-      await loadDetail(team.tenantId);
-      const snapshot = detail.value;
-      if (snapshot?.tenantId === team.tenantId) {
-        tenantCollection.replace(row => row.tenantId === team.tenantId, snapshot);
-      }
-    }
     await scopeRequest;
   }
 
   function selectTenant(tenantId: string) {
-    detailRead?.abort();
-    detailGeneration++;
     detail.value = undefined;
     detailRequested.value = false;
     selectedTenantId.value = tenantId;
@@ -215,24 +186,23 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     scopeRequest = loadScope(tenantId);
   }, { immediate: true });
   onMounted(() => {
-    void run(async () => {
-      try {
-        const id = selectedTenantId.value;
-        await Promise.all([load(), id ? loadDetail(id) : Promise.resolve()]);
-      } catch (error) {
-        if (!selectedTenant.value) detailRequested.value = false;
-        throw error;
-      }
-    });
+    void load().catch(reportError).finally(() => { initialLoading.value = false; });
   });
   onBeforeUnmount(() => {
-    active = false;
-    detailRead?.abort();
     scopeRead?.abort();
     tenantCollection.clear();
     memberCollection.clear();
   });
-  return { client, submitWrite, canCreate, canSetStatus, hasUserRead, hasAuditRead, tenantCollection, tenants, nextCursor, loadingMore, members, membersLoading, memberCursor, memberCollection, detailRequested, directoryLoading, busy, message, relatedAudits, latestRelatedAudit, activeAuditEvent, selectedTenant, selectedOwner, search, statusFilter, dialogs, hasFilters, tenantOwner, selectTenant, resetFilters, reportError, run, load, copyField, formatAuditTimestamp, formatRelativeAuditTime, auditOperationMeta, auditActorLabel, applyCommitted, refreshCommitted, emit };
+  const preloadDialogs = () => import("./PlatformTenantDialogs.vue").catch(() => undefined);
+  return {
+    scopeFailed, auditsLoading, preloadDialogs, canCreate, canSetStatus, hasUserRead, hasAuditRead,
+    tenantCollection, tenants, nextCursor, loadingMore, members, membersLoading, memberCollection,
+    detailRequested, directoryLoading, busy, message, relatedAudits, latestRelatedAudit,
+    activeAuditEvent, selectedTenant, selectedOwner, search, statusFilter, dialogs, hasFilters,
+    tenantOwner, selectTenant, resetFilters, reportError, run, load, copyField,
+    formatAuditTimestamp, formatRelativeAuditTime, auditOperationMeta, auditActorLabel,
+    applyCommitted, refreshCommitted, emit,
+  };
 }
 
 export const platformTenantsContext = createRequiredContext<ReturnType<typeof usePlatformTenants>>("PlatformTenants");

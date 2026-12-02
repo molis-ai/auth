@@ -1,4 +1,4 @@
-import { ReadOnlyCache } from "./read-only-cache.ts";
+import type { ReadOnlyCache } from "./read-only-cache.ts";
 import { reportApiIssue, reportCache } from "../telemetry.ts";
 
 /** Same-origin account client. Central credentials and proofs belong to the same-origin Host/BFF. */
@@ -40,7 +40,9 @@ export class AccountClient {
   private closed = false;
   private csrf = "";
   private generation = 0;
-  private readonly readCache = new ReadOnlyCache();
+  private readCache?: ReadOnlyCache;
+  private cacheModule?: Promise<void>;
+  private cacheScope = "";
   private readonly pending = new Set<AbortController>();
   private bootstrap?: Promise<AccountView>;
   private signout?: Promise<unknown>;
@@ -68,6 +70,7 @@ export class AccountClient {
     )
       throw new AuthError("INVALID_CONFIGURATION");
     this.transport = options.fetch ?? globalThis.fetch.bind(globalThis);
+    if (globalThis.location?.pathname === "/console") void this.prepareCache();
   }
   session(): Promise<AccountView> {
     if (!this.csrf && !this.signout) return this.bootstrapSession();
@@ -100,29 +103,46 @@ export class AccountClient {
       if (signout) await signout;
       this.checkGeneration(generation);
       if (method !== "GET" && !this.csrf) await this.bootstrapSession();
-      const cached = method === "GET" && body === undefined && !key ? this.readCache.read(path) : undefined;
+      if (method === "GET" && this.cacheScope && !this.readCache) {
+        await this.prepareCache();
+        this.checkGeneration(generation);
+      }
+      const cache = this.readCache;
+      const cached = method === "GET" && body === undefined && !key ? cache?.read(path) : undefined;
       if (cached) reportCache(path, cached.hit);
       if (cached?.hit) return cached.value as T;
       const fetch = (requestSignal: AbortSignal) => this.send<T>(path, body, method, generation, requestSignal, key);
-      return cached ? this.readCache.load(path, signal, fetch) : fetch(signal);
+      return cached && cache ? cache.load(path, signal, fetch) : fetch(signal);
     }, signal);
   }
 
   peekRead<T>(path: string): T | undefined {
-    const cached = this.readCache.read(path);
+    const cached = this.readCache?.read(path);
     return cached?.hit ? cached.value as T : undefined;
   }
 
   hasCachedRead(path: string): boolean {
-    return this.readCache.read(path)?.hit === true;
+    return this.readCache?.read(path)?.hit === true;
   }
 
   invalidateReads(prefix = ""): void {
-    this.readCache.invalidate(prefix);
+    this.readCache?.invalidate(prefix);
+  }
+
+  private prepareCache(): Promise<void> {
+    this.cacheModule ??= import("./read-only-cache.ts").then(({ ReadOnlyCache }) => {
+      if (this.closed) return;
+      this.readCache = new ReadOnlyCache();
+      this.readCache.setScope(this.cacheScope);
+    }).catch(() => { this.cacheModule = undefined; });
+    return this.cacheModule;
   }
 
   private accountScope(view: AccountView | undefined): void {
-    this.readCache.setScope(view?.state === "AUTHENTICATED" ? view.user?.userId : undefined);
+    this.cacheScope = view?.state === "AUTHENTICATED" && view.user
+      ? JSON.stringify([view.user.userId, [...(view.capabilities ?? [])].sort()]) : "";
+    this.readCache?.setScope(this.cacheScope);
+    if (this.cacheScope && !this.readCache) void this.prepareCache();
   }
 
   private bootstrapSession(): Promise<AccountView> {
@@ -146,7 +166,7 @@ export class AccountClient {
     const previous = [...this.pending];
     this.generation++;
     this.bootstrap = undefined;
-    this.readCache.setScope();
+    this.accountScope(undefined);
     // Logout fences in-flight responses and reaches the server without waiting for old work.
     const result = this.track(async (generation, signal) => {
       if (!this.csrf) await this.bootstrapSession();
@@ -178,7 +198,7 @@ export class AccountClient {
   }
   close(): void {
     this.closed = true;
-    this.readCache.setScope();
+    this.accountScope(undefined);
     this.generation++;
     for (const controller of this.pending) controller.abort(CANCEL);
   }
@@ -266,24 +286,19 @@ export class AccountClient {
       // Another response may already have supplied a newer token.
       if (path !== LOGIN_CAPABILITIES_PATH && csrf && this.csrf === sentCsrf) this.csrf = csrf;
       if (!response.ok) {
-        if (response.status === 401) this.readCache.setScope();
+        if (response.status === 401) this.accountScope(undefined);
         const code = /^[A-Z][A-Z0-9_]{1,63}$/.test(reply?.error?.code ?? "")
           ? reply.error.code : "AUTH_UNAVAILABLE";
         const requestId = typeof reply?.requestId === "string" ? reply.requestId : "";
+        if (path.startsWith("/platform/") && method !== "GET" && response.status === 403)
+          this.readCache?.invalidate("/platform/audit-events");
         throw new AuthError(code, response.status, requestId);
       }
       if (!reply || !Object.hasOwn(reply, "data"))
         throw new AuthError("INVALID_RESPONSE");
       if (path === "/session") this.accountScope(reply.data);
       if (path.startsWith("/auth/login/")) this.accountScope(reply.data?.account);
-      if (method !== "GET") {
-        if (path.startsWith("/platform/role-policies/")) this.readCache.invalidate("/role-policies");
-        else if (path.startsWith("/billing/")) this.readCache.invalidate("/billing/");
-        else {
-          for (const prefix of ["/tenants", "/tenant-creation-policy", "/login-methods"])
-            this.readCache.invalidate(prefix);
-        }
-      }
+      if (method !== "GET") this.readCache?.afterWrite(path);
       return reply.data as T;
     } catch (error) {
       this.checkGeneration(generation);

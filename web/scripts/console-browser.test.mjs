@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
-import policy from "../../contracts/unified-account/policy.json" with { type: "json" };
+import schemas from "../../contracts/unified-account/schemas.json" with { type: "json" };
 import { bootstrapPlatform } from "../../worker/scripts/platform-bootstrap.mjs";
 import { measureConsoleRoutes, startConsoleBillingRuntime } from "./console-performance-matrix.mjs";
 import { assertStateHover, assertVisibleFocus, pressKey, tabTo } from "./console-interaction-checks.mjs";
@@ -810,11 +810,15 @@ try {
   );
   const firstApplication = await db.prepare("SELECT id FROM auth_application ORDER BY id LIMIT 1").first();
   const firstClientPath = '/platform/applications/' + firstApplication.id + '/clients';
-  await page.evaluate(`window.__authPerformance.holdNext.push(${JSON.stringify(firstClientPath)})`);
+  await page.evaluate(`window.__authPerformance.holdNext.push("/platform/applications", ${JSON.stringify(firstClientPath)})`);
   await click("应用管理");
   await page.wait(
     "document.querySelector('main h1')?.textContent==='应用管理'",
   );
+  await page.wait("Boolean(window.__authPerformance.gates['/platform/applications'] && document.querySelector('.applications-detail-inner .sk-root'))");
+  assert.equal(await page.evaluate("document.querySelectorAll('.sidebar-nav-group button:disabled').length"), 0);
+  assert.equal(await page.evaluate("window.__authPerformance.requests.filter(r => r.method === 'GET' && r.path === '/platform/applications').length"), 1);
+  await page.evaluate("window.__authPerformance.gates['/platform/applications']()");
   await page.wait(`Boolean(window.__authPerformance.gates[${JSON.stringify(firstClientPath)}] && document.querySelector('.app-settings-card .sk-clients-card .sk-table-head'))`);
   await page.viewport(1440, 900);
   await page.screenshot(join(evidence, "matrix-applications-1440-loading.png"));
@@ -865,7 +869,8 @@ try {
   await page.screenshot(join(evidence, "platform-client-create-390.png"));
   await page.viewport(1440, 900);
   await fillLabel("客户端 ID", "qa-auth-client", ".client-create-dialog[open]");
-  await fillLabel("环境 ID", "unified-local", ".client-create-dialog[open]");
+  await page.wait("Boolean(document.querySelector('.client-create-dialog[open] option[value=\"unified-local\"]'))");
+  await page.evaluate(`{const select=document.querySelector('.client-create-dialog[open] option[value="unified-local"]').parentElement;select.value="unified-local";select.dispatchEvent(new Event("change",{bubbles:true}));}`);
   await fillLabel("允许来源", "http://127.0.0.1:43999", ".client-create-dialog[open]");
   await fillLabel(
     "精确回调地址",
@@ -873,10 +878,13 @@ try {
     ".client-create-dialog[open]",
   );
   const applicationClientsPath = '/platform/applications/' + application.id + '/clients';
+  const clientCreateStart = await page.evaluate("window.__authPerformance.requests.length");
   await page.evaluate(`window.__authPerformance.failNext.push(${JSON.stringify(applicationClientsPath)})`);
   await click("登记");
   await page.wait("!document.querySelector('.client-create-dialog[open]') && document.querySelector('.app-rail-item[aria-current] .app-rail-sub')?.textContent.trim() === '1 个客户端'");
   await page.wait("document.querySelector('.app-head-meta')?.textContent.includes('1 个已登记客户端')");
+  assert.equal(await page.evaluate(`window.__authPerformance.requests.slice(${clientCreateStart}).filter(r => r.method === 'GET' && r.path === ${JSON.stringify(applicationClientsPath)}).length`), 0);
+  await page.click(".pc-refresh");
   await page.wait(`window.__authPerformance.requests.some(entry => entry.path === ${JSON.stringify(applicationClientsPath)} && entry.status === 503)`);
   assert.match(await page.evaluate("document.querySelector('.pc-list tbody').textContent"), /qa-auth-client/);
   console.log("PASS newly created client stays visible when the follow-up read fails");
@@ -941,7 +949,24 @@ try {
     ),
   );
   console.log("PASS AUTH-C-01 retired service credential controls are absent");
+  const firstUser = await db.prepare("SELECT id FROM auth_user ORDER BY id LIMIT 1").first();
+  const userDetail = "/platform/users/" + firstUser.id;
+  await page.evaluate(`window.__authPerformance.holdNext.push(${JSON.stringify(userDetail)})`);
   await click("用户与权限");
+  await page.wait(`!!window.__authPerformance.gates[${JSON.stringify(userDetail)}] && !!document.querySelector('.pu-cap-grid[aria-busy=true]')`);
+  assert.equal(await page.evaluate("document.querySelectorAll('.pu-user-item:disabled').length"), 0);
+  assert.equal(await page.evaluate("document.querySelector('.platform-users-page').textContent.includes('暂无平台用户')"), false);
+  await page.click(".pu-user-item:not([aria-current])");
+  await page.wait(`window.__authPerformance.requests.some(r => r.path === ${JSON.stringify(userDetail)} && r.aborted) && !!document.querySelector('.pu-cap-card button')`);
+  const cachedName = await page.evaluate("document.querySelector('.pu-user-name').textContent");
+  await click("应用管理");
+  await page.wait("!!document.querySelector('.apps-rail-list .app-rail-item')");
+  await page.evaluate("window.__authPerformance.holdNext.push('/platform/users')");
+  await click("用户与权限");
+  await page.wait("!!window.__authPerformance.gates['/platform/users'] && !!document.querySelector('.pu-user-name')");
+  assert.equal(await page.evaluate("document.querySelector('.pu-user-name').textContent"), cachedName);
+  await page.evaluate("window.__authPerformance.gates['/platform/users']()");
+  console.log("PASS user selection aborts a held detail and revisiting renders the cached directory during revalidation");
   await page.wait("Boolean(document.querySelector('.pu-search'))");
   await page.fill(".pu-search", "QA 目标用户");
   await page.wait(
@@ -981,13 +1006,12 @@ try {
       status,
     );
   }
-  assert.equal(await page.evaluate("document.querySelector('.pu-cap-section h3').textContent"), "平台级权限矩阵");
-  const expectedPlatformCapabilities = [...new Set(policy.permissions
-    .map(({ authority }) => authority)
-    .filter(authority => authority.startsWith("platform:"))
-    .map(authority => authority.slice("platform:".length)))];
+  assert.equal(await page.evaluate("document.querySelectorAll('.pu-cap-card strong').length"), 12);
+  assert.ok(await page.evaluate("[...document.querySelectorAll('.pu-cap-card strong')].every(node => !node.textContent.includes('|'))"));
+  assert.equal(await page.evaluate("document.querySelector('.pu-cap-section h3').textContent"), "平台管理权限");
+  const expectedPlatformCapabilities = schemas.$defs.PlatformCapability.enum;
   assert.deepEqual(
-    await page.evaluate("[...document.querySelectorAll('.pu-cap-card strong')].map(code => code.textContent.trim())"),
+    await page.evaluate("[...document.querySelectorAll('.pu-cap-card[data-capability]')].map(card => card.dataset.capability)"),
     expectedPlatformCapabilities,
   );
   const userReadCard = ".pu-cap-card:nth-child(" + (expectedPlatformCapabilities.indexOf("USER_READ") + 1) + ")";
@@ -1053,9 +1077,14 @@ try {
   await page.wait("document.querySelector('.pt-hero-head h2')?.textContent === 'QA 平台治理团队' && document.querySelector('[aria-labelledby=pt-member-heading]')?.textContent.includes('qa-admin-maintained@example.test')");
   const governanceReads = start => page.evaluate(`window.__authPerformance.requests.slice(${start}).filter(entry => entry.method === 'GET')`);
   const hasDetailRead = reads => reads.some(entry => /^\/platform\/tenants\/[^/]+$/.test(entry.path));
+  function assertAggregateRefresh(reads) {
+    const details = reads.filter(entry => /^\/platform\/tenants\/[^/]+$/.test(entry.path));
+    assert.deepEqual(details.map(entry => new URLSearchParams(entry.query).get("include")), ["members,recentAudit"]);
+    assert.ok(reads.every(entry => !entry.path.endsWith("/members") && entry.path !== "/platform/audit-events"));
+  }
   const teamFirstPage = (await governanceReads(teamListStart)).find(entry => entry.path === "/platform/tenants");
   assert.equal(new URLSearchParams(teamFirstPage.query).get("limit"), "30");
-  assert.equal(hasDetailRead(await governanceReads(creationStart)), false, "create uses the returned team detail");
+  assertAggregateRefresh(await governanceReads(creationStart));
   for (const [button, submit, reason, status] of [
     ["停用团队", "确认停用团队", "浏览器验收停用团队", "DISABLED"],
     ["恢复启用团队", "确认恢复启用", "浏览器验收恢复团队", "ACTIVE"],
@@ -1066,15 +1095,15 @@ try {
     await click(submit);
     await page.wait(`document.querySelector('.pt-mini-audit-row .pt-op-title')?.textContent === ${JSON.stringify(button)}`);
     const statusReads = await governanceReads(statusStart);
-    assert.equal(hasDetailRead(statusReads), false, button + " uses the returned team detail");
+    assertAggregateRefresh(statusReads);
     assert.equal(statusReads.some(entry => entry.path === "/platform/tenants"), false);
     assert.match(await page.evaluate("document.querySelector('.pt-hero-sub').textContent"), /QA 目标用户/);
     assert.match(await page.evaluate("document.querySelector('#pt-member-heading').textContent"), /1 人/);
     assert.ok(await page.evaluate("[...document.querySelectorAll('.pt-kv-key')].some(element => element.textContent === '更新时间')"));
     await page.click(".pt-mini-audit-row");
     await page.wait(`document.querySelector('.ad-drawer')?.textContent.includes(${JSON.stringify(reason)})`);
-    assert.ok(await page.evaluate(`[...document.querySelectorAll('.ad-diff-table tbody tr')].some(row => row.children[0].textContent === 'status' && row.children[2].textContent.includes(${JSON.stringify(status)}))`));
-    assert.ok(await page.evaluate("document.querySelector('.ad-drawer').textContent.includes('请求追踪 ID')"));
+    assert.ok(await page.evaluate(`[...document.querySelectorAll('.ad-diff-table tbody tr')].some(row => row.children[0].textContent === '状态' && row.children[2].textContent.includes(${JSON.stringify(status === 'ACTIVE' ? '正常' : '已停用')}))`));
+    assert.ok(await page.evaluate("document.querySelector('.ad-drawer').textContent.includes('请求编号')"));
     await page.click("button[aria-label='关闭审计详情']");
   }
   const auditStart = await page.evaluate("window.__authPerformance.requests.length");
@@ -1093,13 +1122,26 @@ try {
   await page.wait("document.querySelector('.ad-drawer .ad-actor-primary')?.textContent === 'QA 昵称'");
   await assertVisibleFocus(page, '.ad-close');
   await tabTo(page, '.ad-drawer summary');
+  assert.equal(await page.evaluate("document.querySelector('.ad-json')"), null);
+  await page.click(".ad-details summary");
+  await page.wait("Boolean(document.querySelector('.ad-json')?.textContent.includes('tenant.enable'))");
+  await page.click(".ad-details summary");
+  await page.wait("!document.querySelector('.ad-json')");
+
   assert.match(await page.evaluate("document.querySelector('.ad-drawer').textContent"), /QA 平台治理团队/);
-  // Let the pointer reach the real selected row behind the overlay for its paint assertion.
-  await page.evaluate("document.querySelector('.ad-backdrop').style.pointerEvents = 'none'");
-  await assertStateHover(page, '.pa-table tbody tr.is-selected');
-  await page.evaluate("document.querySelector('.ad-backdrop').style.removeProperty('pointer-events')");
+  assert.ok(await page.evaluate("document.querySelector('.ad-drawer').matches(':modal')"));
+  await pressKey(page, "Tab", 9);
+  await assertVisibleFocus(page, ".ad-close");
   await pressKey(page, "Escape", 27);
   await assertVisibleFocus(page, auditRow);
+  await page.evaluate("document.querySelector('.pa-table tbody tr').focus()");
+  await pressKey(page, " ", 32);
+  await page.wait("Boolean(document.querySelector('.ad-drawer:modal'))");
+  // Close the top layer briefly to exercise the selected row's hover paint.
+  await page.evaluate("document.querySelector('.ad-drawer').close()");
+  await assertStateHover(page, '.pa-table tbody tr.is-selected');
+  await page.evaluate("document.querySelector('.ad-drawer').showModal()");
+  await pressKey(page, "Escape", 27);
   console.log("PASS Layer 5 audit row, drawer close and summary keyboard focus, selection hover and focus restoration");
   const auditFirstReads = await governanceReads(auditStart);
   assert.equal(auditFirstReads.some(entry => ["/platform/users", "/platform/tenants"].includes(entry.path)), false);
@@ -1125,7 +1167,7 @@ try {
   await click("确认移交");
   await page.wait("document.querySelector('.pt-hero-sub')?.textContent.includes('QA 昵称') && document.querySelector('.pt-mini-audit-row .pt-op-title')?.textContent === '强制移交所有权'");
   const transferReads = await governanceReads(transferStart);
-  assert.equal(hasDetailRead(transferReads), false, "transfer uses the returned team detail");
+  assertAggregateRefresh(transferReads);
   assert.equal(transferReads.some(entry => entry.path === "/platform/tenants"), false);
   assert.match(await page.evaluate("document.querySelector('#pt-member-heading').textContent"), /2 人/);
   const governedTeam = await db.prepare("SELECT id FROM auth_tenant WHERE name='QA 平台治理团队'").first();
@@ -1244,7 +1286,16 @@ try {
       await browser.command("Target.disposeBrowserContext", { browserContextId });
     }
   }
-  if (process.env.AUTH_PERF_DENSITY === "1") {
+  const setTeamWriters = status => db.prepare("UPDATE auth_platform_permission SET status=?,revoked_at=?,version=version+1 WHERE user_id=? AND permission IN ('TENANT_CREATE','TENANT_STATUS')")
+    .bind(status, status === "ACTIVE" ? null : Date.now(), operator.id).run();
+  await setTeamWriters("REVOKED");
+  try {
+    await page.command("Page.navigate", {url: origin + "/console?page=platform-tenants"});
+    await page.wait("Boolean(document.querySelector('.pt-hero-head h2') && document.querySelector('.pt-member-email'))");
+    assert.equal(await page.evaluate("!!document.querySelector('.pt-dashed-btn') || performance.getEntriesByType('resource').some(e => e.name.includes('/PlatformTenantDialogs-'))"), false);
+  } finally { await setTeamWriters("ACTIVE"); }
+  console.log("PASS read-only team administrator skips management dialogs and their JS chunk");
+  if (process.env.AUTH_PERF_DENSITY === "1" || process.env.AUTH_PERF_MATRIX === "1") {
     const { checkConsoleDensity } = await import("./console-density-checks.mjs");
     await checkConsoleDensity({ page, db, origin, click, actor: operator.id, teamId: governedTeam.id, evidence });
   }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   auditOperationMeta,
   formatAuditTimestamp,
+  createAuditRowFormatter,
   formatDiffValue,
   formatRelativeAuditTime,
   platformAuditPath,
@@ -70,4 +71,14 @@ test("team owner details use the team projection without a platform user directo
     ...team, ownerDisplayName: "成员甲", ownerEmail: "owner@example.test",
   }), { primary: "成员甲", secondary: "owner@example.test", resolved: true });
   assert.deepEqual(tenantOwner(team), { primary: "owner", secondary: "未绑定邮箱", resolved: false });
+});
+
+test("formatting reuses a row only for the same immutable audit event", () => {
+  const format = createAuditRowFormatter();
+  const event = { auditEventId:"a", occurredAt:"2020-01-01T12:00:00Z", operation:"permission.set", actorUserId:"u", target:{kind:"USER", id:"u"}, tenantId:null, changes:null, result:"DENIED" } as const;
+  const first = format(event);
+  assert.equal(format(event), first);
+  assert.notEqual(format({...event}), first);
+  assert.equal(first.targetTone,"user");
+  assert.equal(first.actorLabel,"u");
 });

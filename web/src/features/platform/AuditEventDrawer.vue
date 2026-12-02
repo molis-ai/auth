@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { formatAuditTimestamp } from "../../shared/format/date.ts";
+import { copyToClipboard } from "../../shared/format/clipboard.ts";
+import "./platform-primitives.css";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   auditActorLabel,
   auditOperationMeta,
-  copyToClipboard,
-  formatAuditTimestamp,
-  formatDiffValue,
+  auditFieldLabel,
+  auditValueLabel,
   targetKindLabel,
   targetKindTone,
   type AuditEvent,
@@ -26,7 +28,13 @@ const operationInfo = computed(() =>
   props.event ? auditOperationMeta(props.event.operation) : null,
 );
 const isSucceeded = computed(() => props.event?.result === "SUCCEEDED");
-const rawJson = computed(() => (props.event ? JSON.stringify(props.event, null, 2) : ""));
+const expanded = ref(false);
+const rawJson = computed(() => expanded.value && props.event ? JSON.stringify(props.event, null, 2) : "");
+const changes = computed(() => (props.event?.changes ?? []).map(change => ({
+  field: auditFieldLabel(change.field),
+  beforeText: auditValueLabel(change.field, change.before),
+  afterText: auditValueLabel(change.field, change.after),
+})));
 
 async function copyId(value: string, label: string) {
   const ok = await copyToClipboard(value);
@@ -34,40 +42,49 @@ async function copyId(value: string, label: string) {
 }
 
 const closeButton = ref<HTMLButtonElement>();
-let previousFocus: HTMLElement | null = null;
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" && props.event) emit("close");
+function closeOutside(event: MouseEvent) {
+  if (event.target !== dialog.value || !dialog.value) return;
+  const rect = dialog.value.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) emit("close");
 }
-
+function trapTab(event: KeyboardEvent) {
+  const stops = dialog.value?.querySelectorAll<HTMLElement>("button:enabled,summary");
+  if (!stops?.length) return;
+  const first = stops[0]!;
+  const last = stops[stops.length - 1]!;
+  const destination = event.shiftKey ? last : first;
+  if (document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    destination.focus();
+  }
+}
+const dialog = ref<HTMLDialogElement>();
+let previousFocus: HTMLElement | null = null;
 onMounted(async () => {
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  window.addEventListener("keydown", handleKeydown);
   await nextTick();
+  dialog.value?.showModal();
   closeButton.value?.focus();
 });
 onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleKeydown);
+  dialog.value?.close();
   if (previousFocus?.isConnected) previousFocus.focus();
 });
 </script>
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="event && operationInfo"
-      class="ad-backdrop"
-      @click.self="emit('close')"
-    >
-      <aside class="ad-drawer" role="dialog" aria-modal="true" aria-labelledby="ad-drawer-title">
+    <dialog ref="dialog" v-if="event && operationInfo" class="ad-drawer"
+      aria-labelledby="ad-drawer-title" @keydown.tab="trapTab" @cancel.prevent="emit('close')" @click="closeOutside">
         <header class="ad-head">
           <div class="ad-head-copy">
             <div class="ad-head-row">
               <h3 id="ad-drawer-title">{{ operationInfo.label }}</h3>
-              <span class="ad-pill" :class="isSucceeded ? 'is-success' : 'is-danger'">
-                {{ event.result }} · {{ isSucceeded ? "执行成功" : "已拒绝" }}
+              <span class="ad-pill pm-pill" :class="isSucceeded ? 'is-success' : 'is-danger'">
+                {{ isSucceeded ? "执行成功" : "已拒绝" }}
               </span>
             </div>
-            <p class="ad-mono ad-op-code">{{ event.operation }}</p>
+
           </div>
           <button type="button" class="ad-close" aria-label="关闭审计详情" ref="closeButton" @click="emit('close')">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -78,7 +95,7 @@ onBeforeUnmount(() => {
 
         <div class="ad-body">
           <section class="ad-section">
-            <h4 class="ad-section-title">事件元数据</h4>
+            <h4 class="ad-section-title">操作信息</h4>
             <div class="ad-meta-grid">
               <div class="ad-meta-box is-full">
                 <div class="ad-meta-label">审计记录 ID</div>
@@ -94,20 +111,20 @@ onBeforeUnmount(() => {
               </div>
 
               <div v-if="event.requestId" class="ad-meta-box is-full">
-                <div class="ad-meta-label">请求追踪 ID</div>
+                <div class="ad-meta-label">请求编号</div>
                 <div class="ad-meta-row">
                   <span class="ad-mono ad-meta-ink">{{ event.requestId }}</span>
-                  <button type="button" class="ad-link-btn" @click="copyId(event.requestId, '请求追踪 ID')">复制</button>
+                  <button type="button" class="ad-link-btn" @click="copyId(event.requestId, '请求编号')">复制</button>
                 </div>
               </div>
 
               <div class="ad-meta-box">
-                <div class="ad-meta-label">发生时间 (occurredAt)</div>
+                <div class="ad-meta-label">发生时间</div>
                 <div class="ad-meta-val ad-num">{{ formatAuditTimestamp(event.occurredAt) }}</div>
               </div>
 
               <div class="ad-meta-box">
-                <div class="ad-meta-label">操作人 (actorUserId)</div>
+                <div class="ad-meta-label">操作人</div>
                 <div class="ad-meta-val">
                   <div class="ad-actor-primary">{{ auditActorLabel(event) }}</div>
                   <div v-if="event.actorDisplayName" class="ad-mono">{{ event.actorUserId }}</div>
@@ -115,7 +132,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="ad-meta-box">
-                <div class="ad-meta-label">目标类型 (target.kind)</div>
+                <div class="ad-meta-label">目标类型</div>
                 <div class="ad-meta-val">
                   <span class="ad-kind-tag" :class="'is-' + targetKindTone(event.target.kind)">
                     {{ targetKindLabel(event.target.kind) }}
@@ -124,7 +141,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="ad-meta-box">
-                <div class="ad-meta-label">目标 ID (target.id)</div>
+                <div class="ad-meta-label">目标 ID</div>
                 <div class="ad-meta-val ad-mono ad-meta-ink">{{ event.target.id }}</div>
               </div>
 
@@ -145,34 +162,34 @@ onBeforeUnmount(() => {
                       前往该团队 →
                     </button>
                   </template>
-                  <span v-else class="ad-muted-empty">平台级事件（无特定团队归属）</span>
+                  <span v-else class="ad-muted-empty">与团队无关</span>
                 </div>
               </div>
             </div>
           </section>
 
           <section class="ad-section">
-            <h4 class="ad-section-title">字段变更明细 (changes)</h4>
-            <table v-if="event.changes && event.changes.length" class="ad-diff-table">
+            <h4 class="ad-section-title">变更明细</h4>
+            <table v-if="changes.length" class="ad-diff-table">
               <thead>
                 <tr>
-                  <th style="width: 28%;">字段 (field)</th>
-                  <th style="width: 36%;">变更前 (before)</th>
-                  <th style="width: 36%;">变更后 (after)</th>
+                  <th style="width: 28%;">字段</th>
+                  <th style="width: 36%;">变更前</th>
+                  <th style="width: 36%;">变更后</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(change, idx) in event.changes" :key="change.field + '-' + idx">
+                <tr v-for="(change, idx) in changes" :key="change.field + '-' + idx">
                   <td class="ad-mono ad-diff-field">{{ change.field }}</td>
                   <td>
-                    <span v-if="formatDiffValue(change.before) !== null" class="ad-diff-before">
-                      {{ formatDiffValue(change.before) }}
+                    <span v-if="change.beforeText !== null" class="ad-diff-before">
+                      {{ change.beforeText }}
                     </span>
                     <span v-else class="ad-diff-null">— (空)</span>
                   </td>
                   <td>
-                    <span v-if="formatDiffValue(change.after) !== null" class="ad-diff-after">
-                      {{ formatDiffValue(change.after) }}
+                    <span v-if="change.afterText !== null" class="ad-diff-after">
+                      {{ change.afterText }}
                     </span>
                     <span v-else class="ad-diff-null">— (空)</span>
                   </td>
@@ -182,253 +199,57 @@ onBeforeUnmount(() => {
             <div v-else class="ad-empty-diff">
               {{ isSucceeded
                 ? "本次操作没有可显示的字段变更。"
-                : "操作在权限校验或状态前置检查阶段被拒绝，未产生任何数据写入。" }}
+                : "操作已被拒绝，未更改数据。" }}
             </div>
           </section>
 
           <section class="ad-section">
-            <details class="ad-details">
+            <details class="ad-details" @toggle="expanded = ($event.currentTarget as HTMLDetailsElement).open">
               <summary>查看原始记录</summary>
-              <pre class="ad-json">{{ rawJson }}</pre>
+              <pre v-if="expanded" class="ad-json">{{ rawJson }}</pre>
             </details>
           </section>
         </div>
-      </aside>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 
-<style scoped>
-.ad-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  background: rgba(25, 25, 27, 0.28);
-  backdrop-filter: blur(2px);
-  display: flex;
-  justify-content: flex-end;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
-}
+<style>
+.ad-drawer::backdrop { background: var(--pm-overlay); backdrop-filter: blur(2px); }
+html:has(.ad-drawer[open]) { overflow: hidden; }
 .ad-drawer {
-  width: min(500px, 100vw);
-  height: 100%;
-  background: #ffffff;
-  color: #19191b;
-  border-left: 1px solid #e7e7ea;
-  box-shadow: 0 24px 60px rgba(25, 25, 27, 0.18);
-  display: flex;
-  flex-direction: column;
-  animation: ad-slide-in 180ms ease-out;
+  position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0;
+  width: min(500px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh;
+  background: var(--surface); color: var(--ink); box-shadow: var(--pm-shadow);
+  font: 13px/1.55 var(--auth-font-family);
 }
-@keyframes ad-slide-in {
-  from { transform: translateX(24px); opacity: 0.4; }
-  to { transform: translateX(0); opacity: 1; }
-}
-.ad-head {
-  padding: 18px 22px;
-  border-bottom: 1px solid #e7e7ea;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.ad-head-copy { min-width: 0; }
-.ad-head-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ad-head h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  color: #19191b;
-  line-height: 1.35;
-}
-.ad-op-code { margin: 4px 0 0; }
-.ad-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  color: #62626b;
-}
-.ad-num { font-variant-numeric: tabular-nums; }
-.ad-close {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #62626b;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .ad-close:hover { background: #ececf0; color: #19191b; }
-}
-.ad-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  border: 1px solid transparent;
-  white-space: nowrap;
-}
-.ad-pill.is-success { background: #ecf7f0; color: #216b46; border-color: #cbe8d7; }
-.ad-pill.is-danger { background: #fdf1f2; color: #a62b33; border-color: #f4d3d6; }
-
-.ad-body {
-  padding: 20px 22px 28px;
-  overflow-y: auto;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.ad-section { display: flex; flex-direction: column; gap: 8px; }
-.ad-section-title {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 650;
-  color: #62626b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.ad-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.ad-meta-box {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fafafb;
-  border: 1px solid #e7e7ea;
-  min-width: 0;
-}
+.ad-drawer[open] { display: flex; flex-direction: column; }
+.ad-head, .ad-meta-row, .ad-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ad-head { padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.ad-head-row, .ad-meta-row { flex-wrap: wrap; }
+.ad-head h3, .ad-section h4 { margin: 0; }
+.ad-close { display: grid; place-items: center; min-width: 32px; height: 32px; }
+.ad-close, .ad-link-btn { border: 0; background: transparent; color: var(--accent); }
+.ad-body { display: grid; align-content: start; gap: 18px; overflow: auto; padding: 18px 22px; }
+.ad-section { display: grid; gap: 8px; min-width: 0; }
+.ad-meta-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.ad-meta-box, .ad-empty-diff { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--pm-subtle); }
 .ad-meta-box.is-full { grid-column: 1 / -1; }
-.ad-meta-label { font-size: 11px; color: #8e8e98; margin-bottom: 3px; }
-.ad-meta-val { font-size: 12.5px; color: #19191b; word-break: break-all; }
-.ad-meta-ink { color: #19191b; }
-.ad-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ad-actor-primary { font-weight: 600; color: #19191b; }
-.ad-muted-empty { font-size: 12.5px; color: #8e8e98; }
-.ad-link-btn {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: #5068b7;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  .ad-link-btn:hover { color: #3f55a0; text-decoration: underline; }
-}
-
-.ad-kind-tag {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10.5px;
-  font-weight: 650;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: #efeff3;
-  color: #3f3f46;
-  letter-spacing: 0.02em;
-}
-.ad-kind-tag.is-tenant { background: #eae9f9; color: #4b4899; }
-.ad-kind-tag.is-app { background: #e6f4ee; color: #216b46; }
-.ad-kind-tag.is-user { background: #eef1fa; color: #5068b7; }
-.ad-kind-tag.is-billing { background: #fff8e6; color: #8a5a10; }
-
-.ad-diff-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  border: 1px solid #e7e7ea;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.ad-diff-table th {
-  text-align: left;
-  padding: 8px 10px;
-  background: #fafafb;
-  color: #62626b;
-  font-size: 11px;
-  font-weight: 600;
-  border-bottom: 1px solid #e7e7ea;
-}
-.ad-diff-table td {
-  padding: 9px 10px;
-  border-bottom: 1px solid #e7e7ea;
-  vertical-align: top;
-  word-break: break-word;
-}
-.ad-diff-table tr:last-child td { border-bottom: 0; }
-.ad-diff-field { color: #19191b; font-weight: 600; }
-.ad-diff-before {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: #fdf1f2;
-  color: #a62b33;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-  text-decoration: line-through;
-}
-.ad-diff-after {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: #ecf7f0;
-  color: #216b46;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-}
-.ad-diff-null { color: #8e8e98; font-style: italic; font-size: 12px; }
-.ad-empty-diff {
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: #fafafb;
-  border: 1px solid #e7e7ea;
-  font-size: 12.5px;
-  color: #62626b;
-  line-height: 1.5;
-}
-.ad-details summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: #62626b;
-  margin-bottom: 8px;
-}
-.ad-json {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #1b1b1f;
-  color: #e4e4ec;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.55;
-  overflow-x: auto;
-}
-
-@media (max-width: 540px) {
+.ad-meta-box, .ad-diff-table td { overflow-wrap: anywhere; }
+.ad-meta-label, .ad-muted-empty, .ad-diff-null, .ad-section-title { color: var(--muted); }
+.ad-meta-label { font-size: 12px; }
+.ad-mono, .ad-json { font-family: var(--pm-mono); }
+.ad-kind-tag, .ad-diff-before, .ad-diff-after { padding: 2px 6px; border-radius: 5px; }
+.ad-kind-tag { color: var(--accent); background: var(--accent-soft); }
+.ad-diff-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ad-diff-table :is(th,td) { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.ad-diff-table th { background: var(--pm-subtle); }
+.ad-diff-before { color: var(--pm-danger); background: var(--pm-danger-bg); text-decoration: line-through; }
+.ad-diff-after { color: var(--pm-success); background: var(--pm-success-bg); }
+.ad-details summary { cursor: pointer; }
+.ad-json { overflow: auto; padding: 12px; border-radius: 8px; color: var(--line); background: var(--primary); }
+@media (max-width: 640px) {
   .ad-meta-grid { grid-template-columns: 1fr; }
+  .ad-drawer :is(button,summary) { min-height: 44px; }
 }
 </style>

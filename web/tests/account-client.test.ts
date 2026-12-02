@@ -601,6 +601,31 @@ test("scoped lookups hit the cache, and mutations and account changes invalidate
   client.close();
 });
 
+test("platform cache follows capabilities and invalidates dependent collections on writes", async () => {
+  let grants = ["USER_READ", "APPLICATION_READ"];
+  let sequence = 0;
+  const client = new AccountClient({ origin, fetch: async url =>
+    accountPath(url) === "/session"
+      ? reply("csrf", { state: "AUTHENTICATED", user: { userId: "operator" }, capabilities: grants })
+      : reply("csrf", ++sequence),
+  });
+  await client.session();
+  const reads = ["/platform/users?q=A", "/platform/tenants/T?include=members%2CrecentAudit", "/platform/applications", "/platform/environments", "/platform/audit-events"];
+  for (const path of reads) {
+    const current = await client.request(path);
+    assert.equal(await client.request(path), current);
+    assert.equal(client.peekRead(path), current);
+  }
+  await client.request("/platform/clients/C", {}, "PATCH");
+  assert.equal(client.hasCachedRead("/platform/applications"), false);
+  assert.equal(client.hasCachedRead("/platform/audit-events"), false);
+  assert.equal(client.hasCachedRead("/platform/environments"), true);
+  grants = ["APPLICATION_READ"];
+  await client.session();
+  assert.equal(client.hasCachedRead("/platform/users?q=A"), false);
+  client.close();
+});
+
 test("concurrent scoped reads share transport and keep other callers alive on cancellation", async () => {
   const started = Promise.withResolvers<AbortSignal>();
   const deliver = Promise.withResolvers<Response>();

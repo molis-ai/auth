@@ -1,146 +1,40 @@
 <script setup lang="ts">
-import { readPages } from "../../shared/api/read-pages.ts";
-import { useAccountContext } from "../../shared/api/account-context.ts";
+import { usePlatformApplications, type Props } from "./use-platform-applications.ts";
+import "./platform-primitives.css";
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AuthError } from "../../shared/api/account-client.ts";
-import { accountErrorMessage } from "../../shared/api/errors.ts";
-
 const PlatformClients = lazyComponent(() => import("./PlatformClients.vue"), { variant: "clients", rows: 3 });
-const { client, run, submitWrite, submitBusyWrite, mutate, discard, expireAccount, expireWithToast } = useAccountContext();
-const props = defineProps<{
-  capabilities: string[];
-  busy: boolean;
-}>();
-const applicationSearch = ref("");
-
-interface Application {
-  applicationId: string;
-  name: string;
-  status: string;
-  version: number;
-}
-
-const applications = ref<Application[]>([]);
-const selectedApplication = ref<Application>();
-const lifetime = new AbortController();
-const applicationClientCounts = ref(new Map<string, number>());
-const createApplicationDialog = ref<HTMLDialogElement>();
-const createApplicationError = ref("");
-const platformClients = ref<{ openCreate: () => void; busy: boolean }>();
-const filteredApplications = computed(() => {
-  const query = applicationSearch.value.trim().toLowerCase();
-  return applications.value.filter(application => application.name.toLowerCase().includes(query));
-});
-const newApplicationName = ref(""),
-  appName = ref(""),
-  appStatus = ref("ACTIVE");
-
-watch(newApplicationName, () => discard("create-application"), { flush: "sync" });
-watch([appName, appStatus, () => selectedApplication.value?.applicationId, () => selectedApplication.value?.version],
-  () => discard("edit-application"), { flush: "sync" });
-
-function can(capability: string) {
-  return props.capabilities.includes(capability);
-}
-
-onMounted(() => {
-  selectedApplication.value = undefined;
-  void run(async () => {
-    applicationClientCounts.value.clear();
-    applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal);
-    if (!selectedApplication.value && applications.value[0]) openApplication(applications.value[0]);
-  });
-});
-
-onBeforeUnmount(() => {
-  lifetime.abort();
-  selectedApplication.value = undefined;
-  createApplicationDialog.value?.close();
-});
-
-
-function openApplication(a: Application) {
-  selectedApplication.value = a;
-  appName.value = a.name;
-  appStatus.value = a.status;
-}
-function openCreateApplication() {
-  if (props.busy) return;
-  newApplicationName.value = "";
-  createApplicationError.value = "";
-  createApplicationDialog.value?.showModal();
-}
-function closeCreateApplication() {
-  if (!props.busy) createApplicationDialog.value?.close();
-}
-async function createApplication() {
-  const name = newApplicationName.value.trim();
-  if (props.busy || !name) return;
-  createApplicationError.value = "";
-  try {
-    await submitBusyWrite<Application>("/platform/applications", { name }, {
-      action: "create-application",
-      success: "应用已创建",
-      refreshMessage: "应用已创建，但应用列表暂未刷新。",
-      committed: created => {
-        newApplicationName.value = "";
-        applications.value = [...applications.value.filter(a => a.applicationId !== created.applicationId), created];
-        applicationSearch.value = "";
-        createApplicationDialog.value?.close();
-        openApplication(created);
-      },
-      after: async () => { applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal); },
-    });
-  } catch (error) {
-    if (error instanceof AuthError && error.code === "CANCELLED") return;
-    if (!expireAccount(error)) createApplicationError.value = accountErrorMessage(error);
-  }
-}
-function editApplication() {
-  const application = selectedApplication.value;
-  if (!application || !appName.value.trim()) return;
-  return mutate<Application>("/platform/applications/" + application.applicationId, {
-    name: appName.value.trim(), status: appStatus.value, expectedVersion: application.version,
-  }, {
-    method: "PATCH",
-    action: "edit-application",
-    success: "应用已保存",
-    refreshMessage: "应用已保存，但应用列表暂未刷新。",
-    committed: saved => {
-      applications.value = applications.value.map(a => a.applicationId === saved.applicationId ? saved : a);
-      openApplication(saved);
-    },
-    after: async saved => {
-      applications.value = await readPages<Application>(client, "/platform/applications", lifetime.signal);
-      const latest = applications.value.find(a => a.applicationId === saved.applicationId);
-      if (latest && selectedApplication.value?.applicationId === saved.applicationId &&
-        selectedApplication.value.version === saved.version &&
-        appName.value === saved.name && appStatus.value === saved.status) openApplication(latest);
-    },
-  });
-}
+const props = defineProps<Props>();
+const {
+  applicationSearch, directory, applications, loading, message, status, selectedApplication,
+  createApplicationDialog, createApplicationError, platformClients, newApplicationName, can, load,
+  openApplication, incrementClientCount, openCreateApplication, closeCreateApplication,
+  createApplication, editApplication, appName, appStatus, expireWithToast,
+} = usePlatformApplications(props);
 </script>
 
 <template>
   <section class="applications-page" data-console-layout="rail" data-console-flush>
-    <div class="applications-layout">
-      <aside class="applications-rail" aria-label="应用列表">
-        <div class="apps-rail-head">
+    <div class="applications-layout pm-shell">
+      <aside class="applications-rail pm-rail" aria-label="应用列表">
+        <div class="apps-rail-head pm-rail-head">
           <h1>应用管理</h1>
-          <span class="apps-rail-count">{{ applications.length }}</span>
+          <span class="apps-rail-count pm-rail-count">{{ applications.length }}{{ directory.nextCursor.value ? "+" : "" }}</span>
+          <button type="button" class="app-button is-small pm-button" :disabled="loading" @click="load()">刷新</button>
         </div>
         <input v-model="applicationSearch" class="app-search" type="search" aria-label="搜索应用" placeholder="搜索应用…" />
+        <select v-model="status" class="app-search" aria-label="筛选应用状态">
+          <option value="">全部状态</option><option value="ACTIVE">正常</option><option value="DISABLED">已停用</option>
+        </select>
         <button v-if="can('APPLICATION_WRITE')" type="button" class="app-create-trigger" :disabled="busy" @click="openCreateApplication">
           ＋ 创建应用
         </button>
         <div class="apps-rail-list">
           <button
-            v-for="application in filteredApplications"
+            v-for="application in applications"
             :key="application.applicationId"
             type="button"
-            class="app-rail-item"
+            class="app-rail-item pm-user-item"
             :aria-current="selectedApplication?.applicationId === application.applicationId ? 'true' : undefined"
             :disabled="busy"
             @click="openApplication(application)"
@@ -148,40 +42,42 @@ function editApplication() {
             <span class="app-avatar-sm" aria-hidden="true">{{ application.name.slice(0, 1) }}</span>
             <span class="app-rail-body">
               <span class="app-rail-top">
-                <span class="app-rail-name">{{ application.name }}</span>
+                <span class="app-rail-name pm-user-name">{{ application.name }}</span>
                 <span class="app-dot" :class="{ 'is-on': application.status === 'ACTIVE' }" aria-hidden="true" />
               </span>
-              <span class="app-rail-sub">
-                {{ can('CLIENT_READ') && applicationClientCounts.has(application.applicationId)
-                  ? applicationClientCounts.get(application.applicationId) + ' 个客户端'
+              <span class="app-rail-sub pm-user-meta">
+                {{ can('CLIENT_READ') && application.clientCount !== undefined
+                  ? application.clientCount + ' 个客户端'
                   : application.status === 'ACTIVE' ? '正常' : '已停用' }}
               </span>
             </span>
           </button>
-          <LoadingSkeleton v-if="busy && !applications.length" class="sk-directory" variant="list" :rows="3" label="正在读取应用…" />
-          <p v-else-if="applicationSearch.trim() && !filteredApplications.length" class="app-list-hint">没有匹配的应用</p>
+          <button v-if="directory.nextCursor.value" class="app-button is-small pm-button" :disabled="loading" @click="load(true)">加载更多应用</button>
+          <LoadingSkeleton v-if="loading && !applications.length" class="sk-directory" variant="list" :rows="3" label="正在读取应用…" />
+          <p v-else-if="applicationSearch.trim() && !applications.length" class="app-list-hint pm-list-hint">没有匹配的应用</p>
         </div>
       </aside>
 
-      <div class="applications-detail">
-        <div v-if="!selectedApplication && busy" class="applications-detail-inner">
+      <div class="applications-detail pm-detail">
+        <p v-if="message" class="pm-alert" role="alert">{{ message }} <button class="app-button pm-button" @click="load()">重试</button></p>
+        <div v-if="!selectedApplication && loading" class="applications-detail-inner pm-detail-inner">
           <LoadingSkeleton variant="applications-detail" label="正在读取应用详情…" />
         </div>
-        <p v-else-if="!selectedApplication" class="app-list-hint">暂无可管理的应用</p>
-        <div v-if="selectedApplication" class="applications-detail-inner">
-          <header class="app-page-head">
-            <div class="app-head-left">
+        <p v-else-if="!selectedApplication && !message" class="pm-empty">暂无可管理的应用 <button v-if="can('APPLICATION_WRITE')" class="app-button pm-button" @click="openCreateApplication">创建应用</button></p>
+        <div v-if="selectedApplication" class="applications-detail-inner pm-detail-inner">
+          <header class="app-page-head pm-selected-head">
+            <div class="app-head-left pm-selected-left">
               <span class="app-avatar-lg" aria-hidden="true">{{ selectedApplication.name.slice(0, 1) }}</span>
-              <div class="app-head-copy">
-                <div class="app-head-row">
+              <div class="app-head-copy pm-selected-copy">
+                <div class="app-head-row pm-selected-row">
                   <h2>{{ selectedApplication.name }}</h2>
-                  <span class="app-status-pill" :class="selectedApplication.status === 'ACTIVE' ? 'is-active' : 'is-disabled'">
+                  <span class="app-status-pill pm-pill" :class="selectedApplication.status === 'ACTIVE' ? 'is-active' : 'is-disabled'">
                     <i class="app-status-dot" aria-hidden="true"></i>{{ selectedApplication.status === "ACTIVE" ? "正常" : "已停用" }}
                   </span>
                 </div>
-                <p class="app-head-meta">
-                  {{ selectedApplication.applicationId }}<template v-if="can('CLIENT_READ') && applicationClientCounts.has(selectedApplication.applicationId)">
-                    · {{ applicationClientCounts.get(selectedApplication.applicationId) }} 个已登记客户端
+                <p class="app-head-meta pm-selected-meta">
+                  {{ selectedApplication.applicationId }}<template v-if="can('CLIENT_READ') && selectedApplication.clientCount !== undefined">
+                    · {{ selectedApplication.clientCount }} 个已登记客户端
                   </template>
                 </p>
               </div>
@@ -189,7 +85,7 @@ function editApplication() {
             <button
               v-if="can('CLIENT_WRITE')"
               type="button"
-              class="app-button is-primary"
+              class="app-button is-primary pm-button"
               :disabled="busy || !platformClients || platformClients.busy"
               @click="platformClients?.openCreate()"
             >
@@ -211,7 +107,7 @@ function editApplication() {
                   <option value="DISABLED">已停用</option>
                 </select>
               </label>
-              <button type="submit" class="app-button is-primary" :disabled="busy || !appName.trim() || (appName.trim() === selectedApplication.name && appStatus === selectedApplication.status)">保存应用</button>
+              <button type="submit" class="app-button is-primary pm-button" :disabled="busy || !appName.trim() || (appName.trim() === selectedApplication.name && appStatus === selectedApplication.status)">保存应用</button>
             </form>
           </section>
 
@@ -220,10 +116,8 @@ function editApplication() {
             :key="selectedApplication.applicationId"
             ref="platformClients"
             :application-id="selectedApplication.applicationId"
-            :client="client"
             :capabilities="capabilities"
-            :submit-write="submitWrite"
-            @count="(id, count) => applicationClientCounts.set(id, count)"
+            :total="selectedApplication.clientCount" @created="incrementClientCount"
             @expired="expireWithToast"
           />
         </div>
@@ -233,25 +127,25 @@ function editApplication() {
     <dialog
       v-if="can('APPLICATION_WRITE')"
       ref="createApplicationDialog"
-      class="app-operation-dialog app-create-dialog"
+      class="app-operation-dialog app-create-dialog pm-dialog"
       aria-labelledby="app-create-title"
       @cancel.prevent="closeCreateApplication"
     >
       <form @submit.prevent="createApplication">
-        <header class="app-dialog-head">
+        <header class="app-dialog-head pm-dialog-head">
           <h3 id="app-create-title">创建应用</h3>
-          <button type="button" class="app-dialog-close" aria-label="关闭" :disabled="busy" @click="closeCreateApplication">×</button>
+          <button type="button" class="app-dialog-close pm-dialog-close" aria-label="关闭" :disabled="busy" @click="closeCreateApplication">×</button>
         </header>
-        <div class="app-dialog-body">
+        <div class="app-dialog-body pm-dialog-body">
           <label class="app-field">
             应用名称
             <input v-model="newApplicationName" :disabled="busy" required autofocus maxlength="80" placeholder="例如：Molis Studio" />
           </label>
-          <p v-if="createApplicationError" class="app-dialog-error" role="alert">{{ createApplicationError }}</p>
+          <p v-if="createApplicationError" class="app-dialog-error pm-dialog-error" role="alert">{{ createApplicationError }}</p>
         </div>
-        <footer class="app-dialog-foot">
-          <button type="button" class="app-button" :disabled="busy" @click="closeCreateApplication">取消</button>
-          <button type="submit" class="app-button is-primary" :disabled="busy || !newApplicationName.trim()">创建</button>
+        <footer class="app-dialog-foot pm-dialog-foot">
+          <button type="button" class="app-button pm-button" :disabled="busy" @click="closeCreateApplication">取消</button>
+          <button type="submit" class="app-button is-primary pm-button" :disabled="busy || !newApplicationName.trim()">创建</button>
         </footer>
       </form>
     </dialog>

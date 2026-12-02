@@ -2,7 +2,7 @@
 use crate::{
     auth::login_sessions::{self, ACCESS_USER_ID, bearer},
     auth::management_access::{
-        ACTIVE_MEMBER, ACTIVE_PERMISSION, ALL_ROLES, Context, require_member_with_status,
+        ACTIVE_MEMBER, ACTIVE_PERMISSION, ALL_ROLES, ReadRecord, require_member_with_status,
     },
     core::http::*,
     core::identity::Auth,
@@ -204,7 +204,7 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         (None, SessionScope::ConsoleWeb, false)
     };
     let (digest, credential) = login_sessions::active_lookup(a, raw)?;
-    let mut ctx = Context::new();
+    let mut ctx = ReadRecord::default();
     let policy_version = (path == VERIFY).then(|| cached(SUBSCRIPTION)).flatten();
     let read_policy = path == VERIFY && policy_version.is_none();
     // Tenant, membership, session and a cold policy hint share one D1 call.
@@ -290,7 +290,12 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 assertion["role"] = json!("SELF");
             }
             Owner::Tenant { id } => {
-                require_member_with_status(&ctx, ALL_ROLES, allow_disabled_tenant)?;
+                require_member_with_status(
+                    &ctx.tenant,
+                    &ctx.member,
+                    ALL_ROLES,
+                    allow_disabled_tenant,
+                )?;
                 assertion["owner"] = json!({ "kind": "TENANT", "id": id });
                 assertion["role"] = ctx.member["role"].clone();
                 assertion["tenantStatus"] = ctx.tenant["status"].clone();

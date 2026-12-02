@@ -1,17 +1,11 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import policy from '../contracts/unified-account/policy.json' with { type: 'json' }
-
-const platformAuthorityPrefix = 'platform:'
-const platformCapabilities = [...new Set(policy.permissions
-  .map(({ authority }) => authority)
-  .filter(authority => authority.startsWith(platformAuthorityPrefix))
-  .map(authority => authority.slice(platformAuthorityPrefix.length)))]
+import schemas from '../contracts/unified-account/schemas.json' with { type: 'json' }
 
 export default defineConfig({
   plugins: [vue()],
   define: {
-    __AUTH_PLATFORM_CAPABILITIES__: JSON.stringify(platformCapabilities),
+    __AUTH_PLATFORM_CAPABILITIES__: JSON.stringify(schemas.$defs.PlatformCapability.enum),
   },
   // The HTML URLs and the files served by Cloudflare Assets use the same path.
   base: '/',
@@ -26,7 +20,11 @@ export default defineConfig({
         codeSplitting: {
           groups: [{
             name: 'console-shared',
-            test: /\/shared\/(?:format\/(?:date|role-label)|api\/read-pages|composables\/create-required-context)\.ts$/,
+            test: /\/shared\/(?:format\/(?:date|clipboard|role-label)|composables\/create-required-context)\.ts$/,
+            includeDependenciesRecursively: false,
+          }, {
+            name: 'cursor-collection',
+            test: /\/(?:shared\/api\/cursor-collection|features\/platform\/use-platform-task)\.ts$/,
             includeDependenciesRecursively: false,
           }],
         },

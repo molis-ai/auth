@@ -9,6 +9,7 @@ const migrations = [
   '0001_auth_baseline.sql',
   '0002_auth_security_sequence_indexes.sql',
   '0003_auth_role_permission_policies.sql',
+  '0004_platform_query_indexes.sql',
 ]
 
 function database() {
@@ -35,6 +36,11 @@ test('fresh Auth migrations create the expected indexes and drop unused storage'
       ix_ownership_transfer_to: ['to_membership_id', 'id'],
       ix_tenant_membership_tenant_status_id: ['tenant_id', 'status', 'id'],
       ix_client_application_id: ['application_id', 'id'],
+      ix_user_email_user_id_email: ['user_id', 'id', 'canonical_email'],
+      ix_management_audit_mgmt_time: ['occurred_at', 'id'],
+      ix_management_audit_mgmt_outcome_time: ['outcome', 'occurred_at', 'id'],
+      ix_management_audit_mgmt_tenant_outcome_time: ['tenant_id', 'outcome', 'occurred_at', 'id'],
+      ix_management_audit_mgmt_target_type_time: ['target_type', 'occurred_at', 'id'],
       ix_management_audit_time: ['occurred_at', 'id'],
       ix_managed_tenant_time: ['managed_at', 'id'],
       ix_user_email_verified_order: ['user_id', 'created_at', 'id'],
@@ -303,6 +309,58 @@ test('high-volume Auth list and cleanup plans use existing indexes', () => {
     `)
     const subjects = JSON.stringify(Array.from({ length: 200 }, (_, index) => 'u' + (index + 1)))
     const plans: [string, string, (string | number)[], RegExp, RegExp][] = [
+      ...[
+        '',
+        ' WHERE u.id=?',
+        ' WHERE (instr(lower(u.display_name),lower(?))>0 OR instr(lower(u.id),lower(?))>0 OR EXISTS(SELECT 1 FROM auth_user_email e WHERE e.user_id=u.id AND instr(lower(e.canonical_email),lower(?))>0))',
+      ].map((where, index): [string, string, string[], RegExp, RegExp] => [
+        ['user.list', 'user.get', 'user.list?q'][index],
+        query('platform/users.rs', 'SELECT u.id,u.display_name,u.status,') +
+          where +
+          ' ORDER BY id LIMIT 10',
+        index === 0 ? [] : index === 1 ? ['u4'] : ['user', 'user', 'user'],
+        /ix_user_email_user_id_email/,
+        /USE TEMP B-TREE FOR ORDER BY/,
+      ]),
+      ...[
+        ['default', '', '', 'ix_management_audit_mgmt_time'],
+        ['denied', " AND a.outcome='DENIED'", '', 'ix_management_audit_mgmt_outcome_time'],
+        [
+          'tenant-denied',
+          " AND a.tenant_id='t1' AND a.outcome='DENIED'",
+          '',
+          'ix_management_audit_mgmt_tenant_outcome_time',
+        ],
+        [
+          'account',
+          ' AND ' + query('audit/query.rs', "a.target_type = 'USER'"),
+          ' INDEXED BY ix_management_audit_mgmt_target_type_time',
+          'ix_management_audit_mgmt_target_type_time',
+        ],
+        ...[
+          "'TENANT','MEMBERSHIP','INVITATION','TRANSFER'",
+          "'APPLICATION','CLIENT','ROLE_POLICY'",
+        ].map((types) => [
+          types,
+          ' AND a.target_type IN (' + types + ')',
+          ' INDEXED BY ix_management_audit_mgmt_target_type_time',
+          'ix_management_audit_mgmt_target_type_time',
+        ]),
+      ].map(([name, predicate, hint, index]): [string, string, string[], RegExp, RegExp] => [
+        'audit.' + name,
+        query('audit/query.rs', 'SELECT a.*, u.display_name actor_display_name').replace(
+          'auth_management_audit a',
+          'auth_management_audit a' + hint,
+        ) +
+          " WHERE a.target_type NOT IN ('ACCOUNT_SECURITY','LOCAL_BOOTSTRAP')" +
+          predicate +
+          ' ORDER BY occurred_at DESC,a.id DESC LIMIT 10',
+        [],
+        new RegExp(index),
+        name === 'account'
+          ? /TEMP B-TREE|SCAN a USING INDEX ix_management_audit_time|SCAN auth_management_audit/
+          : /SCAN a USING INDEX ix_management_audit_time|SCAN auth_management_audit/,
+      ]),
       [
         'USER_VIEW',
         query('account/management.rs', 'SELECT u.display_name,u.avatar_data') + '?',
@@ -320,7 +378,7 @@ test('high-volume Auth list and cleanup plans use existing indexes', () => {
       ],
       [
         'PLATFORM_TENANTS',
-        query('team/mod.rs', 'SELECT t.id,t.name,t.status,t.version,\n    t.managed_at') +
+        query('platform/tenants.rs', 'SELECT t.id,t.name,t.status,t.version,\n    t.managed_at') +
           ' WHERE t.id=?',
         ['t2'],
         /uk_tenant_current_owner/,

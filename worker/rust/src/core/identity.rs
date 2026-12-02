@@ -42,6 +42,7 @@ pub struct Auth {
     pub(crate) unified_config: Option<Arc<Value>>,
     request: Option<Request>,
     operation: Option<OperationInput>,
+    query_values: std::cell::OnceCell<Value>,
     pub request_id: String,
     pub client_ip: String,
     pub retry_after_at: Cell<Option<i64>>,
@@ -74,6 +75,7 @@ impl Auth {
             unified_config,
             request: Some(request),
             operation: None,
+            query_values: Default::default(),
             request_id: log.id.to_owned(),
             client_ip,
             retry_after_at: Cell::new(None),
@@ -93,6 +95,7 @@ impl Auth {
             unified_config: self.unified_config.clone(),
             request: None,
             operation: Some(input),
+            query_values: Default::default(),
             request_id: self.request_id.clone(),
             client_ip: self.client_ip.clone(),
             retry_after_at: Cell::new(None),
@@ -111,6 +114,13 @@ impl Auth {
             return Ok(input.query.clone());
         }
         Ok(self.http()?.url()?.query().unwrap_or_default().to_owned())
+    }
+    pub(crate) fn query_values(&self) -> Result<&Value> {
+        if let Some(values) = self.query_values.get() {
+            return Ok(values);
+        }
+        let values = form(&self.query()?)?;
+        Ok(self.query_values.get_or_init(|| values))
     }
     pub fn header(&self, key: &str) -> String {
         if let Some(input) = &self.operation {

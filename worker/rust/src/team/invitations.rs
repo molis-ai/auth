@@ -1,7 +1,8 @@
 //! Directed invitations: possession of an id is never proof of recipient identity.
+use super::TeamMutationContext;
 use crate::{
     auth::management_access::{self as protocol, ACTOR, Read},
-    auth::management_access::{Action, Change, Context, Service, expected},
+    auth::management_access::{Action, Change, Service, expected},
     core::http::*,
     core::security::uuid,
     delivery::{
@@ -79,7 +80,7 @@ pub(super) fn view(i: &Value) -> Value {
     json!({"invitationId":i["id"],"tenantId":i["tenant_id"],"targetSummary":target.chars().take(254).collect::<String>(),"status":if i["status"]=="PENDING"&&number(i,"expires_at")<=now(){json!("EXPIRED")}else{i["status"].clone()},"expiresAt":iso(&i["expires_at"]),"version":i["version"]})
 }
 impl Service<'_> {
-    pub async fn invitation_context(&self, ctx: &mut Context, id: &str) -> Result<()> {
+    pub async fn invitation_context(&self, ctx: &mut TeamMutationContext, id: &str) -> Result<()> {
         let args = vec![id.into(), self.user(), self.user(), self.user()];
         let target = target("?");
         let [record, tenant] = <[_; 2]>::try_from(self.a.s.batch_read(vec![
@@ -158,7 +159,7 @@ impl Service<'_> {
     pub async fn invitation_change(
         &self,
         action: &Action,
-        ctx: &Context,
+        ctx: &TeamMutationContext,
         b: &Value,
     ) -> Result<Change> {
         let n = now();

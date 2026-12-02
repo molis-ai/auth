@@ -131,16 +131,7 @@ fn changes(scope: &Definition, before: &Grants, after: &Grants) -> Vec<Value> {
         .collect()
 }
 
-fn check_fence(fenced: bool, rows: &mut impl Iterator<Item = Vec<Value>>) -> Result<()> {
-    if fenced {
-        ensure(!protocol::first(rows)?.is_null(), 409, "VERSION_CONFLICT")?;
-    }
-    Ok(())
-}
-
 async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) -> Result<Value> {
-    let raw = a.header("Authorization");
-    let (digest, _) = login_sessions::active_lookup(a, bearer(&raw))?;
     let runner = MutationRunner::new(a)?;
     let action = Action {
         op: UPDATE,
@@ -150,29 +141,39 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
         schema: None,
         capability: None,
     };
-    let fence = a.s.read_fence()?;
-    let fenced = fence.is_some();
-    let mut statements: Vec<_> = fence.into_iter().collect();
-    statements.extend([
-        permission(a, &digest, "APPLICATION_WRITE")?,
-        select_scope(a, &scope.scope_id)?,
-    ]);
-    let (service, receipt, snapshots) = runner.load(UPDATE, path, false, statements).await?;
-    let mut snapshots = snapshots.into_iter();
-    check_fence(fenced, &mut snapshots)?;
-    let authority = protocol::first(&mut snapshots)?;
-    ensure(!authority.is_null(), 403, "FORBIDDEN")?;
-    let policy = protocol::first(&mut snapshots)?;
     shape("RolePolicyUpdateRequest", &body)?;
     ensure(
         body.get("reason")
-            .is_none_or(|reason| reason.as_str().is_some_and(|text| !text.trim().is_empty())),
+            .is_none_or(|reason| reason.as_str().is_some_and(|s| !s.trim().is_empty())),
         400,
         "INVALID_REQUEST",
     )?;
+    let mut snap = crate::platform::protocol::load(
+        a,
+        &runner,
+        &action,
+        "APPLICATION_WRITE",
+        vec![select_scope(a, &scope.scope_id)?],
+    )
+    .await?;
+    snap.authorize(&action, &body).await?;
+    let service = &snap.service;
+    let authority = &snap.permission;
+    let policy = protocol::first(&mut snap.rows)?;
     let grants: Grants = serde_json::from_value(body["grants"].clone())?;
-    ensure(scope.valid(&grants), 400, "ROLE_POLICY_UNSAFE")?;
-    if let Some(mut reply) = MutationRunner::replay_data(&receipt, &body)? {
+    if !scope.valid(&grants) {
+        return Err(snap
+            .denial(
+                &action,
+                &body,
+                Failure {
+                    status: 400,
+                    code: "ROLE_POLICY_UNSAFE",
+                },
+            )
+            .await);
+    }
+    if let Some(mut reply) = MutationRunner::replay_data(&snap.receipt, &body)? {
         return Ok(reply["data"].take());
     }
     let current = Published::from_row(scope, &policy)?;
@@ -192,9 +193,10 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
         async {
             ensure(body["expectedVersion"] == current.version, 409, "VERSION_CONFLICT")?;
             ensure(!summary.is_empty(), 400, "ROLE_POLICY_UNCHANGED")?;
-            let mut writes = protocol::base(&service)?;
+            let mut writes = protocol::base(service)?;
             writes.extend([
-                service.permission_guard(&authority)?,
+                service.permission_guard(authority)?,
+                crate::platform::protocol::charge(service,"platform:write")?,
                 version_guard(a, &scope.scope_id, current.version)?,
                 a.s.statement(
                     "INSERT INTO auth_role_permission_policy(scope_id,policy_version,grants_json,updated_by,updated_at)
@@ -205,20 +207,16 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
                         service.user(), updated_at.into()],
                 )?,
             ]);
-            let audit = audit::success(&service, &action, Value::Null, "ROLE_POLICY", &json!(scope.scope_id),
+            let audit = audit::success(service, &action, Value::Null, "ROLE_POLICY", &json!(scope.scope_id),
                 &body["reason"], json!({"changes":summary}))?;
             let result = view(scope, &published, true);
-            let receipt = protocol::receipt(&service, &action, &body, &runner.key, &result)?;
+            let receipt = protocol::receipt(service, &action, &body, &runner.key, &result)?;
             Ok(PreparedMutation { result, writes, audit, receipt })
         },
         async || {
-            let mut statements: Vec<_> = a.s.read_fence()?.into_iter().collect();
-            statements.push(permission(a, &digest, "APPLICATION_WRITE")?);
-            let (_, row, extra) = runner.load(UPDATE, path, false, statements).await?;
-            let mut extra = extra.into_iter();
-            check_fence(fenced, &mut extra)?;
-            ensure(!protocol::first(&mut extra)?.is_null(), 403, "FORBIDDEN")?;
-            Ok(MutationRunner::replay_data(&row, &body)?.map(|mut reply| reply["data"].take()))
+            let current=crate::platform::protocol::load(a,&runner,&action,"APPLICATION_WRITE",vec![]).await?;
+            current.authorize(&action,&body).await?;
+            Ok(MutationRunner::replay_data(&current.receipt,&body)?.map(|mut value|value["data"].take()))
         },
         "VERSION_CONFLICT",
     ).await?;
@@ -265,10 +263,35 @@ pub(crate) fn apply_etag(
     data: &Value,
     response: Response,
 ) -> Result<Response> {
-    if !matches!(
-        path,
-        USER | PLATFORM | "/api/account/role-policies" | "/api/account/platform/role-policies"
-    ) {
+    if a.http()?.method() != Method::Get {
+        return Ok(response);
+    }
+    let platform = path
+        .strip_prefix("/api/v1/platform/")
+        .or_else(|| path.strip_prefix("/api/account/platform/"));
+    let detail = platform.is_some_and(|p| {
+        p.split_once('/').is_some_and(|(kind, id)| {
+            matches!(kind, "users" | "applications" | "clients" | "tenants")
+                && !id.is_empty()
+                && !id.contains('/')
+        })
+    });
+    let historical = if platform == Some("audit-events") {
+        let q = a.query_values()?;
+        q["cursor"].as_str().is_some_and(|s| !s.is_empty())
+            || q["to"]
+                .as_str()
+                .is_some_and(|s| js_sys::Date::parse(s) < now() as f64)
+    } else {
+        false
+    };
+    if !detail
+        && !historical
+        && !matches!(
+            path,
+            USER | PLATFORM | "/api/account/role-policies" | "/api/account/platform/role-policies"
+        )
+    {
         return Ok(response);
     }
     let etag = format!("W/\"{}\"", hash(&data.to_string()));

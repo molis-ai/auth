@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { lazyComponent } from "./shared/components/lazy-component.ts";
-import { defineAsyncComponent, onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from "vue";
+import { lazyComponent, LoadingSkeleton } from "./shared/components/lazy-component.ts";
+import { onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from "vue";
 import { reportBrowserError } from "./shared/telemetry.ts";
 import AuthEntry from "./features/auth-entry/AuthEntry.vue";
 import AuthEntryShell from "./features/auth-entry/AuthEntryShell.vue";
@@ -11,7 +11,6 @@ import { AuthError } from "./shared/api/account-client.ts";
 import { accountErrorMessage } from "./shared/api/errors.ts";
 import { provideAccountContext } from "./shared/api/account-context.ts";
 
-const LoadingSkeleton = defineAsyncComponent(() => import("./shared/components/LoadingSkeleton.vue"));
 const shellLoader = () => import("./shared/components/ConsoleShell.vue");
 const pageLoaders = {
   account: () => import("./features/account/AccountProfile.vue"),
@@ -28,20 +27,23 @@ const pageLoaders = {
 
 type ConsolePage = keyof typeof pageLoaders;
 
-const ConsoleShell = lazyComponent(shellLoader, { variant: "shell", page: () => page.value, delay: 0 });
+const ConsoleShell = lazyComponent(shellLoader, { variant: "shell", page: () => page.value, hasSubject: () => Boolean(auditTenantScope.value), delay: 0 });
 const AccountProfile = lazyComponent(pageLoaders.account, { variant: "profile" });
 const AccountSecurityPage = lazyComponent(pageLoaders.security, { variant: "rail-security" });
 const PlatformUsers = lazyComponent(pageLoaders.users, { variant: "rail-users" });
 const PlatformTenants = lazyComponent(pageLoaders["platform-tenants"], { variant: "rail-platform-tenants" });
-const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "rail-audit" });
+const PlatformAudit = lazyComponent(pageLoaders.audit, { variant: "rail-audit", hasSubject: () => Boolean(auditTenantScope.value) });
 const PlatformRolePolicies = lazyComponent(pageLoaders["role-policies"], { variant: "rail-role-policies", delay: 0 });
 const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { variant: "rail-applications" });
 const PendingPage = lazyComponent(pageLoaders.pending, { variant: "rail-pending" });
 const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "rail-list" });
 const BillingCenterPage = lazyComponent(pageLoaders.subscriptions, { variant: "rail-billing" });
 
+const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit"]);
 function preloadPage(target: string) {
   if (!(target in pageLoaders)) return;
+  if (platformPages.has(target)) void import("./shared/components/PlatformSkeleton.vue").catch(() => undefined);
+  if (target === "applications") void import("./features/platform/PlatformClients.vue").catch(() => undefined);
   void pageLoaders[target as ConsolePage]().catch(() => undefined);
 }
 function preloadConsole(target: string) {
@@ -105,6 +107,10 @@ watch(() => account.value?.user?.userId, (id, previous) => {
     });
   }
 });
+
+watch(page, (_, previous) => {
+  if (platformPages.has(previous)) disposePageIssues(previous);
+}, { flush: "sync" });
 
 function setPage(target: string, subjectId?: string) {
   billingSubjectId.value = target === "subscriptions" ? (subjectId ?? "personal") : "personal";
@@ -174,7 +180,7 @@ function openPlatformTenant(tenantId: string) {
       <p v-else-if="onLoginEntry" class="entry-content entry-login-content entry-placeholder" role="status">
         <span class="visually-hidden">{{ t('正在检查登录状态…') }}</span>
       </p>
-      <LoadingSkeleton v-else variant="shell" :page="page" :label="t('正在检查登录状态…')" />
+      <LoadingSkeleton v-else variant="shell" :page="page" :has-subject="Boolean(auditTenantScope)" :label="t('正在检查登录状态…')" />
     </component>
     <AuthEntry v-else :key="accountScope" :client="client" :busy="busy" :language="language" :prefetched-capabilities="prefetchedCapabilities" @authenticating="authenticating = $event" @complete="loggedIn" />
   </AuthEntryShell>
@@ -253,6 +259,7 @@ function openPlatformTenant(tenantId: string) {
       />
       <PlatformUsers
         v-if="page === 'users'"
+        :key="accountScope"
         :capabilities="account.capabilities ?? []"
 
         @expired="expireWithToast"

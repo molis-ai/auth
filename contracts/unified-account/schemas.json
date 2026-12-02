@@ -4239,6 +4239,17 @@
               "type": "null"
             }
           ]
+        },
+        "members": {
+          "$ref": "#/$defs/MembershipPage"
+        },
+        "recentAudit": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditEvent"
+          },
+          "minItems": 0,
+          "maxItems": 10
         }
       },
       "required": [
@@ -4422,6 +4433,9 @@
         },
         "version": {
           "$ref": "#/$defs/Version"
+        },
+        "clientCount": {
+          "$ref": "#/$defs/Version"
         }
       },
       "required": [
@@ -4461,6 +4475,44 @@
         "nextCursor"
       ],
       "additionalProperties": false
+    },
+    "PlatformEnvironmentList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/$defs/Id"
+          },
+          "name": {
+            "$ref": "#/$defs/Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "TEST",
+              "PRODUCTION"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          }
+        },
+        "required": [
+          "environmentId",
+          "name",
+          "kind",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100
     },
     "ApplicationCreateRequest": {
       "type": "object",
@@ -4722,6 +4774,17 @@
         },
         "version": {
           "$ref": "#/$defs/Version"
+        },
+        "activePermissionCount": {
+          "$ref": "#/$defs/Version"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlatformPermission"
+          },
+          "minItems": 0,
+          "maxItems": 100
         }
       },
       "required": [
@@ -5241,59 +5304,66 @@
           ]
         },
         "changes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "field": {
-                "$ref": "#/$defs/Id"
-              },
-              "before": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "minLength": 0,
-                    "maxLength": 1000
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/Id"
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "after": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "minLength": 0,
-                    "maxLength": 1000
+                  "before": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  {
-                    "type": "null"
+                  "after": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "capability": {
+                    "$ref": "#/$defs/Id"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "OWNER",
+                      "ADMIN",
+                      "MEMBER",
+                      "SELF"
+                    ]
                   }
-                ]
+                },
+                "required": [
+                  "field",
+                  "before",
+                  "after"
+                ],
+                "additionalProperties": false
               },
-              "capability": {
-                "$ref": "#/$defs/Id"
-              },
-              "role": {
-                "type": "string",
-                "enum": [
-                  "OWNER",
-                  "ADMIN",
-                  "MEMBER",
-                  "SELF"
-                ]
-              }
+              "minItems": 0,
+              "maxItems": 100
             },
-            "required": [
-              "field",
-              "before",
-              "after"
-            ],
-            "additionalProperties": false
-          },
-          "minItems": 0,
-          "maxItems": 100
+            {
+              "type": "null"
+            }
+          ]
         },
         "reason": {
           "oneOf": [
@@ -10176,6 +10246,22 @@
       "properties": {
         "data": {
           "$ref": "#/$defs/PlatformPermission"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "data",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "PlatformEnvironmentListResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/PlatformEnvironmentList"
         },
         "requestId": {
           "$ref": "#/$defs/Id"

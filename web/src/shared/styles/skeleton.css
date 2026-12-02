@@ -836,7 +836,7 @@
   .sk-rail-shell:is(.is-users,.is-platform-tenants,.is-applications,.is-audit) { grid-template-columns: 1fr; min-height: 0; }
   .sk-rail-shell:is(.is-users,.is-platform-tenants,.is-applications,.is-audit) .sk-rail-aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside { padding: 16px 20px; }
-  .sk-rail-shell.is-platform-tenants .sk-rail-aside { max-height: 260px; overflow: hidden; }
+  .sk-rail-shell.is-platform-tenants .sk-list { max-height: 260px; overflow: hidden; }
   .sk-directory { grid-column: 1/-1; }
   :is(.sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside,.sk-directory) .sk-list {
     display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 6px; padding: 0;
@@ -906,3 +906,25 @@
   .sk-policy-actions .sk-bone { width:44px; }
   .sk-policy-topbar { min-height:84px; padding-block:8px; box-sizing:border-box; }
 }
+
+.sk-rail-shell:is(.is-users,.is-applications) .sk-rail-aside { gap: 16px; }
+.sk-rail-shell.is-platform-tenants .sk-list-item, .pt-rail .sk-list-item { min-height: 54px; }
+.sk-list-avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+.apps-rail-list .sk-list-avatar { border-radius: 8px; }
+.pt-rail .sk-list-avatar { width: 34px; height: 34px; border-radius: 9px; }
+.sk-detail.is-wide { gap: 18px; }
+.sk-platform-table-wrap { width: 100%; overflow-x: auto; }
+.sk-platform-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sk-platform-table th, .sk-platform-table td { padding: 6px 12px; text-align: left; }
+.sk-platform-table .sk-bone { width: 72%; height: 13px; }
+.sk-platform-table.is-audit { min-width: 720px; }
+.sk-platform-table.is-audit tbody tr, .pa-table tr[data-collection-status] { height: 52px; }
+.sk-platform-table.is-members tr { height: 38px; }
+.sk-clients-card .sk-billing-history-row:not(.sk-table-head) { min-height: 53px; }
+.sk-page-foot { display: flex; align-items: center; height: 47px; padding-inline: 16px; }
+
+@media (min-width:1081px) {
+  .sk-rail-shell:is(.is-platform-tenants,.is-audit) { grid-template-columns: 248px minmax(0, 1fr); }
+}
+.sk-rail-shell:is(.is-platform-tenants,.is-audit,.is-users,.is-applications) .sk-rail-detail-inner,
+.sk-detail.is-wide { max-width: 1000px; }
