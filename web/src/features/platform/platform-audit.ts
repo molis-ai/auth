@@ -1,3 +1,5 @@
+import { formatAuditTimestamp, formatRelativeAuditTime } from "../../shared/format/date.ts";
+export { formatAuditTimestamp, formatRelativeAuditTime };
 export interface AuditChange {
   field: string;
   before: unknown;
@@ -94,28 +96,6 @@ export function auditActorLabel(event: Pick<AuditEvent, "actorDisplayName" | "ac
   return event.actorDisplayName ?? event.actorUserId;
 }
 
-export function formatAuditTimestamp(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-export function formatRelativeAuditTime(iso: string, nowMs = Date.now()): string {
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "";
-  const diffMs = nowMs - time;
-  if (diffMs < 0) return formatAuditTimestamp(iso).slice(0, 10);
-  if (diffMs < 60_000) return "刚刚";
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins} 分钟前`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} 小时前`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days} 天前`;
-  return formatAuditTimestamp(iso).slice(0, 10);
-}
-
 export function formatDiffValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string") return value;
@@ -145,18 +125,6 @@ export function targetKindTone(kind: string): "tenant" | "app" | "user" | "billi
   if (normalized === "USER" || normalized === "PERMISSION") return "user";
   if (normalized === "SUBSCRIPTION" || normalized === "SEAT" || normalized === "CATALOG") return "billing";
   return "neutral";
-}
-
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below
-  }
-  return false;
 }
 
 export function createAuditRowFormatter() {

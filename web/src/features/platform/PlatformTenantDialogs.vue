@@ -1,234 +1,36 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, type Ref } from "vue";
-import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
-import { accountErrorMessage } from "../../shared/api/errors.ts";
-import type { WriteOptions } from "../../shared/api/idempotent-submit.ts";
-import { platformTenantPath as teamPath, type PlatformTenant } from "./platform-tenants.ts";
+import { usePlatformTask } from "./use-platform-task.ts";
+import { useAccountContext } from "../../shared/api/account-context.ts";
+import type { PlatformTenant } from "./platform-tenants.ts";
 import PlatformOwnerPicker from "./PlatformOwnerPicker.vue";
+import { useTenantCreateDialog } from "./use-tenant-create-dialog.ts";
+import { useTenantStatusDialog } from "./use-tenant-status-dialog.ts";
+import { useTenantTransferDialog } from "./use-tenant-transfer-dialog.ts";
 
-const props = defineProps<{
-  client: AccountClient;
-  hasUserRead: boolean;
-  submitWrite: <T>(path: string, body: unknown, options: WriteOptions<T>) => Promise<void>;
-  refresh: (team: PlatformTenant, created: boolean) => Promise<void>;
-}>();
+const props = defineProps<{ hasUserRead: boolean; refresh: (team: PlatformTenant, created: boolean) => Promise<void> }>();
 const emit = defineEmits<{ expired: [error: unknown]; committed: [team: PlatformTenant] }>();
 const busy = defineModel<boolean>("busy", { required: true });
-
-// Create Team modal state
-const createDialog = ref<HTMLDialogElement>();
-const createName = ref("");
-const createOwner = ref("");
-const createOpen = ref(false);
-const createReason = ref("");
-const createError = ref("");
-
-// Disable / Enable Team modal state
-const statusDialog = ref<HTMLDialogElement>();
-const statusMode = ref<"disable" | "enable">("disable");
-const statusTarget = ref<PlatformTenant>();
-const statusReason = ref("");
-const statusError = ref("");
-const transferDialog = ref<HTMLDialogElement>();
-const transferTarget = ref<PlatformTenant>();
-const transferOwner = ref("");
-const transferReason = ref("");
-const transferError = ref("");
-
-let active = true;
-
-async function run(task: () => Promise<void>, errorTarget: Ref<string>) {
-  if (busy.value) return;
-  busy.value = true;
-  errorTarget.value = "";
-  try {
-    await task();
-  } catch (error) {
-    if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-    errorTarget.value = accountErrorMessage(error);
-    emit("expired", error);
-  } finally {
-    if (active) busy.value = false;
-  }
-}
-
-// Create Team modal handlers
-async function openCreateModal() {
-  if (busy.value) return;
-  createName.value = "";
-  createReason.value = "";
-  createError.value = "";
-  createOwner.value = "";
-  createOpen.value = true;
-  await nextTick();
-  if (active) createDialog.value?.showModal();
-}
-
-function closeCreateModal() {
-  createDialog.value?.close();
-  createOpen.value = false;
-  createError.value = "";
-}
-
-function cancelCreateModal() {
-  if (!busy.value) closeCreateModal();
-}
-
-function submitCreateTeam() {
-  const name = createName.value.trim();
-  const ownerUserId = createOwner.value.trim();
-  const reason = createReason.value.trim();
-
-  if (!name) {
-    createError.value = "请输入有效的团队名称";
-    return;
-  }
-  if (!ownerUserId) {
-    createError.value = "请选择或输入初始所有者账号编号";
-    return;
-  }
-  if (!reason) {
-    createError.value = "请填写操作原因";
-    return;
-  }
-
-  return run(async () => {
-    await props.submitWrite<PlatformTenant>(
-      "/platform/tenants",
-      { name, ownerUserId, reason },
-      {
-        action: "create-platform-tenant",
-        success: `已创建团队「${name}」`,
-        refreshMessage: "团队已创建，但团队列表暂未刷新。",
-        committed: created => {
-          if (!active) return;
-          emit("committed", created);
-          closeCreateModal();
-        },
-        after: async created => {
-          if (!active) return;
-          await props.refresh(created, true);
-        },
-      },
-    );
-  }, createError);
-}
-
-// Disable / Enable Team modal handlers
-async function openStatusModal(mode: "disable" | "enable", team: PlatformTenant) {
-  if (busy.value) return;
-  statusMode.value = mode;
-  statusTarget.value = team;
-  statusReason.value = "";
-  statusError.value = "";
-  await nextTick();
-  if (active) statusDialog.value?.showModal();
-}
-
-function closeStatusModal() {
-  statusDialog.value?.close();
-  statusTarget.value = undefined;
-  statusError.value = "";
-}
-
-function cancelStatusModal() {
-  if (!busy.value) closeStatusModal();
-}
-
-const statusQuickReasons = computed(() =>
-  statusMode.value === "disable"
-    ? ["安全风控临时冻结", "客户订阅到期暂停服务", "合规复核中暂挂空间"]
-    : ["风控复核通过，恢复使用", "客户续约完成，重新启用"],
-);
-
-function submitStatusChange() {
-  const target = statusTarget.value;
-  const reason = statusReason.value.trim();
-  if (!target) return;
-  if (!reason) {
-    statusError.value = "请填写非空操作原因";
-    return;
-  }
-
-  const isDisable = statusMode.value === "disable";
-  const endpoint = `/platform/tenants/${encodeURIComponent(target.tenantId)}/${isDisable ? "disable" : "enable"}`;
-
-  return run(async () => {
-    await props.submitWrite<PlatformTenant>(
-      endpoint,
-      { expectedVersion: target.version, reason },
-      {
-        action: `status-platform-tenant-${target.tenantId}`,
-        success: isDisable ? `已停用「${target.name}」` : `已恢复启用「${target.name}」`,
-        refreshMessage: "团队状态已变更，但列表暂未刷新。",
-        committed: updated => {
-          if (!active) return;
-          emit("committed", updated);
-          closeStatusModal();
-        },
-        after: async updated => {
-          if (!active) return;
-          await props.refresh(updated, false);
-        },
-      },
-    );
-  }, statusError);
-}
-
-async function openTransferModal(team: PlatformTenant) {
-  if (busy.value) return;
-  transferTarget.value = team;
-  transferOwner.value = "";
-  transferReason.value = "";
-  transferError.value = "";
-  await nextTick();
-  if (active) transferDialog.value?.showModal();
-}
-
-function closeTransferModal() {
-  transferDialog.value?.close();
-  transferTarget.value = undefined;
-}
-
-function cancelTransferModal() {
-  if (!busy.value) closeTransferModal();
-}
-
-function submitTransfer() {
-  const target = transferTarget.value;
-  const newOwnerUserId = transferOwner.value.trim();
-  const reason = transferReason.value.trim();
-  if (!target || !newOwnerUserId || !reason) return;
-  if (newOwnerUserId === target.ownerUserId) {
-    transferError.value = "请选择另一位活跃用户作为新所有者";
-    return;
-  }
-  return run(() => props.submitWrite<PlatformTenant>(
-    `${teamPath(target.tenantId)}/transfer-owner`,
-    { newOwnerUserId, expectedVersion: target.version, reason },
-    {
-      action: `transfer-platform-tenant-${target.tenantId}`,
-      success: `已移交「${target.name}」的所有权`,
-      refreshMessage: "所有权已移交，团队信息暂未刷新。",
-      committed: updated => {
-        if (!active) return;
-        emit("committed", updated);
-        closeTransferModal();
-      },
-      after: async updated => {
-        if (active) await props.refresh(updated, false);
-      },
-    },
-  ), transferError);
-}
-
+const { submitWrite } = useAccountContext();
+const task = usePlatformTask(error => emit("expired", error), undefined, busy);
+const actions = {
+  ...task,
+  submitWrite,
+  committed: (team: PlatformTenant) => emit("committed", team),
+  refresh: (team: PlatformTenant, created: boolean) => props.refresh(team, created),
+};
+const {
+  createDialog, createName, createOwner, createOpen, createReason, createError, openCreateModal,
+  cancelCreateModal, submitCreateTeam,
+} = useTenantCreateDialog(actions);
+const {
+  statusDialog, statusMode, statusTarget, statusReason, statusError, openStatusModal,
+  cancelStatusModal, statusQuickReasons, submitStatusChange,
+} = useTenantStatusDialog(actions);
+const {
+  transferDialog, transferTarget, transferOwner, transferReason, transferError, openTransferModal,
+  cancelTransferModal, submitTransfer,
+} = useTenantTransferDialog(actions);
 defineExpose({ openCreateModal, openStatusModal, openTransferModal });
-onBeforeUnmount(() => {
-  active = false;
-  createDialog.value?.close();
-  statusDialog.value?.close();
-  transferDialog.value?.close();
-});
 </script>
 
 <template>
@@ -260,7 +62,7 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <PlatformOwnerPicker v-if="createOpen" v-model="createOwner" :client="client" label="初始所有者"
+          <PlatformOwnerPicker v-if="createOpen" v-model="createOwner" label="初始所有者"
             :can-search="hasUserRead" :disabled="busy" @expired="emit('expired', $event)" />
 
           <div class="pt-field">
@@ -385,7 +187,7 @@ onBeforeUnmount(() => {
         </header>
         <div v-if="transferTarget" class="pt-dialog-body pm-dialog-body">
           <p>「{{ transferTarget.name }}」的原所有者将变为管理员，未完成的所有权交接将取消。</p>
-          <PlatformOwnerPicker v-model="transferOwner" :client="client" label="新所有者"
+          <PlatformOwnerPicker v-model="transferOwner" label="新所有者"
             :can-search="hasUserRead" :exclude="transferTarget.ownerUserId" :disabled="busy"
             @expired="emit('expired', $event)" />
           <div class="pt-field">

@@ -14,7 +14,11 @@ const props = defineProps<Props>();
 const emit = defineEmits<Events>();
 const state = usePlatformTenants(props, emit);
 platformTenantsContext.provide(state);
-const { client, submitWrite, canCreate, canSetStatus, scopeFailed, preloadDialogs, hasUserRead, tenants, members, membersLoading, memberCollection, detailRequested, directoryLoading, busy, message, activeAuditEvent, selectedTenant, selectedOwner, dialogs, hasFilters, resetFilters, reportError, run, load, applyCommitted, refreshCommitted } = state;
+const {
+  canCreate, canSetStatus, scopeFailed, preloadDialogs, hasUserRead, tenants, detailRequested,
+  directoryLoading, busy, message, activeAuditEvent, selectedTenant, selectedOwner, dialogs,
+  hasFilters, resetFilters, run, load, applyCommitted, refreshCommitted,
+} = state;
 </script>
 
 <template>
@@ -36,10 +40,7 @@ const { client, submitWrite, canCreate, canSetStatus, scopeFailed, preloadDialog
           <template v-if="selectedTenant && selectedOwner" :key="selectedTenant.tenantId">
             <PlatformTenantOverview />
 
-            <PlatformTenantMembers v-if="!scopeFailed"
-              :members="members" :count="selectedTenant.memberCount" :loading="membersLoading"
-              :pager="memberCollection" @error="reportError"
-            />
+            <PlatformTenantMembers v-if="!scopeFailed" />
 
             <!-- Card 2: Related Audit Events Preview -->
             <PlatformTenantAuditPreview v-if="!scopeFailed" />
@@ -88,8 +89,8 @@ const { client, submitWrite, canCreate, canSetStatus, scopeFailed, preloadDialog
     </div>
 
     <PlatformTenantDialogs
-      v-if="canCreate || canSetStatus" ref="dialogs" v-model:busy="busy" :client="client" :has-user-read="hasUserRead"
-      :submit-write="submitWrite" :refresh="refreshCommitted"
+      v-if="canCreate || canSetStatus" ref="dialogs" v-model:busy="busy" :has-user-read="hasUserRead"
+      :refresh="refreshCommitted"
       @expired="emit('expired', $event)" @committed="applyCommitted"
     />
 

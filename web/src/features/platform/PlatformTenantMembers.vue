@@ -1,24 +1,17 @@
 <script setup lang="ts">
 import TablePagination from "../../shared/components/TablePagination.vue";
 
-import type { cursorPagination } from "../../shared/api/cursor-collection.ts";
 import { roleLabel } from "../../shared/format/role-label.ts";
-import type { PlatformTenantMember } from "./platform-tenants.ts";
+import { platformTenantsContext } from "./use-platform-tenants.ts";
 
-defineProps<{
-  members: readonly PlatformTenantMember[];
-  count?: number;
-  loading: boolean;
-  pager: ReturnType<typeof cursorPagination<PlatformTenantMember>>;
-}>();
-const emit = defineEmits<{ error: [error: unknown] }>();
+const { members, membersLoading: loading, memberCollection: pager, selectedTenant, reportError } = platformTenantsContext.use();
 </script>
 
 <template>
 <section class="pt-card pm-card" aria-labelledby="pt-member-heading">
   <header class="pt-card-head">
     <div>
-      <h3 id="pt-member-heading">团队成员<span v-if="count !== undefined"> · {{ count }} 人</span></h3>
+      <h3 id="pt-member-heading">团队成员<span v-if="selectedTenant?.memberCount !== undefined"> · {{ selectedTenant.memberCount }} 人</span></h3>
       <p>查看当前成员与角色</p>
     </div>
     <span class="pt-pill is-neutral pm-pill">只读</span>
@@ -28,7 +21,7 @@ const emit = defineEmits<{ error: [error: unknown] }>();
       <thead><tr><th>成员姓名</th><th>邮箱</th><th>角色</th></tr></thead>
       <tbody>
         <template v-if="loading && !members.length">
-          <tr v-for="i in Math.min(count ?? 3, 10)" :key="i" data-collection-status>
+          <tr v-for="i in Math.min(selectedTenant?.memberCount ?? 3, 10)" :key="i" data-collection-status>
             <td v-for="col in 3" :key="col">
               <span v-if="i === 1 && col === 1" class="sk-sr-only" role="status">正在加载成员…</span>
               <span class="sk-bone" style="width:65%;height:13px" />
@@ -48,7 +41,7 @@ const emit = defineEmits<{ error: [error: unknown] }>();
   </div>
   <TablePagination menu-id="platform-member-size" label="团队成员分页" unit="人" :sizes="[10, 20, 50]"
       :size="pager.size.value" :page="pager.page.value" :has-next="pager.hasNext.value" :busy="loading"
-      :count-text="'本页 ' + members.length + ' 人'" @previous="pager.previous" @next="pager.next().catch(error => emit('error', error))" @resize="limit => pager.resize(limit).catch(error => emit('error', error))" />
+      :count-text="'本页 ' + members.length + ' 人'" @previous="pager.previous" @next="pager.next().catch(reportError)" @resize="limit => pager.resize(limit).catch(reportError)" />
 </section>
 </template>
 

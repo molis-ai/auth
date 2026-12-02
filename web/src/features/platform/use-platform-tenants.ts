@@ -1,14 +1,12 @@
+import { usePlatformTask } from "./use-platform-task.ts";
+import { formatAuditTimestamp, formatRelativeAuditTime } from "../../shared/format/date.ts";
+import { copyToClipboard } from "../../shared/format/clipboard.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection, cursorPagination } from "../../shared/api/cursor-collection.ts";
-import { accountErrorMessage } from "../../shared/api/errors.ts";
 import {
   auditActorLabel,
   auditOperationMeta,
-  copyToClipboard,
-  formatAuditTimestamp,
-  formatRelativeAuditTime,
   type AuditEvent,
 } from "./platform-audit.ts";
 import { platformTenantPath as teamPath, tenantOwner, type PlatformTenant, type PlatformTenantMember } from "./platform-tenants.ts";
@@ -29,7 +27,7 @@ export type Events = {
 type Emit = EmitFor<Events>;
 
 export function usePlatformTenants(props: Props, emit: Emit) {
-  const { client, submitWrite } = useAccountContext();
+  const { client } = useAccountContext();
 
   const canCreate = computed(() => props.capabilities.includes("TENANT_CREATE"));
   const canSetStatus = computed(() => props.capabilities.includes("TENANT_STATUS"));
@@ -59,12 +57,11 @@ export function usePlatformTenants(props: Props, emit: Emit) {
   const search = ref("");
   const { applied: appliedSearch, reset: resetSearch } = useDebouncedSearch(search);
   const statusFilter = ref<"ALL" | "ACTIVE" | "DISABLED">("ALL");
-  const busy = ref(false);
   const message = ref("");
   const activeAuditEvent = ref<AuditEvent | null>(null);
 
   const dialogs = ref<InstanceType<typeof PlatformTenantDialogs>>();
-  let active = true;
+  const { active, reportError, run, busy } = usePlatformTask(error => emit("expired", error), message);
 
   const hasFilters = computed(() => statusFilter.value !== "ALL" || Boolean(appliedSearch.value));
   const selectedTenant = computed(() =>
@@ -80,27 +77,6 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     detailRequested.value = true;
     selectedTenantId.value = tenantId;
   });
-
-  async function run(task: () => Promise<void>) {
-    if (busy.value) return;
-    busy.value = true;
-    message.value = "";
-    try {
-      await task();
-    } catch (error) {
-      if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-      message.value = accountErrorMessage(error);
-      emit("expired", error);
-    } finally {
-      if (active) busy.value = false;
-    }
-  }
-
-  function reportError(error: unknown) {
-    if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-    message.value = accountErrorMessage(error);
-    emit("expired", error);
-  }
 
   async function loadScope(tenantId: string | undefined, keepMembers = false) {
     scopeRead?.abort();
@@ -158,7 +134,7 @@ export function usePlatformTenants(props: Props, emit: Emit) {
       tenantCollection.first(path, 30, { revalidate: true }),
       showFeedback && tenantId ? loadScope(tenantId, true) : Promise.resolve(),
     ]);
-    if (loaded && showFeedback && active && !scopeFailed.value) emit("notify", "已同步最新平台团队列表");
+    if (loaded && showFeedback && active() && !scopeFailed.value) emit("notify", "已同步最新平台团队列表");
   }
 
   function applyCommitted(team: PlatformTenant) {
@@ -178,7 +154,7 @@ export function usePlatformTenants(props: Props, emit: Emit) {
 
   async function refreshCommitted(_team: PlatformTenant, created: boolean) {
     await nextTick();
-    if (!active) return;
+    if (!active()) return;
     if (created || hasFilters.value) await load();
     await scopeRequest;
   }
@@ -213,13 +189,20 @@ export function usePlatformTenants(props: Props, emit: Emit) {
     void load().catch(reportError).finally(() => { initialLoading.value = false; });
   });
   onBeforeUnmount(() => {
-    active = false;
     scopeRead?.abort();
     tenantCollection.clear();
     memberCollection.clear();
   });
   const preloadDialogs = () => import("./PlatformTenantDialogs.vue").catch(() => undefined);
-  return { scopeFailed, auditsLoading, preloadDialogs, client, submitWrite, canCreate, canSetStatus, hasUserRead, hasAuditRead, tenantCollection, tenants, nextCursor, loadingMore, members, membersLoading, memberCollection, detailRequested, directoryLoading, busy, message, relatedAudits, latestRelatedAudit, activeAuditEvent, selectedTenant, selectedOwner, search, statusFilter, dialogs, hasFilters, tenantOwner, selectTenant, resetFilters, reportError, run, load, copyField, formatAuditTimestamp, formatRelativeAuditTime, auditOperationMeta, auditActorLabel, applyCommitted, refreshCommitted, emit };
+  return {
+    scopeFailed, auditsLoading, preloadDialogs, canCreate, canSetStatus, hasUserRead, hasAuditRead,
+    tenantCollection, tenants, nextCursor, loadingMore, members, membersLoading, memberCollection,
+    detailRequested, directoryLoading, busy, message, relatedAudits, latestRelatedAudit,
+    activeAuditEvent, selectedTenant, selectedOwner, search, statusFilter, dialogs, hasFilters,
+    tenantOwner, selectTenant, resetFilters, reportError, run, load, copyField,
+    formatAuditTimestamp, formatRelativeAuditTime, auditOperationMeta, auditActorLabel,
+    applyCommitted, refreshCommitted, emit,
+  };
 }
 
 export const platformTenantsContext = createRequiredContext<ReturnType<typeof usePlatformTenants>>("PlatformTenants");

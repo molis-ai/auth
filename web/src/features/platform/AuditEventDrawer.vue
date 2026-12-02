@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { formatAuditTimestamp } from "../../shared/format/date.ts";
+import { copyToClipboard } from "../../shared/format/clipboard.ts";
 import "./platform-primitives.css";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   auditActorLabel,
   auditOperationMeta,
-  copyToClipboard,
-  formatAuditTimestamp,
   auditFieldLabel,
   auditValueLabel,
   targetKindLabel,

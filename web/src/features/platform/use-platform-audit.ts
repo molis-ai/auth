@@ -1,8 +1,7 @@
+import { usePlatformTask } from "./use-platform-task.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorPagination } from "../../shared/api/cursor-collection.ts";
-import { accountErrorMessage } from "../../shared/api/errors.ts";
 import {
   createAuditRowFormatter,
   platformAuditPath,
@@ -42,7 +41,7 @@ export function usePlatformAudit(props: Props, emit: Emit) {
   const { applied: appliedQuery, reset: resetSearch } = useDebouncedSearch(query);
   const message = ref("");
 
-  let active = true;
+  const { active, reportError } = usePlatformTask(error => emit("expired", error), message);
 
   const scopedNames = ref(new Map<string, string>());
   const requestedNames = new Set<string>();
@@ -89,7 +88,7 @@ export function usePlatformAudit(props: Props, emit: Emit) {
       if (!request.signal.aborted) scopedNames.value.set(id, team.name);
     } catch (error) {
       if (request.signal.aborted) requestedNames.delete(id);
-      else if (active) emit("expired", error);
+      else if (active()) emit("expired", error);
     } finally {
       if (nameRequest === request) nameRequest = undefined;
     }
@@ -105,7 +104,7 @@ export function usePlatformAudit(props: Props, emit: Emit) {
         tenantId: scope,
         q: appliedQuery.value,
       }), auditCollection.size.value, { revalidate: true });
-      if (!loaded || !active) return;
+      if (!loaded || !active()) return;
       if (scope && scope === tenantScope.value) {
         const name = allEvents.value.find(event => event.tenantId === scope)?.tenantName;
         if (name) scopedNames.value.set(scope, name);
@@ -113,18 +112,14 @@ export function usePlatformAudit(props: Props, emit: Emit) {
       }
       if (showFeedback) emit("notify", "已刷新平台审计日志");
     } catch (error) {
-      if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-      message.value = accountErrorMessage(error);
-      emit("expired", error);
+      reportError(error);
     }
   }
 
   async function changePage(task: () => Promise<unknown>) {
     try { await task(); }
     catch (error) {
-      if (!active || (error instanceof AuthError && error.code === "CANCELLED")) return;
-      message.value = accountErrorMessage(error);
-      emit("expired", error);
+      reportError(error);
     }
   }
 
@@ -143,13 +138,16 @@ export function usePlatformAudit(props: Props, emit: Emit) {
   });
   onMounted(() => void load().finally(() => { initialLoading.value = false; }));
   onBeforeUnmount(() => {
-    active = false;
     nameRequest?.abort();
     auditCollection.clear();
   });
   const formatRow = createAuditRowFormatter();
   const eventRows = computed(() => allEvents.value.map(formatRow));
-  return { hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succeededCount, deniedCount, busy, message, load, changePage, auditCollection, resetFilters, isFiltered, categories, category, resultFilter, query, eventRows };
+  return {
+    hasTenantRead, tenantScope, scopedName, selectedEvent, allEvents, succeededCount, deniedCount,
+    busy, message, load, changePage, auditCollection, resetFilters, isFiltered, categories,
+    category, resultFilter, query, eventRows,
+  };
 }
 
 export const platformAuditContext = createRequiredContext<ReturnType<typeof usePlatformAudit>>("PlatformAudit");

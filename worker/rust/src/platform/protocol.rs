@@ -111,3 +111,161 @@ impl Snapshot<'_> {
         result.err().unwrap_or(error)
     }
 }
+
+/// Domain rows are decoded after the shared authority check and before replay.
+pub(super) trait Mutation: Sized {
+    const AUDIT_FORBIDDEN_CHANGE: bool = true;
+    fn observe_attempt(_a: &Auth, _action: &Action, _started: i64, _result: &Result<Value>) {}
+
+    fn reads(a: &Auth, action: &Action, body: &Value) -> Result<Vec<D1PreparedStatement>>;
+    fn decode(
+        snapshot: &mut Snapshot,
+        action: &Action,
+        guards: &mut Vec<D1PreparedStatement>,
+    ) -> Result<Self>;
+    fn change(
+        &self,
+        service: &Service,
+        action: &Action,
+        body: &Value,
+    ) -> Result<management_access::Change>;
+    fn event(
+        &self,
+        service: &Service,
+        action: &Action,
+        body: &Value,
+        change: &management_access::Change,
+    ) -> Result<D1PreparedStatement>;
+}
+
+impl Snapshot<'_> {
+    pub(super) fn required_row(&mut self) -> Result<Value> {
+        let row = management_access::first(&mut self.rows)?;
+        ensure(!row.is_null(), 404, "NOT_FOUND")?;
+        Ok(row)
+    }
+}
+
+pub(super) async fn mutate<D: Mutation>(
+    a: &Auth,
+    action: &Action,
+    body: &Value,
+    capability: &str,
+    duplicate: &'static str,
+) -> Result<Value> {
+    let runner = MutationRunner::new(a)?;
+    let snapshot = async || {
+        let mut snap = load(a, &runner, action, capability, D::reads(a, action, body)?).await?;
+        snap.authorize(action, body).await?;
+        let mut guards = vec![snap.service.permission_guard(&snap.permission)?];
+        let domain = D::decode(&mut snap, action, &mut guards)?;
+        Ok::<_, Failure>((snap, domain, guards))
+    };
+    let (snap, domain, guards) = snapshot().await?;
+    let replay = |row: &Value| {
+        Ok::<_, Failure>(
+            MutationRunner::replay_data(row, body)?.map(|mut reply| reply["data"].take()),
+        )
+    };
+    if let Some(result) = replay(&snap.receipt)? {
+        return Ok(result);
+    }
+    let started = now();
+    let rechecking = std::cell::Cell::new(false);
+    let replayed = std::cell::Cell::new(false);
+    let service = &snap.service;
+    let result = runner
+        .run(
+            async {
+                let change = domain.change(service, action, body)?;
+                let audit = domain.event(service, action, body, &change)?;
+                let mut writes = management_access::base(service)?;
+                writes.extend(guards);
+                writes.push(charge(service, "platform:write")?);
+                writes.extend(change.writes);
+                let receipt =
+                    management_access::receipt(service, action, body, &runner.key, &change.result)?;
+                Ok(management_access::PreparedMutation {
+                    result: change.result,
+                    writes,
+                    audit,
+                    receipt,
+                })
+            },
+            async || {
+                rechecking.set(true);
+                let (current, _, _) = snapshot().await?;
+                let result = replay(&current.receipt)?;
+                replayed.set(result.is_some());
+                Ok(result)
+            },
+            duplicate,
+        )
+        .await;
+    if !replayed.get() {
+        D::observe_attempt(a, action, started, &result);
+    }
+    match result {
+        Err(e) if D::AUDIT_FORBIDDEN_CHANGE && !rechecking.get() && e.code == "FORBIDDEN" => {
+            Err(snap.denial(action, body, e).await)
+        }
+        result => result,
+    }
+}
+
+pub(super) fn validate_request(a: &Auth, action: &Action, body: &Value) -> Result<()> {
+    if let Some(schema) = action.schema {
+        shape(schema, body)?;
+        if body.get("reason").is_some() {
+            ensure(
+                !text(body, "reason").trim().is_empty(),
+                400,
+                "INVALID_REQUEST",
+            )?;
+        }
+    }
+    let q = a.query_values()?;
+    fields(
+        q,
+        &[],
+        match action.op {
+            "user.list" => &[
+                "limit",
+                "cursor",
+                "status",
+                "q",
+                "hasPermission",
+                "capability",
+            ],
+            "application.list" => &["limit", "cursor", "q", "status"],
+            "user.get" => &["include"],
+            "environment.list" => &[],
+            op if op.ends_with(".list") => &["limit", "cursor"],
+            _ => &[],
+        },
+    )?;
+    Ok(())
+}
+
+pub(super) fn resource_action(
+    path: &str,
+    id: &str,
+    op: &'static str,
+    schema: Option<&'static str>,
+    capability: Option<&str>,
+) -> Result<Action> {
+    if let Some(cap) = capability {
+        shape("PlatformCapability", &serde_json::json!(cap))?;
+    }
+    if !id.is_empty() {
+        shape("Id", &serde_json::json!(id))?;
+    }
+    Ok(Action {
+        op,
+        schema,
+        path: path.into(),
+        tenant_id: String::new(),
+        id: id.into(),
+        capability: capability.map(String::from),
+    })
+}

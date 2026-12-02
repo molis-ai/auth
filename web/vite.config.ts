@@ -20,7 +20,11 @@ export default defineConfig({
         codeSplitting: {
           groups: [{
             name: 'console-shared',
-            test: /\/shared\/(?:format\/(?:date|role-label)|api\/read-pages|composables\/create-required-context)\.ts$/,
+            test: /\/shared\/(?:format\/(?:date|clipboard|role-label)|composables\/create-required-context)\.ts$/,
+            includeDependenciesRecursively: false,
+          }, {
+            name: 'cursor-collection',
+            test: /\/(?:shared\/api\/cursor-collection|features\/platform\/use-platform-task)\.ts$/,
             includeDependenciesRecursively: false,
           }],
         },

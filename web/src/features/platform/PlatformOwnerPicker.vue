@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
+import { AuthError } from "../../shared/api/account-client.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 import type { PlatformDirectoryUser } from "./platform-tenants.ts";
 import { useDebouncedSearch } from "../../shared/composables/use-debounced-search.ts";
 
+import { useAccountContext } from "../../shared/api/account-context.ts";
+
+const { client } = useAccountContext();
 const props = defineProps<{
-  client: AccountClient;
   label: string;
   canSearch: boolean;
   disabled: boolean;
@@ -38,7 +40,7 @@ watch([applied, manual], async ([keyword, manualMode], _, onCleanup) => {
   const params = new URLSearchParams({ status: "ACTIVE", limit: "20" });
   if (keyword) params.set("q", keyword);
   try {
-    const page = await props.client.request<{ items: PlatformDirectoryUser[] }>(
+    const page = await client.request<{ items: PlatformDirectoryUser[] }>(
       `/platform/users?${params}`, undefined, "GET", undefined, request.signal,
     );
     if (!request.signal.aborted && query.value.trim() === keyword) {

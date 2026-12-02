@@ -12,29 +12,12 @@ pub(crate) struct Service<'a> {
     pub s: Value,
     pub c: Value,
 }
-pub(crate) struct Context {
+#[derive(Default)]
+pub(crate) struct ReadRecord {
     pub tenant: Value,
     pub member: Value,
     pub record: Value,
-    pub from: Value,
-    pub target_permission: Value,
-    pub to: Value,
     pub permission: Value,
-    pub guards: Vec<D1PreparedStatement>,
-}
-impl Context {
-    pub(crate) fn new() -> Self {
-        Self {
-            tenant: Value::Null,
-            member: Value::Null,
-            record: Value::Null,
-            from: Value::Null,
-            target_permission: Value::Null,
-            to: Value::Null,
-            permission: Value::Null,
-            guards: vec![],
-        }
-    }
 }
 pub(crate) struct Action {
     pub op: &'static str,
@@ -69,27 +52,20 @@ pub(crate) const ACTIVE_MEMBER: &str = "tenant_id=? AND status='ACTIVE'";
 pub(crate) const ACTIVE_PERMISSION: &str = "permission=? AND status='ACTIVE'";
 pub(crate) const ALL_ROLES: &[&str] = &["OWNER", "ADMIN", "MEMBER"];
 
-pub(crate) fn require_member(ctx: &Context, roles: &[&str]) -> Result<()> {
-    require_member_with_status(ctx, roles, false)
-}
-
 pub(crate) fn require_member_with_status(
-    ctx: &Context,
+    tenant: &Value,
+    member: &Value,
     roles: &[&str],
     allow_disabled: bool,
 ) -> Result<()> {
+    ensure(!tenant.is_null() && !member.is_null(), 404, "NOT_FOUND")?;
     ensure(
-        !ctx.tenant.is_null() && !ctx.member.is_null(),
-        404,
-        "NOT_FOUND",
-    )?;
-    ensure(
-        ctx.tenant["status"] == "ACTIVE" || (allow_disabled && ctx.tenant["status"] == "DISABLED"),
+        tenant["status"] == "ACTIVE" || (allow_disabled && tenant["status"] == "DISABLED"),
         403,
         "TENANT_DISABLED",
     )?;
     ensure(
-        roles.contains(&text(&ctx.member, "role").as_str()),
+        roles.contains(&text(member, "role").as_str()),
         403,
         "FORBIDDEN",
     )
@@ -113,158 +89,9 @@ impl Service<'_> {
     }
 }
 
-pub fn ttl(name: &str) -> i64 {
-    crate::core::contracts::unified_policy::default_integer(name) * 1000
-}
-pub fn base(s: &Service<'_>) -> Result<Vec<D1PreparedStatement>> {
-    Ok(vec![
-        login_sessions::client_guard(s.a, &s.c)?,
-        login_sessions::active_guard(s.a, &s.s)?,
-    ])
-}
-pub fn key(a: &Auth) -> Result<String> {
-    let key = a.header("Idempotency-Key");
-    ensure(
-        (16..=128).contains(&key.chars().count()),
-        400,
-        "INVALID_REQUEST",
-    )?;
-    Ok(hash(&key))
-}
-pub async fn replay(
-    s: &Service<'_>,
-    action: &Action,
-    b: &Value,
-    key: &str,
-) -> Result<Option<Value>> {
-    let row=s.a.s.one("SELECT * FROM auth_management_result WHERE actor_user_id=? AND client_id=? AND operation=? AND target=? AND idempotency_key_hash=? AND expires_at>?",vec![s.s["user_id"].clone(),s.s["client_id"].clone(),action.op.into(),action.path.clone().into(),key.into(),now().into()]).await?;
-    Ok(MutationRunner::replay_data(&row, b)?.map(|mut data| data["data"].take()))
-}
-pub fn receipt(
-    s: &Service<'_>,
-    action: &Action,
-    b: &Value,
-    key: &str,
-    result: &Value,
-) -> Result<Vec<D1PreparedStatement>> {
-    let n = now();
-    let args = vec![
-        s.s["user_id"].clone(),
-        s.s["client_id"].clone(),
-        action.op.into(),
-        action.path.clone().into(),
-        key.into(),
-        n.into(),
-    ];
-    Ok(vec![s.a.s.statement("DELETE FROM auth_management_result WHERE actor_user_id=? AND client_id=? AND operation=? AND target=? AND idempotency_key_hash=? AND expires_at<=?",args)?,
-        s.a.s.statement("INSERT INTO auth_management_result(actor_user_id,client_id,operation,target,idempotency_key_hash,request_hash,response_json,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)",vec![s.s["user_id"].clone(),s.s["client_id"].clone(),action.op.into(),action.path.clone().into(),key.into(),hash(&b.to_string()).into(),json!({"data":result}).to_string().into(),n.into(),(n+ttl("idempotencyTtlSeconds")).into()])?])
-}
-pub(crate) struct PreparedMutation {
-    pub result: Value,
-    pub writes: Vec<D1PreparedStatement>,
-    pub audit: D1PreparedStatement,
-    pub receipt: Vec<D1PreparedStatement>,
-}
-
-pub(crate) struct MutationRunner<'a> {
-    a: &'a Auth,
-    pub key: String,
-}
-
-impl<'a> MutationRunner<'a> {
-    pub(crate) fn new(a: &'a Auth) -> Result<Self> {
-        Ok(Self { a, key: key(a)? })
-    }
-
-    pub(crate) async fn load(
-        &self,
-        op: &str,
-        target: &str,
-        current_account: bool,
-        additional: Vec<D1PreparedStatement>,
-    ) -> Result<(Service<'a>, Value, Vec<Vec<Value>>)> {
-        let raw = self.a.header("Authorization");
-        let (digest, credential) =
-            login_sessions::active_lookup(self.a, login_sessions::bearer(&raw))?;
-        let receipt = self.a.s.statement(
-            "SELECT r.* FROM auth_management_result r
-             JOIN auth_login_session s ON s.user_id=r.actor_user_id AND s.client_id=r.client_id
-             JOIN auth_login_access_token t ON t.login_session_id=s.id
-             WHERE t.token_hash=? AND r.operation=?
-               AND r.target=CASE WHEN ? THEN s.user_id ELSE ? END
-               AND r.idempotency_key_hash=? AND r.expires_at>?",
-            vec![
-                digest.clone().into(),
-                op.into(),
-                current_account.into(),
-                target.into(),
-                self.key.clone().into(),
-                now().into(),
-            ],
-        )?;
-        let mut statements = vec![credential, receipt];
-        statements.extend(additional);
-        let mut rows = self.a.s.batch_read(statements).await?.into_iter();
-        let credentials = first(&mut rows)?;
-        let (s, c) =
-            login_sessions::active_result(self.a, credentials, digest, &self.a.header("Origin"))?;
-        Ok((
-            Service { a: self.a, s, c },
-            first(&mut rows)?,
-            rows.collect(),
-        ))
-    }
-
-    pub(crate) fn replay_data(row: &Value, body: &Value) -> Result<Option<Value>> {
-        if row.is_null() {
-            return Ok(None);
-        }
-        ensure(
-            row["request_hash"] == hash(&body.to_string()),
-            409,
-            "IDEMPOTENCY_CONFLICT",
-        )?;
-        Ok(Some(parsed(row, "response_json")?))
-    }
-
-    pub(crate) async fn run(
-        &self,
-        prepare: impl Future<Output = Result<PreparedMutation>>,
-        replay_conflict: impl AsyncFnOnce() -> Result<Option<Value>>,
-        duplicate_code: &'static str,
-    ) -> Result<Value> {
-        let result: Result<Value> = async {
-            let PreparedMutation {
-                result,
-                mut writes,
-                audit,
-                receipt,
-            } = prepare.await?;
-            writes.push(audit);
-            writes.extend(receipt);
-            self.a.s.batch(writes, "VERSION_CONFLICT").await?;
-            Ok(result)
-        }
-        .await;
-        match result {
-            Err(failure) if matches!(failure.code, "VERSION_CONFLICT" | "ALREADY_EXISTS") => {
-                if let Some(replayed) = replay_conflict().await? {
-                    Ok(replayed)
-                } else {
-                    Err(Failure {
-                        status: 409,
-                        code: if failure.code == "ALREADY_EXISTS" {
-                            duplicate_code
-                        } else {
-                            failure.code
-                        },
-                    })
-                }
-            }
-            result => result,
-        }
-    }
-}
+pub(crate) use super::management_mutation::{
+    MutationRunner, PreparedMutation, base, receipt, replay, ttl,
+};
 pub const ACTOR: &str = "(SELECT user_id FROM actor)";
 
 #[derive(Clone, Copy)]
@@ -298,8 +125,8 @@ pub struct Lookup {
 
 pub enum Read {
     Rows(PageQuery),
-    Expanded(fn(&Context) -> Result<Value>, Vec<Section>),
-    Detail(fn(&Context) -> Result<Value>),
+    Expanded(fn(&ReadRecord) -> Result<Value>, Vec<Section>),
+    Detail(fn(&ReadRecord) -> Result<Value>),
     Page {
         sql: String,
         args: Vec<Value>,
@@ -395,7 +222,7 @@ fn sign_cursor(a: &Auth, scope: &str, authority: &Value, anchor: Value) -> Resul
 
 struct Snapshot<'a> {
     service: Service<'a>,
-    ctx: Context,
+    ctx: ReadRecord,
 }
 impl Snapshot<'_> {
     fn authority(&self) -> Value {
@@ -465,7 +292,7 @@ impl<'a> ReadQuery<'a> {
             &self.a.header("Origin"),
         )?;
         let service = Service { a: self.a, s, c };
-        let mut ctx = Context::new();
+        let mut ctx = ReadRecord::default();
         match self.access {
             Access::Session => {}
             access @ (Access::Permission(_) | Access::Both(..) | Access::Either(..)) => {
@@ -487,7 +314,7 @@ impl<'a> ReadQuery<'a> {
                         ctx.member["role"].clone(),
                     )
                     .is_ok_and(|role| role.can_read_disabled_tenant());
-                require_member_with_status(&ctx, &roles, can_read_disabled)?;
+                require_member_with_status(&ctx.tenant, &ctx.member, &roles, can_read_disabled)?;
             }
         }
         if include_lookup && self.lookup.is_some() {

@@ -18,13 +18,13 @@ Wrangler 本地、预览、正式入口均为 `worker/rust/build/index.js`，由
 | `core/contracts/` | 公共合同结构与环境策略校验 |
 | `core/management_protocol.rs` | 管理列表的参数、筛选与游标格式，排序列和可接受的筛选值由调用方传入 |
 | `auth/` | 认证能力、登录注册、外部登录、中央会话、管理交接和敏感操作二次验证 |
-| `auth/management_access.rs` | 管理请求的会话、平台权限及团队成员资格检查，绑定授权快照、游标和幂等写入 |
+| `auth/management_access.rs` | 管理请求的会话、平台权限及团队成员资格检查，绑定授权快照和分页游标；`management_mutation.rs` 负责原子写入与幂等回执 |
 | `auth/{sync_read_proof,test_admission}.rs` | 依赖当前中央会话的同步读证明，以及依赖已验证身份的测试环境准入 |
 | `account/` | 个人资料、登录方式、密码及账号会话管理 |
-| `team/` | 团队、角色、创建策略、成员、邀请和所有权交接 |
+| `team/` | 自助团队、角色、创建策略、成员、邀请和所有权交接 |
 | `internal/` | 私有服务入口的中央会话、团队主体、批量成员与平台审计权限核验 |
 | `role_policy/` | Auth 能力字典、已发布角色策略、版本缓存和平台发布 |
-| `platform/` | 平台用户和权限、团队治理、应用及登录客户端管理 |
+| `platform/` | `users`、`permissions`、`tenants`、`applications`、`clients` 各自处理对应管理请求，写入共用 `protocol` 的鉴权、限流与重放流程 |
 | `audit/` | 统一管理审计写入与平台、团队审计查询 |
 | `delivery/` | 邮件与短信投递、供应商适配、模板和邀请提交后的邮件通知 |
 | `web/` | 同源 Cookie/CSRF、浏览器会话、网页认证事务、账号 BFF |

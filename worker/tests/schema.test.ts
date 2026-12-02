@@ -315,7 +315,7 @@ test('high-volume Auth list and cleanup plans use existing indexes', () => {
         ' WHERE (instr(lower(u.display_name),lower(?))>0 OR instr(lower(u.id),lower(?))>0 OR EXISTS(SELECT 1 FROM auth_user_email e WHERE e.user_id=u.id AND instr(lower(e.canonical_email),lower(?))>0))',
       ].map((where, index): [string, string, string[], RegExp, RegExp] => [
         ['user.list', 'user.get', 'user.list?q'][index],
-        query('platform/platform_accounts.rs', 'SELECT u.id,u.display_name,u.status,') +
+        query('platform/users.rs', 'SELECT u.id,u.display_name,u.status,') +
           where +
           ' ORDER BY id LIMIT 10',
         index === 0 ? [] : index === 1 ? ['u4'] : ['user', 'user', 'user'],
@@ -378,7 +378,7 @@ test('high-volume Auth list and cleanup plans use existing indexes', () => {
       ],
       [
         'PLATFORM_TENANTS',
-        query('team/mod.rs', 'SELECT t.id,t.name,t.status,t.version,\n    t.managed_at') +
+        query('platform/tenants.rs', 'SELECT t.id,t.name,t.status,t.version,\n    t.managed_at') +
           ' WHERE t.id=?',
         ['t2'],
         /uk_tenant_current_owner/,

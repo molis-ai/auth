@@ -1,7 +1,8 @@
 //! AUTH-10 membership transitions commit atomically with transfer cancellation and revision bumps.
+use super::TeamMutationContext;
 use crate::{
     auth::management_access as protocol,
-    auth::management_access::{Action, Context, Service, expected},
+    auth::management_access::{Action, Service, expected},
     core::http::*,
     team::member_view,
 };
@@ -15,7 +16,7 @@ pub(crate) struct ExitPlan {
 pub(crate) fn prepare_exit(
     s: &Service,
     action: &Action,
-    ctx: &Context,
+    ctx: &TeamMutationContext,
     b: &Value,
 ) -> Result<ExitPlan> {
     let m = if action.op == "member.leave" {

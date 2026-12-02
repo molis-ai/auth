@@ -1,7 +1,8 @@
 //! Ownership transfer swaps roles atomically.
+use super::TeamMutationContext;
 use crate::{
     auth::management_access::{self as protocol, ACTOR, Read},
-    auth::management_access::{Action, Change, Context, Service, expected},
+    auth::management_access::{Action, Change, Service, expected},
     core::http::*,
     core::security::uuid,
     team::{MEMBER_WITH_USER, TENANTS, member_view},
@@ -33,7 +34,11 @@ pub fn list() -> Read {
     )
 }
 impl Service<'_> {
-    pub async fn transfer_context(&self, ctx: &mut Context, action: &Action) -> Result<()> {
+    pub async fn transfer_context(
+        &self,
+        ctx: &mut TeamMutationContext,
+        action: &Action,
+    ) -> Result<()> {
         let select = |sql: &str| self.a.s.statement(sql, vec![action.id.clone().into()]);
         let member = |column| {
             select(&format!(
@@ -91,7 +96,7 @@ impl Service<'_> {
     pub async fn transfer_change(
         &self,
         action: &Action,
-        ctx: &Context,
+        ctx: &TeamMutationContext,
         b: &Value,
     ) -> Result<Change> {
         let n = now();
@@ -177,78 +182,6 @@ impl Service<'_> {
             result,
             writes: w,
             target_user: ctx.to["user_id"].clone(),
-        })
-    }
-}
-
-impl Service<'_> {
-    pub(super) fn platform_transfer_owner(&self, ctx: &Context, body: &Value) -> Result<Change> {
-        expected(body, &ctx.tenant)?;
-        let tenant = &ctx.tenant["id"];
-        let previous = &ctx.tenant["owner_user_id"];
-        let target = &body["newOwnerUserId"];
-        ensure(target != previous, 409, "VERSION_CONFLICT")?;
-
-        let owner = json!({"id":ctx.tenant["owner_membership_id"],"version":ctx.tenant["owner_membership_version"],
-            "tenant_id":tenant,"user_id":previous,"status":"ACTIVE","role":"OWNER"});
-        ensure(!ctx.record.is_null(), 404, "NOT_FOUND")?;
-        let new_user = &ctx.record;
-        let new_member = (!ctx.to.is_null()).then_some(&ctx.to);
-        let n = now();
-        let mut writes = vec![
-            self.member_guard(&owner)?,
-            self.a.s.guard(
-                "EXISTS(SELECT 1 FROM auth_user WHERE id=? AND status='ACTIVE')",
-                vec![target.clone()],
-            )?,
-        ];
-        writes.push(if let Some(member) = new_member {
-            self.member_guard(member)?
-        } else {
-            self.a.s.guard(
-                "NOT EXISTS(SELECT 1 FROM auth_tenant_membership WHERE tenant_id=? AND user_id=? AND status='ACTIVE')",
-                vec![tenant.clone(), target.clone()],
-            )?
-        });
-        writes.push(self.a.s.statement(
-            "UPDATE auth_tenant_membership SET role='ADMIN',version=version+1 WHERE id=?",
-            vec![owner["id"].clone()],
-        )?);
-        writes.push(if let Some(member) = new_member {
-            self.a.s.statement(
-                "UPDATE auth_tenant_membership SET role='OWNER',version=version+1 WHERE id=?",
-                vec![member["id"].clone()],
-            )?
-        } else {
-            self.a.s.statement(
-                "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at,version)
-                 VALUES (?1,?2,?3,'OWNER','ACTIVE',?4,
-                    (SELECT COALESCE(MAX(version)+1,0) FROM auth_tenant_membership WHERE tenant_id=?2 AND user_id=?3))",
-                vec![uuid().into(), tenant.clone(), target.clone(), n.into()],
-            )?
-        });
-        writes.push(self.a.s.statement(
-            "UPDATE auth_ownership_transfer
-             SET status=CASE WHEN expires_at<=? THEN 'EXPIRED' ELSE 'CANCELLED' END,
-                 version=version+1,resolved_at=? WHERE tenant_id=? AND status='PENDING'",
-            vec![n.into(), n.into(), tenant.clone()],
-        )?);
-        writes.push(self.a.s.statement(
-            "UPDATE auth_tenant SET version=version+1,updated_at=? WHERE id=?",
-            vec![n.into(), tenant.clone()],
-        )?);
-        let mut updated = ctx.tenant.clone();
-        updated["owner_user_id"] = target.clone();
-        updated["owner_display_name"] = new_user["display_name"].clone();
-        updated["owner_email"] = new_user["email"].clone();
-        updated["member_count"] =
-            (number(&updated, "member_count") + i64::from(new_member.is_none())).into();
-        updated["updated_at"] = n.into();
-        updated["version"] = (number(&updated, "version") + 1).into();
-        Ok(Change {
-            result: super::platform_view(&updated),
-            writes,
-            target_user: target.clone(),
         })
     }
 }
