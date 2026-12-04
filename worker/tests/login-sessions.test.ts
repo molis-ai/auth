@@ -241,19 +241,51 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
       JSON.stringify(claims.sub),
     ])
       assert.ok(logs.lines.every((line) => !line.includes(value)))
+    const audits = (operation: string, id: string) =>
+      db
+        .prepare(
+          "SELECT COUNT(*) FROM auth_management_audit WHERE operation=? AND json_extract(change_summary,'$.loginSessionId')=?",
+        )
+        .bind(operation, id)
+        .first<number>('COUNT(*)')
     const before = current.data.lastActiveAt
-    const refreshed = await call('/auth/token', {
+    const refreshKey = secret()
+    const grant = {
       grantType: 'refresh_token',
       clientId: work,
       refreshToken: a.refreshToken,
+    }
+    const refreshed = await call('/auth/token', grant, undefined, refreshKey, undefined, {
+      trace: true,
     })
     assert.equal(refreshed.status, 200)
+    assert.deepEqual(refreshed.d1Calls, { read: 2, write: 2 })
+    const retry = await call('/auth/token', grant, undefined, refreshKey, undefined, {
+      trace: true,
+    })
+    assert.equal(retry.status, 200)
+    assert.deepEqual(retry.data, refreshed.data)
+    assert.deepEqual(retry.d1Calls, { read: 3, write: 1 })
+    assert.equal(await audits('account.token', a.session.loginSessionId), 1)
+    await logs.waitFor((record) => record.event === 'auth.token.refresh')
+    const receipt = await db
+      .prepare("SELECT * FROM auth_one_use WHERE purpose='REFRESH_RETRY' AND binding_hash=?")
+      .bind(hash(refreshed.data.refreshToken))
+      .first()
+    for (const value of [
+      refreshKey,
+      a.refreshToken,
+      refreshed.data.refreshToken,
+      refreshed.data.accessToken,
+    ]) {
+      assert.ok(!JSON.stringify(receipt).includes(value))
+      assert.ok(logs.lines.every((line) => !line.includes(value)))
+    }
     assert.equal(refreshed.data.session.lastActiveAt, before)
     assert.equal(refreshed.data.session.authenticatedAt, a.session.authenticatedAt)
     for (const [clientId, refreshToken] of [
       [work, secret()],
       [club, refreshed.data.refreshToken],
-      [club, a.refreshToken],
     ]) {
       const wrongGrant = await call('/auth/token', {
         grantType: 'refresh_token',
@@ -274,6 +306,7 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
     })
     assert.equal(replay.status, 401)
     assert.equal(replay.error.code, 'INVALID_GRANT')
+    assert.equal(await audits('account.refresh_replay.revoke', a.session.loginSessionId), 1)
     assert.equal(
       (await call('/sessions/current', undefined, refreshed.data.accessToken)).status,
       401,
@@ -422,6 +455,7 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
     assert.match(summary.request_id, /^[0-9a-f-]{36}$/)
     assert.ok(Number.isInteger(summary.duration_ms) && summary.duration_ms >= 0)
     assert.equal(summary.rounds, 1)
+    assert.equal(Reflect.get(summary, 'delete_calls'), 19)
     assert.equal(summary.stop_reason, 'drained')
     assert.equal(
       summary.deleted?.auth_login_access_token,
@@ -444,7 +478,7 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
           .run()
         await db
           .prepare(
-            "WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n+1 FROM numbers WHERE n<651) INSERT INTO auth_one_use SELECT 'cleanup-'||n,'fixture','fixture','{}',0 FROM numbers",
+            "WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n+1 FROM numbers WHERE n<2051) INSERT INTO auth_one_use SELECT 'cleanup-'||n,'fixture','fixture','{}',0 FROM numbers",
           )
           .run()
         const old = await code()
@@ -479,6 +513,31 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
           )
           .bind(oldId, Date.now() + 60_000)
           .run()
+        const week = 7 * 86400000
+        for (const [name, age, generation] of [
+          ['aged', week + 60000, 101],
+          ['recent', week - 60000, 102],
+        ] as const) {
+          await db
+            .prepare(
+              'INSERT INTO auth_login_refresh_token(token_hash,login_session_id,generation,session_revision,user_epoch,created_at,expires_at,used_at) VALUES (?,?,?,0,0,?,?,?)',
+            )
+            .bind(name, c.session.loginSessionId, generation, n - age - 1, n + week, n - age)
+            .run()
+        }
+        // Age every referenced sequence; the FK owners must survive cleanup.
+        await db.prepare('UPDATE auth_security_sequence SET created_at=0').run()
+        const orphan = await db
+          .prepare(
+            "INSERT INTO auth_security_sequence(kind,created_at) VALUES ('LOGIN',0) RETURNING seq",
+          )
+          .first<number>('seq')
+        const young = await db
+          .prepare(
+            "INSERT INTO auth_security_sequence(kind,created_at) VALUES ('LOGIN',?) RETURNING seq",
+          )
+          .bind(n)
+          .first<number>('seq')
         const backlog = async () =>
           (
             await db
@@ -500,6 +559,10 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
         assert.match(plan, /USING COVERING INDEX ix_logout_receipt_proof_expiry/)
         assert.equal((await p.scheduled()).outcome, 'ok')
         assert.equal(await backlog(), 51)
+        assert.equal(await exists('auth_login_refresh_token', 'token_hash', 'aged'), false)
+        assert.equal(await exists('auth_login_refresh_token', 'token_hash', 'recent'), true)
+        assert.equal(await exists('auth_security_sequence', 'seq', orphan), false)
+        assert.equal(await exists('auth_security_sequence', 'seq', young), true)
         assert.equal(await exists('auth_product_transaction', 'id', oldId), true)
         assert.equal(await exists('auth_verification_challenge', 'id', 'cleanup'), true)
         assert.equal(
@@ -555,6 +618,90 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
       ).status,
       401,
     )
+    await suite.test(
+      'concurrent keyed rotation advances idle activity and returns one pair',
+      async () => {
+        const session = await login()
+        const old = n - 29 * 86400000
+        await db
+          .prepare(
+            'UPDATE auth_login_session SET authenticated_at=?,last_active_at=?,absolute_expires_at=? WHERE id=?',
+          )
+          .bind(old, old, old + 90 * 86400000, session.session.loginSessionId)
+          .run()
+        const grant = {
+          grantType: 'refresh_token',
+          clientId: work,
+          refreshToken: session.refreshToken,
+        }
+        const key = secret()
+        const [first, retry] = await Promise.all(
+          [1, 2].map(() => call('/auth/token', grant, undefined, key)),
+        )
+        assert.equal(first.status, 200)
+        assert.equal(retry.status, 200)
+        assert.deepEqual(first.data, retry.data)
+        assert.ok(Date.parse(first.data.session.lastActiveAt) >= n)
+        assert.deepEqual(
+          (await call('/sessions/current', undefined, first.data.accessToken)).data,
+          first.data.session,
+        )
+        const next = await call('/auth/token', { ...grant, refreshToken: first.data.refreshToken })
+        assert.equal(next.status, 200)
+        assert.equal(next.data.session.lastActiveAt, first.data.session.lastActiveAt)
+        assert.equal((await call('/auth/token', grant, undefined, key)).status, 401)
+        assert.equal(
+          (await call('/sessions/current', undefined, next.data.accessToken)).status,
+          401,
+        )
+      },
+    )
+
+    for (const scenario of ['timeout', 'origin', 'wrong client', 'logout', 'web', 'no key']) {
+      await suite.test('strict replay after ' + scenario, async () => {
+        const clientId = scenario === 'web' ? club : work
+        const session = await login(clientId)
+        const grant = { grantType: 'refresh_token', clientId, refreshToken: session.refreshToken }
+        const key = scenario === 'no key' ? '' : secret()
+        const first = await call('/auth/token', grant, undefined, key)
+        assert.equal(first.status, 200)
+        if (scenario === 'timeout') {
+          const row = await db
+            .prepare(
+              'SELECT r.expires_at-t.used_at window FROM auth_one_use r JOIN auth_login_refresh_token t ON t.token_hash=? WHERE r.binding_hash=?',
+            )
+            .bind(hash(session.refreshToken), hash(first.data.refreshToken))
+            .first()
+          assert.equal(row.window, 20000)
+          await db
+            .prepare('UPDATE auth_one_use SET expires_at=? WHERE binding_hash=?')
+            .bind(Date.now() - 1, hash(first.data.refreshToken))
+            .run()
+        }
+        if (scenario === 'logout') {
+          assert.equal(
+            (await call('/sessions/current/logout', {}, first.data.accessToken)).status,
+            200,
+          )
+        }
+        const attempted = await call(
+          '/auth/token',
+          scenario === 'wrong client' ? { ...grant, clientId: club } : grant,
+          undefined,
+          key,
+          scenario === 'origin' ? 'https://foreign.example.test' : undefined,
+        )
+        assert.equal(attempted.status, 401)
+        assert.equal(
+          (await call('/sessions/current', undefined, first.data.accessToken)).status,
+          401,
+        )
+        assert.equal(
+          await audits('account.refresh_replay.revoke', session.session.loginSessionId),
+          scenario === 'logout' ? 0 : 1,
+        )
+      })
+    }
     const deniedCode = await code()
     const wrongOrigin = await p.fetch(
       new Request(origin + '/api/v1/auth/token', {

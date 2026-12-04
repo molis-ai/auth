@@ -214,7 +214,7 @@ export function authEnvironment(name, local, configRoot = root) {
     ...(!local ? { version_metadata: { binding: 'AUTH_VERSION_METADATA' } } : {}),
     assets: webAssetConfig(),
     vars,
-    triggers: { crons: ['0 * * * *'] },
+    triggers: { crons: ['*/10 * * * *'] },
     d1_databases: [
       {
         binding: 'DB',

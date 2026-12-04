@@ -36,7 +36,7 @@
     "UNIFIED_ACCOUNT_CONFIG": "{\"environmentId\":\"unified-local\",\"kind\":\"LOCAL\",\"authOrigin\":\"http://127.0.0.1:8787\",\"deliveryMode\":\"MOCK\",\"providerMode\":\"MOCK\"}",
     "TENANT_CREATION_POLICY": "SELF_SERVICE",
   },
-  "triggers": { "crons": ["0 * * * *"] },
+  "triggers": { "crons": ["*/10 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
