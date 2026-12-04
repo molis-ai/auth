@@ -2,10 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pbkdf2Sync } from 'node:crypto'
 import { getRustProxy, initializeLocalRuntime } from '../scripts/local-runtime.mjs'
-import { captureAuthFailures, secret, challenge } from './fixtures.ts'
+import { captureAuthLogs, captureAuthFailures, secret, challenge } from './fixtures.ts'
 
 test('private Durable Object derives 600k SHA-256 correctly and rejects custom parameters', async () => {
-  const proxy = await getRustProxy({ AUTH_ORIGIN: 'http://127.0.0.1:8787' })
+  const logs = captureAuthLogs()
+  const proxy = await getRustProxy(
+    { AUTH_ORIGIN: 'http://127.0.0.1:8787' },
+    undefined,
+    undefined,
+    logs,
+  )
   try {
     const namespace = proxy.env.PASSWORD_KDF!
     const stub = namespace.get(namespace.idFromName('password-kdf-pool-0'))
@@ -14,11 +20,18 @@ test('private Durable Object derives 600k SHA-256 correctly and rejects custom p
     async function derive(body: unknown) {
       return stub.fetch('https://password-kdf.internal/derive', {
         method: 'POST',
+        headers: { 'X-Request-Id': 'kdf-fixture' },
         body: JSON.stringify(body),
       })
     }
     const response = await derive({ password, salt })
     assert.equal(response.status, 200)
+    const timing = await logs.waitFor(
+      (log) => log.event === 'auth.password_kdf.derive' && log.request_id === 'kdf-fixture',
+    )
+    assert.equal(timing.status, 200)
+    assert.ok(Number.isInteger(timing.duration_ms) && timing.duration_ms >= 0)
+    assert.ok(!JSON.stringify(timing).includes(password) && !JSON.stringify(timing).includes(salt))
     assert.equal(response.headers.get('Cache-Control'), 'no-store')
     assert.deepEqual(
       Buffer.from(await response.arrayBuffer()),
@@ -26,7 +39,7 @@ test('private Durable Object derives 600k SHA-256 correctly and rejects custom p
     )
     const inputs = [
       { password, salt: 'ff'.repeat(16) },
-      { password: 'other-test-密码', salt },
+      { password: '汉'.repeat(170) + 'ab', salt },
     ]
     const results = await Promise.all(inputs.map(derive))
     for (const [index, result] of results.entries()) {
@@ -42,6 +55,7 @@ test('private Durable Object derives 600k SHA-256 correctly and rejects custom p
       { password, salt: '00' },
       { password, salt: 'zz'.repeat(16) },
       { password: 'x'.repeat(513), salt },
+      { password: '汉'.repeat(171), salt },
       { password: 'x'.repeat(5000), salt },
       { salt },
     ])
@@ -114,6 +128,13 @@ test('missing KDF fails closed without creating accounts or authenticating a tra
       initiatorChallenge: challenge(proof),
     })
     const { data } = await flow.json()
+    const oversized = await post(
+      '/api/v1/auth/transactions/' + data.transactionId + '/password',
+      { email: 'failure@example.test', password: '汉'.repeat(171) },
+      proof,
+    )
+    assert.equal(oversized.status, 400)
+    assert.equal((await oversized.json()).error.code, 'INVALID_REQUEST')
     const password = 'unique-test-password-with-entropy'
     const login = await post(
       '/api/v1/auth/transactions/' + data.transactionId + '/password',

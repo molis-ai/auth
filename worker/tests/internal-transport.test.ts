@@ -209,8 +209,8 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     )
   }
   await expectError(await mf.dispatchFetch(boundOrigin + subscriptionPolicy), 404, 'NOT_FOUND')
-  const policyGet = (headers = {}) =>
-    mf.dispatchFetch(boundOrigin + subscriptionPolicy, {
+  const policyGet = (headers = {}, path = subscriptionPolicy) =>
+    mf.dispatchFetch(boundOrigin + path, {
       headers: { [header]: shared, ...headers },
     })
   await expectError(
@@ -219,8 +219,8 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     'INVALID_REQUEST',
   )
   await expectError(await policyGet({ Cookie: 'session=fixture' }), 400, 'INVALID_REQUEST')
-  const d1Budget = (response: Response, policyStatements: number) => {
-    assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), { read: 1, write: 0 })
+  const d1Budget = (response: Response, policyStatements: number, read = 1) => {
+    assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), { read, write: 0 })
     assert.equal(response.headers.get('X-Fixture-Policy-Statements'), String(policyStatements))
   }
   const legacyHealth = await direct.fetch(origin + '/api/v1/health')
@@ -228,16 +228,17 @@ test('Auth bridge enforces the private channel and reads current Work billing id
 
   const db = await mf.getD1Database('DB', 'auth')
   await initializeLocalRuntime({ env: { DB: db } })
-  const currentPolicy = await policyGet()
+  const teamPolicy = '/internal/v1/role-policies/team-management'
+  const currentPolicy = await policyGet({}, teamPolicy)
   assert.equal(currentPolicy.status, 200)
   d1Budget(currentPolicy, 1)
   assert.equal(currentPolicy.headers.get('ETag'), '"v0"')
   const current = (await currentPolicy.json()).data
-  assert.equal(current.scopeId, 'subscription-management')
-  assert.equal(current.grants['credit.ledger.read'].MEMBER, 'SELF')
-  const unchanged = await policyGet({ 'If-None-Match': '"v0"' })
+  assert.equal(current.scopeId, 'team-management')
+  assert.equal(current.grants['team.owner.transfer'].OWNER, 'ALL')
+  const unchanged = await policyGet({ 'If-None-Match': 'W/"v0"' }, teamPolicy)
   assert.equal(unchanged.status, 304)
-  d1Budget(unchanged, 1)
+  d1Budget(unchanged, 0, 0)
   assert.equal(await unchanged.text(), '')
   const at = Date.now() - 60_000
   const run = (sql: string, ...parameters: (string | number)[]) =>
@@ -374,6 +375,9 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   )
   await expectError(await call(issueProof, {}, ''), 401, 'INVALID_CREDENTIALS')
   await expectError(await call(issueProof, { userId: 'user-1' }), 400, 'INVALID_REQUEST')
+  const subscription = await policyGet()
+  d1Budget(subscription, 0, 0)
+  assert.equal((await subscription.json()).data.grants['credit.ledger.read'].MEMBER, 'SELF')
   for (const role of ['ADMIN', 'MEMBER', 'OWNER']) {
     await run('UPDATE auth_tenant_membership SET role=?', role)
     const warm = await call(verify, team)

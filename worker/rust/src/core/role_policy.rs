@@ -108,7 +108,7 @@ pub(crate) fn cached(id: &'static str) -> Option<i64> {
     snapshot(id).map(|item| item.version)
 }
 
-pub(crate) fn snapshot(id: &'static str) -> Option<Rc<Published>> {
+pub(crate) fn snapshot(id: &str) -> Option<Rc<Published>> {
     CACHE.with_borrow(|cache| {
         cache
             .get(id)
@@ -137,16 +137,15 @@ pub(crate) fn insert(id: &'static str, policy: Rc<Published>) -> Rc<Published> {
 }
 
 pub(crate) fn prime(rows: &[Value]) -> Result<()> {
+    cache_rows(rows).map(|_| ())
+}
+
+pub(crate) fn cache_rows(rows: &[Value]) -> Result<Vec<Rc<Published>>> {
     // Validate the entire read before replacing any cached scope.
     let snapshots = definitions()
         .iter()
         .map(|scope| {
-            let id = match scope.scope_id.as_str() {
-                TEAM => TEAM,
-                model::SUBSCRIPTION => model::SUBSCRIPTION,
-                WORK => WORK,
-                _ => return Err(Failure::unavailable()),
-            };
+            let id = scope.scope_id.as_str();
             let row = rows
                 .iter()
                 .find(|row| row["scope_id"] == id)
@@ -154,10 +153,10 @@ pub(crate) fn prime(rows: &[Value]) -> Result<()> {
             Ok((id, Rc::new(Published::from_row(scope, row)?)))
         })
         .collect::<Result<Vec<_>>>()?;
-    for (id, policy) in snapshots {
-        insert(id, policy);
-    }
-    Ok(())
+    Ok(snapshots
+        .into_iter()
+        .map(|(id, policy)| insert(id, policy))
+        .collect())
 }
 
 #[cfg(test)]

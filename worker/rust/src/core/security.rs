@@ -2,7 +2,7 @@
 //! The existing 600k-iteration credential format and policy are unchanged.
 use crate::{
     core::http::{Failure, Result, now},
-    core::{identity::Auth, telemetry},
+    core::{identity::Auth, password_kdf, telemetry},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
@@ -32,11 +32,11 @@ pub fn secret() -> String {
 pub const VERSION: &str = "{pbkdf2-sha256-600k-v1}";
 pub fn normalized(raw: &str) -> Option<String> {
     let value: String = raw.nfc().collect();
-    (raw.encode_utf16().count() <= 512 && value.chars().count() <= 128).then_some(value)
+    (password_kdf::fits_password(raw) && value.chars().count() <= 128).then_some(value)
 }
 async fn bits(raw: &str, salt: &[u8], auth: &Auth) -> Result<Vec<u8>> {
     let started = now();
-    let result = crate::core::password_kdf::remote_derive(raw, salt, &auth.env)
+    let result = password_kdf::remote_derive(raw, salt, auth)
         .await
         .map_err(|error| {
             let failure = Failure::from(error);
@@ -56,6 +56,9 @@ async fn bits(raw: &str, salt: &[u8], auth: &Auth) -> Result<Vec<u8>> {
     result
 }
 pub async fn matches(raw: &str, encoded: &str, auth: &Auth) -> Result<bool> {
+    if !password_kdf::fits_password(raw) {
+        return Err(Failure::invalid_request());
+    }
     let Some(value) = normalized(raw) else {
         bits("invalid-password-input", &[0; 16], auth).await?;
         return Ok(false);

@@ -263,19 +263,13 @@ impl<'a> ReadQuery<'a> {
     fn prerequisites(&self, credential: D1PreparedStatement) -> Result<Vec<D1PreparedStatement>> {
         let who = login_sessions::ACCESS_USER_ID;
         let mut statements = vec![credential];
-        match self.access {
-            Access::Session => {}
-            Access::Permission(_) | Access::Either(..) | Access::Both(..) => {},
-            Access::Member(..) => statements.extend([
-                self.a.s.statement(
-                    "SELECT id,status,version FROM auth_tenant WHERE id=?",
-                    vec![self.action.tenant_id.clone().into()],
-                )?,
-                self.a.s.statement(
-                    &format!("SELECT * FROM auth_tenant_membership WHERE user_id={who} AND {ACTIVE_MEMBER}"),
-                    vec![self.digest.clone().into(), self.action.tenant_id.clone().into()],
-                )?,
-            ]),
+        if let Access::Member(..) = self.access {
+            statements.push(self.a.s.statement(
+                &format!("SELECT t.id,t.name,t.status,t.version,m.id membership_id,m.version membership_version,m.role
+                    FROM auth_tenant t JOIN auth_tenant_membership m ON m.tenant_id=t.id
+                    WHERE m.user_id={who} AND m.status='ACTIVE' AND t.id=?2"),
+                vec![self.digest.clone().into(), self.action.tenant_id.clone().into()],
+            )?);
         }
         Ok(statements)
     }
@@ -308,7 +302,7 @@ impl<'a> ReadQuery<'a> {
             }
             Access::Member(roles, allow_disabled) => {
                 ctx.tenant = first(rows)?;
-                ctx.member = first(rows)?;
+                ctx.member = json!({"id":ctx.tenant["membership_id"],"version":ctx.tenant["membership_version"],"role":ctx.tenant["role"]});
                 let can_read_disabled = allow_disabled
                     && serde_json::from_value::<crate::core::role_policy::model::Role>(
                         ctx.member["role"].clone(),

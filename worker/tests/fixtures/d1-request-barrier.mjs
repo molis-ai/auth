@@ -91,10 +91,12 @@ export default {
     const trace = traceTag || request.headers.get('X-Fixture-D1-Trace') === '1'
     const counts = { read: 0, write: 0 }
     const plans = tag === 'managed-list-explain' ? [] : undefined
+    let statementCount = 0
     let protectedQueries = 0
     const isProtected = (sql) => sql.startsWith('WITH actor AS (SELECT')
     const count = (statements, moment) => {
       if (!trace || moment !== 'before') return
+      statementCount += statements.length
       const isRead = statements.every((sql) => {
         const query = sql.trimStart()
         return (
@@ -110,6 +112,7 @@ export default {
       const response = await worker.prototype.fetch.call({ env: { ...env, DB }, ctx }, request)
       if (trace) {
         response.headers.set('X-Fixture-D1-Calls', JSON.stringify(counts))
+        response.headers.set('X-Fixture-Statements', String(statementCount))
         response.headers.set('X-Fixture-Protected-Queries', String(protectedQueries))
       }
       if (plans) response.headers.set('X-Fixture-Query-Plans', JSON.stringify(plans))

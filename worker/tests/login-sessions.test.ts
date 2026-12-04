@@ -158,7 +158,12 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
       },
     )
     assert.equal(current.status, 200)
-    assert.deepEqual(current.data, a.session)
+    assert.deepEqual(current.data, {
+      ...a.session,
+      userId: 'user',
+      issuer: origin,
+      displayName: 'User',
+    })
     assert.deepEqual(current.d1Calls, { read: 1, write: 0 })
     const accountReads = ['/sessions/current', '/users/me', '/users/me/login-methods']
     await suite.test('credential joins preserve lookup and policy error codes', async () => {

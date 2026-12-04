@@ -110,6 +110,7 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         ...(counts
           ? {
               d1Calls: JSON.parse(counts),
+              statements: Number(r.headers.get('X-Fixture-Statements')),
               protectedQueries: Number(r.headers.get('X-Fixture-Protected-Queries')),
             }
           : {}),
@@ -321,6 +322,18 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         const mine = ok(await call('/tenants', undefined, owner), 'MyTenantsPage')
         assert.equal(mine.items[0].membershipVersion, 0)
         assert.equal(mine.items.length, 1)
+        const detail = await call(
+          '/tenants/' + alpha.tenantId,
+          undefined,
+          owner,
+          secret(),
+          'GET',
+          undefined,
+          'd1-trace',
+        )
+        assert.deepEqual(ok(detail, 'TenantView'), mine.items[0])
+        assert.deepEqual(detail.d1Calls, { read: 1, write: 0 })
+        assert.equal(detail.statements, 2)
         assert.equal((await call('/tenants/' + alpha.tenantId, undefined, outsider)).status, 404)
         assert.equal((await call('/tenants/' + alpha.tenantId, undefined, platform)).status, 404)
         assert.equal(
@@ -2364,6 +2377,9 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         assert.ok(validateNamed('RolePolicyList', userList))
         const unchanged = await snapshot(member, etag)
         assert.equal(unchanged.status, 304)
+        assert.equal(unchanged.headers.get('X-Fixture-Statements'), '1')
+        assert.equal(unchanged.headers.get('ETag'), etag)
+        assert.equal(await unchanged.text(), '')
         assert.deepEqual(JSON.parse(unchanged.headers.get('X-Fixture-D1-Calls')!), {
           read: 1,
           write: 0,
