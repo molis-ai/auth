@@ -1,12 +1,13 @@
-use std::rc::Rc;
+use std::{rc::Rc, sync::LazyLock};
 
 use serde_json::{Value, json};
 use worker::{Method, Response};
 
-use super::repository::{SELECT, select_scope, version_guard};
+use super::repository::{SELECT, select_all, select_scope, version_guard};
 use crate::core::role_policy::{
-    Published, TEAM, WORK, insert,
+    Published, TEAM, WORK, cache_rows, insert,
     model::{Definition, Grants, ROLES, SUBSCRIPTION, definition, definitions, grant},
+    snapshot,
 };
 use crate::{
     audit,
@@ -73,19 +74,29 @@ fn permission(a: &Auth, digest: &str, capability: &str) -> Result<worker::D1Prep
     )
 }
 
-async fn list(a: &Auth, platform: bool) -> Result<Value> {
+async fn policies(a: &Auth, platform: bool) -> Result<Vec<Rc<Published>>> {
     let raw = a.header("Authorization");
     let (digest, credential) = login_sessions::active_lookup(a, bearer(&raw))?;
     let mut statements: Vec<_> = a.s.read_fence()?.into_iter().collect();
     let has_fence = !statements.is_empty();
     statements.push(credential);
+    let cached: Option<Vec<_>> = if platform {
+        None
+    } else {
+        definitions()
+            .iter()
+            .map(|scope| snapshot(&scope.scope_id))
+            .collect()
+    };
     if platform {
         statements.push(permission(a, &digest, "APPLICATION_READ")?);
+        statements.push(a.s.statement(
+            &format!("{SELECT} WHERE p.scope_id IN (?,?,?)"),
+            vec![TEAM.into(), SUBSCRIPTION.into(), WORK.into()],
+        )?);
+    } else if cached.is_none() {
+        statements.push(select_all(a)?);
     }
-    statements.push(a.s.statement(
-        &format!("{SELECT} WHERE p.scope_id IN (?,?,?)"),
-        vec![TEAM.into(), SUBSCRIPTION.into(), "molis-work".into()],
-    )?);
     let mut rows = a.s.batch_read(statements).await?.into_iter();
     if has_fence {
         ensure(
@@ -97,19 +108,60 @@ async fn list(a: &Auth, platform: bool) -> Result<Value> {
     login_sessions::active_result(a, protocol::first(&mut rows)?, digest, &a.header("Origin"))?;
     if platform {
         ensure(!protocol::first(&mut rows)?.is_null(), 403, "FORBIDDEN")?;
+        let rows = rows.next().ok_or_else(Failure::unavailable)?;
+        return definitions()
+            .iter()
+            .map(|scope| {
+                let row = rows
+                    .iter()
+                    .find(|row| row["scope_id"] == scope.scope_id)
+                    .unwrap_or(&Value::Null);
+                Published::from_row(scope, row).map(Rc::new)
+            })
+            .collect();
     }
-    let rows = rows.next().ok_or_else(Failure::unavailable)?;
-    let scopes = definitions()
+    if let Some(cached) = cached {
+        // A local publication may have completed while the credential was checked.
+        return Ok(definitions()
+            .iter()
+            .zip(cached)
+            .map(|(scope, saved)| snapshot(&scope.scope_id).unwrap_or(saved))
+            .collect());
+    }
+    cache_rows(&rows.next().ok_or_else(Failure::unavailable)?)
+}
+
+fn list_view(policies: &[Rc<Published>], platform: bool) -> Value {
+    let scopes: Vec<_> = definitions()
         .iter()
-        .map(|scope| {
-            let row = rows
-                .iter()
-                .find(|row| row["scope_id"] == scope.scope_id)
-                .unwrap_or(&Value::Null);
-            Ok(view(scope, &Published::from_row(scope, row)?, platform))
+        .zip(policies)
+        .map(|(scope, policy)| view(scope, policy, platform))
+        .collect();
+    json!({"scopes": scopes})
+}
+
+impl Auth {
+    pub(crate) async fn user_role_policies(&self) -> Result<Response> {
+        let policies = policies(self, false).await?;
+        // Definitions and defaults can change on deploy without a D1 publication.
+        static DICTIONARY_HASH: LazyLock<String> = LazyLock::new(|| {
+            hash(include_str!(
+                "../../../../contracts/unified-account/role-policies.json"
+            ))
+        });
+        let versions = policies
+            .iter()
+            .map(|policy| policy.version.to_string())
+            .collect::<Vec<_>>()
+            .join("-");
+        let etag = format!("W/\"{}-{versions}\"", *DICTIONARY_HASH);
+        conditional(self, &etag, || {
+            json_response(
+                json!({"data":list_view(&policies, false),"requestId":self.request_id}),
+                200,
+            )
         })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(json!({"scopes": scopes}))
+    }
 }
 
 fn changes(scope: &Definition, before: &Grants, after: &Grants) -> Vec<Value> {
@@ -223,26 +275,15 @@ async fn publish(a: &Auth, path: &str, scope: &'static Definition, body: Value) 
     // A concurrent replay may already have returned a different snapshot. Only
     // publish the policy we constructed when it is the committed response.
     if result["policyVersion"] == version && result["grants"] == json!(published.grants) {
-        match scope.scope_id.as_str() {
-            TEAM => {
-                insert(TEAM, published);
-            }
-            SUBSCRIPTION => {
-                insert(SUBSCRIPTION, published);
-            }
-            WORK => {
-                insert(WORK, published);
-            }
-            _ => {}
-        }
+        insert(&scope.scope_id, published);
     }
     Ok(result)
 }
 
 pub(crate) async fn route(a: &Auth, path: &str, method: Method, body: Value) -> Result<Value> {
     match (path, method) {
-        (USER, Method::Get) => list(a, false).await,
-        (PLATFORM, Method::Get) => list(a, true).await,
+        (USER, Method::Get) => Ok(list_view(&policies(a, false).await?, false)),
+        (PLATFORM, Method::Get) => Ok(list_view(&policies(a, true).await?, true)),
         (path, Method::Patch) => {
             let scope = path
                 .strip_prefix("/api/v1/platform/role-policies/")
@@ -295,10 +336,14 @@ pub(crate) fn apply_etag(
         return Ok(response);
     }
     let etag = format!("W/\"{}\"", hash(&data.to_string()));
-    conditional(a, response, &etag)
+    conditional(a, &etag, || Ok(response))
 }
 
-fn conditional(a: &Auth, response: Response, etag: &str) -> Result<Response> {
+fn conditional(
+    a: &Auth,
+    etag: &str,
+    response: impl FnOnce() -> worker::Result<Response>,
+) -> Result<Response> {
     let header = a.header("If-None-Match");
     let value = etag.strip_prefix("W/").unwrap_or(etag);
     let mut response = if header
@@ -308,7 +353,7 @@ fn conditional(a: &Auth, response: Response, etag: &str) -> Result<Response> {
     {
         Response::empty()?.with_status(304)
     } else {
-        response
+        response()?
     };
     response.headers_mut().set("ETag", etag)?;
     response
@@ -331,12 +376,17 @@ pub(crate) async fn internal(a: &Auth, path: &str) -> Result<Response> {
             status: 404,
             code: "NOT_FOUND",
         })?;
-    let row = a.s.first(select_scope(a, &scope.scope_id)?).await?;
-    let policy = Published::from_row(scope, &row)?;
-    let data = json!({"scopeId": scope.scope_id, "policyVersion": policy.version, "grants": policy.grants});
-    conditional(
-        a,
-        json_response(json!({"data": data}), 200)?,
-        &format!("\"v{}\"", policy.version),
-    )
+    let policy = match snapshot(&scope.scope_id) {
+        Some(policy) => policy,
+        None => {
+            let row = a.s.first(select_scope(a, &scope.scope_id)?).await?;
+            insert(&scope.scope_id, Rc::new(Published::from_row(scope, &row)?))
+        }
+    };
+    conditional(a, &format!("\"v{}\"", policy.version), || {
+        json_response(
+            json!({"data":{"scopeId":scope.scope_id,"policyVersion":policy.version,"grants":policy.grants}}),
+            200,
+        )
+    })
 }

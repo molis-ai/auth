@@ -10,6 +10,7 @@ const migrations = [
   '0002_auth_security_sequence_indexes.sql',
   '0003_auth_role_permission_policies.sql',
   '0004_platform_query_indexes.sql',
+  '0005_refresh_cleanup_indexes.sql',
 ]
 
 function database() {
@@ -408,21 +409,64 @@ test('high-volume Auth list and cleanup plans use existing indexes', () => {
         /SEARCH auth_tenant_membership USING.*INDEX/,
         /^SCAN auth_tenant_membership\b/m,
       ],
-      [
-        'cleanup.login_sessions',
+      ...[
+        [
+          'auth_login_session',
+          'rowid',
+          't.absolute_expires_at',
+          ' AND NOT EXISTS(SELECT 1 FROM auth_login_access_token a',
+          'ix_login_session_expiry',
+        ],
+        [
+          'auth_login_refresh_token',
+          'token_hash',
+          query('core/cleanup.rs', 'CASE WHEN t.used_at IS NULL'),
+          ' AND NOT EXISTS(SELECT 1 FROM auth_logout_receipt r WHERE r.proof_hash',
+          'ix_refresh_cleanup_deadline',
+        ],
+        [
+          'auth_security_sequence',
+          'seq',
+          't.created_at',
+          ' AND NOT EXISTS(SELECT 1 FROM auth_login_session s WHERE s.created_seq',
+          'ix_security_sequence_created',
+        ],
+      ].map(([table, key, expiry, retain, index]): [string, string, number[], RegExp, RegExp] => [
+        'cleanup.' + table,
         query('core/cleanup.rs', 'DELETE FROM {table}')
-          .replaceAll('{table}', 'auth_login_session')
-          .replaceAll('{key}', 'rowid')
+          .replaceAll('{table}', table)
+          .replaceAll('{key}', key)
           .replace('{source}', '')
-          .replaceAll('{expiry}', 't.absolute_expires_at')
-          .replace(
-            '{retain}',
-            query('core/cleanup.rs', ' AND NOT EXISTS(SELECT 1 FROM auth_login_access_token a'),
-          )
-          .replace('{ROWS_PER_TABLE}', '200'),
+          .replaceAll('{expiry}', expiry)
+          .replace('{retain}', query('core/cleanup.rs', retain))
+          .replace('{ROWS_PER_TABLE}', '500'),
         [7776000000],
-        /INTEGER PRIMARY KEY \(rowid=\?\).*\n[\s\S]*ix_login_session_expiry/,
-        /^SCAN (auth_login_session|t)\b/m,
+        new RegExp(index),
+        /^SCAN t\\b|USE TEMP B-TREE FOR ORDER BY/m,
+      ]),
+      [
+        'refresh.lookup',
+        query('auth/login_sessions.rs', 'SELECT {SESSION_COLUMNS},t.generation')
+          .replace('{SESSION_COLUMNS}', query('auth/login_sessions.rs', 's.*,c.application_id'))
+          .replace(
+            '{SESSION_JOINS}',
+            query('auth/login_sessions.rs', 'JOIN auth_user u ON u.id=s.user_id JOIN auth_client'),
+          ),
+        ['token'],
+        /SEARCH t USING INDEX sqlite_autoindex_auth_login_refresh_token/,
+        /^SCAN t\\b/m,
+      ],
+      [
+        'refresh.retry',
+        query('auth/login_sessions.rs', 'SELECT r.payload FROM auth_one_use r')
+          .replace(
+            '{CLIENT_POLICY_JOINS}',
+            query('auth/login_sessions.rs', 'JOIN auth_application app ON app.id=c.application_id'),
+          )
+          .replace('{LIVE}', query('auth/login_sessions.rs', 's.revoked_at IS NULL')),
+        ['receipt', 1, 1, 's1', 1, 1, 'c1', 0, 0, 0],
+        /SEARCH r USING INDEX sqlite_autoindex_auth_one_use/,
+        /^SCAN [rt]\\b/m,
       ],
     ]
     for (const [name, sql, bindings, expected, rejected] of plans) {

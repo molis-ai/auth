@@ -6,8 +6,8 @@ pub(crate) mod membership;
 pub(crate) mod transfers;
 
 use crate::auth::management_access::{
-    self as protocol, ACTIVE_MEMBER, ACTOR, ALL_ROLES, Access, Action, Change, Lookup, Read,
-    Service, expected, require_member_with_status,
+    self as protocol, ACTIVE_MEMBER, ACTOR, ALL_ROLES, Access, Action, Change, Read, Service,
+    expected, require_member_with_status,
 };
 use crate::role_policy::{load_team, team_access, team_write_guard};
 use crate::{auth::login_sessions, core::http::*, core::identity::Auth};
@@ -454,18 +454,8 @@ async fn read(a: &Auth, action: &Action) -> Result<Value> {
         }
         "tenant.get" => (
             Access::Member(["OWNER", "ADMIN", "MEMBER"], false),
-            Some(Lookup {
-                sql: format!("{TENANTS} WHERE t.id=?"),
-                id: action.tenant_id.clone(),
-
-            }),
-            Read::Detail(|ctx| {
-                let mut t = ctx.record.clone();
-                t["role"] = ctx.member["role"].clone();
-                t["membership_id"] = ctx.member["id"].clone();
-                t["membership_version"] = ctx.member["version"].clone();
-                Ok(tenant_view(&t))
-            }),
+            None,
+            Read::Detail(|ctx| Ok(tenant_view(&ctx.tenant))),
         ),
         "tenant.list" => (
             Access::Session,

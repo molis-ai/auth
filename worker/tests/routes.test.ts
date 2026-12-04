@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { generateKeyPairSync } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -264,4 +265,31 @@ test('Assets serve hashed files with security headers and native conditional req
   assert.equal(write.status, 405)
   assert.equal(write.headers.has('X-Request-ID'), false)
   t.diagnostic('POST existing asset: native 405; Worker calls: 0')
+})
+
+test('readiness checks the configured sync read key', async (t) => {
+  const origin = 'http://127.0.0.1:8787'
+  const p = await getRustProxy({
+    AUTH_ORIGIN: origin,
+    MOLIS_LOCAL_GENERATION: 'readiness',
+    SYNC_READ_SIGNING_ENABLED: 'true',
+  })
+  t.after(() => p.dispose())
+  await initializeLocalRuntime(p)
+  const readiness = () => p.fetch(new Request(origin + '/api/v1/readiness'))
+  const missing = await readiness()
+  assert.equal(missing.status, 503)
+  assert.equal((await missing.json()).error.code, 'SYNC_SIGNING_UNAVAILABLE')
+  assert.equal(
+    (await p.fetch(new Request(origin + '/.well-known/molis-sync-jwks.json'))).status,
+    503,
+  )
+  await p.updateBindings({ SYNC_READ_SIGNING_JWK: '{}' })
+  assert.equal((await readiness()).status, 503)
+  const jwk = {
+    ...generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }),
+    kid: 'ready',
+  }
+  await p.updateBindings({ SYNC_READ_SIGNING_JWK: JSON.stringify(jwk) })
+  assert.equal((await readiness()).status, 200)
 })

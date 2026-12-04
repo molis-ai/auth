@@ -12,6 +12,7 @@ pub(crate) fn health_response(id: &str) -> worker::Result<Response> {
 
 pub(crate) async fn check(a: &Auth, env: &Env) -> Result<Response> {
     ensure(env.var("MOLIS_LOCAL_GENERATION").is_ok(), 404, "NOT_FOUND")?;
+    crate::auth::sync_read_proof::check_readiness(env).await?;
     let mut probes = include_str!("../core/schema-readiness.sql")
         .split(';')
         .map(str::trim)

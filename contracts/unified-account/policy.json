@@ -1,5 +1,9 @@
 {
-  "contractVersion": "1.3.0",
+  "contractVersion": "2.0.0",
+  "breakingChanges": [
+    "Removed the /api/v2/ endpoints. Use the unified /api/v1/ account API.",
+    "Removed the legacy Billing contract from Auth. The Billing service owns billing operations."
+  ],
   "implementationStatus": "CONTRACT_ONLY",
   "defaults": {
     "transactionTtlSeconds": 600,

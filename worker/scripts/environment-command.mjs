@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { assertPortAvailable, selectEnvironment } from '../../scripts/environment-properties.mjs'
 import { sessionGeneration } from '../../scripts/environment-session.mjs'
 import { authEnvironment, cleanWranglerEnv, port, root, wranglerOverrides } from './environment.mjs'
+import { syncReadJwks } from '../rust/src/runtime/sync-read-proof.js'
 import { verifyDeploymentDatabase } from './deployment-readiness.mjs'
 
 const [operation, ...args] = process.argv.slice(2)
@@ -14,6 +15,16 @@ if (!['start', 'deploy'].includes(operation)) throw new Error('Choose start or d
 const local = operation === 'start'
 const name = selectEnvironment(args, operation, local ? [] : ['--dry-run'])
 const settings = authEnvironment(name, local)
+if (!local && settings.platform.vars.SYNC_READ_SIGNING_ENABLED === 'true') {
+  try {
+    await syncReadJwks(
+      settings.bindings.SYNC_READ_SIGNING_JWK,
+      settings.bindings.SYNC_READ_PREVIOUS_PUBLIC_JWK,
+    )
+  } catch {
+    throw new Error('Auth deployment sync read signing keys are not ready')
+  }
+}
 if (local) await assertPortAvailable(port)
 const staging = mkdtempSync(join(tmpdir(), 'molis-auth-'))
 const config = join(staging, 'wrangler.json')

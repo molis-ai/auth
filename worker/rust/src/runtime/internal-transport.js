@@ -4,7 +4,9 @@ const services = new Map([
   ['BILLING', { localOrigin: 'http://127.0.0.1:8788', boundOrigin: 'https://billing.internal' }],
 ])
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+export const syncProofPath = '/internal/v1/sync-read-proof'
 const internalPaths = new Set([
+  syncProofPath,
   '/internal/v1/sessions/introspect',
   '/internal/v1/subjects/verify',
   '/internal/v1/tenants/members/verify',

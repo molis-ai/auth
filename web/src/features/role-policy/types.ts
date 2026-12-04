@@ -5,7 +5,7 @@ export type TeamRole = (typeof teamRoles)[number];
 export type Role = (typeof policyRoles)[number];
 export type Grant = (typeof grants)[number];
 export type GrantMatrix = Record<string, Record<Role, Grant>>;
-export type Guard = "owner-only" | "no-member-manage" | "no-member-finance" | "no-member-finance-all" | "no-self";
+export type Guard = "owner-only" | "no-member-manage" | "no-member-finance" | "no-member-finance-all" | "no-self" | "self-all";
 
 export interface Capability {
   code: string;

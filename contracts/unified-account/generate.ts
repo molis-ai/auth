@@ -1254,7 +1254,7 @@ const roleCapability = {
 }
 const roleCapabilityAdmin = obj({
   ...roleCapability,
-  guards: arr(en('owner-only', 'no-member-manage', 'no-member-finance', 'no-member-finance-all', 'no-self'), 5),
+  guards: arr(en('owner-only', 'no-member-manage', 'no-member-finance', 'no-member-finance-all', 'no-self', 'self-all'), 6),
   defaults: rolePolicyRow,
 })
 const roleScopeView = (admin: boolean) => union(...policyScopes.map(scope => obj({
@@ -1441,8 +1441,13 @@ for (const central of [...endpoints].filter((e) =>
   )
 }
 
+const contractVersion = '2.0.0'
 const policy = {
-  contractVersion: '1.3.0',
+  contractVersion,
+  breakingChanges: [
+    'Removed the /api/v2/ endpoints. Use the unified /api/v1/ account API.',
+    'Removed the legacy Billing contract from Auth. The Billing service owns billing operations.',
+  ],
   implementationStatus: 'CONTRACT_ONLY',
   defaults: {
     transactionTtlSeconds: 600,
@@ -1867,7 +1872,7 @@ const openapi = {
   openapi: '3.1.0',
   info: {
     title: 'Molis Unified Account',
-    version: '1.3.0',
+    version: contractVersion,
     description:
       'AUTH-01 executable contract. Endpoints are not implemented by this artifact. Product paths are adapter operation mappings; Work management uses its action gateway.',
   },
@@ -1898,7 +1903,7 @@ const openapi = {
 }
 const schemas = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  $id: 'https://contracts.molis.invalid/unified-account/1/schemas.json',
+  $id: 'https://contracts.molis.invalid/unified-account/2/schemas.json',
   $defs: defs,
 }
 
@@ -2154,7 +2159,7 @@ const outputs = {
   'schemas.json': schemas,
   'openapi.json': openapi,
   'policy.json': policy,
-  'fixtures.json': { contractVersion: '1.3.0', syntheticOnly: true, fixtures },
+  'fixtures.json': { contractVersion, syntheticOnly: true, fixtures },
 }
 const check = process.argv.includes('--check')
 let stale = false

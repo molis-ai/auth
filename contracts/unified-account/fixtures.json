@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.3.0",
+  "contractVersion": "2.0.0",
   "syntheticOnly": true,
   "fixtures": [
     {
@@ -4539,6 +4539,24 @@
           "MEMBER": "NONE",
           "SELF": "NONE"
         },
+        "work.im.read": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.im.post": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.im.share.manage": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
         "work.sync.use": {
           "OWNER": "NONE",
           "ADMIN": "NONE",
@@ -4546,6 +4564,12 @@
           "SELF": "NONE"
         },
         "work.sync.restore": {
+          "OWNER": "NONE",
+          "ADMIN": "NONE",
+          "MEMBER": "NONE",
+          "SELF": "NONE"
+        },
+        "work.sync.purge": {
           "OWNER": "NONE",
           "ADMIN": "NONE",
           "MEMBER": "NONE",
@@ -4948,6 +4972,34 @@
             "description": "xxxxxxxx",
             "allowDisabled": true,
             "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true
           }
         ],
         "grants": {
@@ -4981,6 +5033,24 @@
             "MEMBER": "NONE",
             "SELF": "NONE"
           },
+          "work.im.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.post": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.share.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
           "work.sync.use": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
@@ -4988,6 +5058,12 @@
             "SELF": "NONE"
           },
           "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.purge": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
             "MEMBER": "NONE",
@@ -5609,6 +5685,62 @@
               "MEMBER": "NONE",
               "SELF": "NONE"
             }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
+          },
+          {
+            "code": "team.member.read",
+            "name": "xxxxxxxx",
+            "description": "xxxxxxxx",
+            "allowDisabled": true,
+            "supportsSelf": true,
+            "guards": [],
+            "defaults": {
+              "OWNER": "NONE",
+              "ADMIN": "NONE",
+              "MEMBER": "NONE",
+              "SELF": "NONE"
+            }
           }
         ],
         "grants": {
@@ -5642,6 +5774,24 @@
             "MEMBER": "NONE",
             "SELF": "NONE"
           },
+          "work.im.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.post": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.share.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
           "work.sync.use": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
@@ -5649,6 +5799,12 @@
             "SELF": "NONE"
           },
           "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.purge": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
             "MEMBER": "NONE",
@@ -6622,6 +6778,24 @@
             "MEMBER": "NONE",
             "SELF": "NONE"
           },
+          "work.im.read": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.post": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.im.share.manage": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
           "work.sync.use": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
@@ -6629,6 +6803,12 @@
             "SELF": "NONE"
           },
           "work.sync.restore": {
+            "OWNER": "NONE",
+            "ADMIN": "NONE",
+            "MEMBER": "NONE",
+            "SELF": "NONE"
+          },
+          "work.sync.purge": {
             "OWNER": "NONE",
             "ADMIN": "NONE",
             "MEMBER": "NONE",

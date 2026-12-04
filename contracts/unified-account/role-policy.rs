@@ -40,6 +40,7 @@ enum Guard {
     NoMemberFinance,
     NoMemberFinanceAll,
     NoSelf,
+    SelfAll,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -73,6 +74,7 @@ impl Capability {
                 },
                 Guard::NoMemberFinance => role != Role::Member || grant == Grant::None,
                 Guard::NoMemberFinanceAll => role != Role::Member || grant != Grant::All,
+                Guard::SelfAll => role != Role::Personal || grant == Grant::All,
                 Guard::NoSelf => role != Role::Personal || grant == Grant::None,
             })
     }
@@ -139,6 +141,51 @@ pub(crate) fn grant(grants: &Grants, role: Role, code: &str) -> Grant {
 #[cfg(test)]
 mod role_policy_tests {
     use super::*;
+
+    #[test]
+    fn work_personal_grants_survive_team_edits() {
+        let scope = definition("molis-work").unwrap();
+        for code in [
+            "work.project.create",
+            "work.project.delete",
+            "work.plugin.manage",
+            "work.approval.decide",
+            "work.memory.manage",
+            "work.sync.use",
+            "work.sync.restore",
+            "work.sync.purge",
+            "work.ai.invoke",
+        ] {
+            let mut grants = scope.default_grants();
+            let row = grants.get_mut(code).unwrap();
+            row.insert(Role::Admin, Grant::None);
+            assert!(scope.valid(&grants), "{code}");
+            for grant in [Grant::None, Grant::SelfOnly] {
+                grants.get_mut(code).unwrap().insert(Role::Personal, grant);
+                assert!(!scope.valid(&grants), "{code}");
+            }
+        }
+        for code in [
+            "work.im.read",
+            "work.im.post",
+            "work.im.share.manage",
+            "work.ai.policy",
+        ] {
+            let item = scope.capability(code).unwrap();
+            assert!(!item.allows(Role::Personal, Grant::All), "{code}");
+        }
+        for item in &scope.capabilities {
+            assert_eq!(item.allow_disabled, item.code == "work.im.read");
+        }
+        for code in ["work.sync.purge", "work.im.share.manage"] {
+            assert!(
+                !scope
+                    .capability(code)
+                    .unwrap()
+                    .allows(Role::Member, Grant::All)
+            );
+        }
+    }
 
     #[test]
     fn defaults_are_complete_and_guards_reject_escalation() {

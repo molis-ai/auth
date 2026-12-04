@@ -5,6 +5,7 @@ use crate::{
     core::security::{challenge, ct_eq, hash, secret, uuid},
 };
 use serde_json::{Value, json};
+use wasm_bindgen::prelude::*;
 use worker::{D1PreparedStatement, Method};
 const IDLE: i64 = 2592000000;
 const ABSOLUTE: i64 = 7776000000;
@@ -361,18 +362,88 @@ pub(crate) fn tokens(
         writes,
     ))
 }
+const REFRESH_RETRY_MS: i64 = 20_000;
+const ACTIVITY_INTERVAL_MS: i64 = 3_600_000;
+
+#[wasm_bindgen(module = "/src/runtime/federation.js")]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = authOpen)]
+    async fn open_receipt(key: &str, value: &str) -> std::result::Result<String, JsValue>;
+}
+
+// Opening a receipt requires the original bearer, operation key and context.
+// D1 stores only a digest of the encryption key and the AES-GCM ciphertext.
+fn retry_key(a: &Auth, c: &Value, refresh: &str) -> Option<String> {
+    let idempotency = a.header("Idempotency-Key");
+    (c["client_type"] != "WEB" && (16..=160).contains(&idempotency.len())).then(|| {
+        challenge(
+            &json!([
+                "auth.refresh.retry.v1",
+                refresh,
+                idempotency,
+                c["client_id"],
+                a.header("Origin"),
+                a.client_ip,
+                a.header("User-Agent")
+            ])
+            .to_string(),
+        )
+    })
+}
+
 async fn revoke_replayed_refresh(a: &Auth, session: &Value, digest: &str, n: i64) -> Result<()> {
-    a.s.batch(
-        vec![a.s.statement(
-            "UPDATE auth_login_session SET revoked_at=COALESCE(revoked_at,?),session_revision=session_revision+1
-             WHERE id=? AND revoked_at IS NULL AND EXISTS(
-               SELECT 1 FROM auth_login_refresh_token r WHERE r.token_hash=? AND r.login_session_id=auth_login_session.id AND r.used_at IS NOT NULL
-             )",
-            vec![n.into(), session["id"].clone(), digest.into()],
-        )?],
-        "VERSION_CONFLICT",
-    )
-    .await
+    const REPLAY: &str = "id=? AND revoked_at IS NULL AND EXISTS(
+        SELECT 1 FROM auth_login_refresh_token r WHERE r.token_hash=?
+        AND r.login_session_id=auth_login_session.id AND r.used_at IS NOT NULL)";
+    let audit = a.s.statement(
+        &format!("INSERT INTO auth_management_audit(id,actor_user_id,client_id,operation,target_type,target_id,outcome,change_summary,request_id,occurred_at)
+         SELECT ?,user_id,client_id,'account.refresh_replay.revoke','ACCOUNT_SECURITY',user_id,'SUCCESS',?,?,?
+         FROM auth_login_session WHERE {REPLAY}"),
+        vec![uuid().into(),json!({"loginSessionId": session["id"]}).to_string().into(),
+             a.request_id.clone().into(),n.into(),session["id"].clone(),digest.into()],
+    )?;
+    let revoke = a.s.statement(
+        &format!("UPDATE auth_login_session SET revoked_at=?,session_revision=session_revision+1 WHERE {REPLAY}"),
+        vec![n.into(), session["id"].clone(), digest.into()],
+    )?;
+    a.s.batch(vec![audit, revoke], "VERSION_CONFLICT").await
+}
+
+async fn replay_refresh(
+    a: &Auth,
+    c: &Value,
+    s: &Value,
+    digest: &str,
+    key: Option<&str>,
+) -> Result<Value> {
+    if let Some(key) = key {
+        let n = now();
+        // Validate the live principal, current successor and current client
+        // policy in the receipt snapshot, including after a lost rotation race.
+        let row = a.s.one(&format!(
+            "SELECT r.payload FROM auth_one_use r
+             JOIN auth_login_refresh_token t ON t.token_hash=r.binding_hash
+             JOIN auth_login_session s ON s.id=t.login_session_id
+             JOIN auth_user u ON u.id=s.user_id JOIN auth_client c ON c.client_id=s.client_id
+             {CLIENT_POLICY_JOINS}
+             WHERE r.token_hash=? AND r.purpose='REFRESH_RETRY' AND r.expires_at>?
+             AND t.used_at IS NULL AND t.expires_at>? AND t.session_revision=s.session_revision
+             AND t.user_epoch=s.user_epoch AND s.id=? AND {LIVE}
+             AND c.status='ACTIVE' AND c.client_id=? AND c.version=? AND c.policy_version=? AND e.version=?"),
+            vec![hash(key).into(),n.into(),n.into(),s["id"].clone(),n.into(),n.into(),
+                 c["client_id"].clone(),c["version"].clone(),c["policy_version"].clone(),c["environment_version"].clone()]).await?;
+        if let Some(payload) = row["payload"].as_str() {
+            let plaintext = open_receipt(key, payload)
+                .await
+                .map_err(|_| Failure::unavailable())?;
+            return Ok(serde_json::from_str(&plaintext)?);
+        }
+    }
+    revoke_replayed_refresh(a, s, digest, now()).await?;
+    Err(Failure {
+        status: 401,
+        code: "INVALID_GRANT",
+    })
 }
 pub(crate) async fn refresh_browser(
     a: &Auth,
@@ -394,7 +465,7 @@ async fn rotate_refresh(
     prepare: impl AsyncFnOnce(&Value) -> Result<Vec<D1PreparedStatement>>,
 ) -> Result<Value> {
     let digest = hash(refresh_token);
-    let s =
+    let mut s =
         a.s.one(
             &format!(
                 "SELECT {SESSION_COLUMNS},t.generation token_generation,
@@ -406,11 +477,18 @@ async fn rotate_refresh(
             vec![digest.clone().into()],
         )
         .await?;
-    ensure(
-        !s.is_null() && s["client_id"] == c["client_id"],
-        401,
-        "INVALID_GRANT",
-    )?;
+    ensure(!s.is_null(), 401, "INVALID_GRANT")?;
+    let same_client = s["client_id"] == c["client_id"];
+    let origin = if revoke_replays {
+        check_origin(c, &a.header("Origin"))
+    } else {
+        Ok(())
+    };
+    let key = if revoke_replays && same_client && origin.is_ok() {
+        retry_key(a, c, refresh_token)
+    } else {
+        None
+    };
     if !s["token_used_at"].is_null() {
         if !revoke_replays {
             return Err(Failure {
@@ -418,12 +496,10 @@ async fn rotate_refresh(
                 code: "VERSION_CONFLICT",
             });
         }
-        revoke_replayed_refresh(a, &s, &digest, n).await?;
-        return Err(Failure {
-            status: 401,
-            code: "INVALID_GRANT",
-        });
+        return replay_refresh(a, c, &s, &digest, key.as_deref()).await;
     }
+    ensure(same_client, 401, "INVALID_GRANT")?;
+    origin?;
     ensure(
         live(&s, n)
             && number(&s, "token_expires_at") > n
@@ -432,29 +508,67 @@ async fn rotate_refresh(
         401,
         "SESSION_EXPIRED",
     )?;
+    let mut writes = vec![
+        client_guard(a, c)?,
+        session_guard(a, &s, n)?,
+        a.s.guard("EXISTS(SELECT 1 FROM auth_login_refresh_token WHERE token_hash=? AND used_at IS NULL AND expires_at>?)",
+            vec![digest.clone().into(), n.into()])?,
+        a.s.statement("UPDATE auth_login_refresh_token SET used_at=? WHERE token_hash=?",
+            vec![n.into(),digest.as_str().into()])?,
+    ];
+    if n - number(&s, "last_active_at") >= ACTIVITY_INTERVAL_MS {
+        writes.push(a.s.statement(
+            "UPDATE auth_login_session SET last_active_at=? WHERE id=? AND last_active_at<=?",
+            vec![n.into(), s["id"].clone(), (n - ACTIVITY_INTERVAL_MS).into()],
+        )?);
+        s["last_active_at"] = n.into();
+    }
     let (result, new_tokens) = tokens(a, &s, n, number(&s, "token_generation") + 1)?;
-    let mut writes=vec![client_guard(a,c)?,session_guard(a,&s,n)?,a.s.guard("EXISTS(SELECT 1 FROM auth_login_refresh_token WHERE token_hash=? AND used_at IS NULL AND expires_at>?)",vec![digest.clone().into(),n.into()])?,a.s.statement("UPDATE auth_login_refresh_token SET used_at=? WHERE token_hash=?",vec![n.into(),digest.as_str().into()])?];
     writes.extend(new_tokens);
-    writes.push(crate::audit::account(
-        a,
-        "account.token",
-        s["user_id"].clone(),
-        &s["client_id"],
-        json!({"loginSessionId":s["id"]}),
-    )?);
+    if let Some(key) = &key {
+        let payload = crate::web::web_session::seal(key, &result.to_string())
+            .await
+            .map_err(|_| Failure::unavailable())?;
+        writes.push(a.s.statement(
+            "INSERT INTO auth_one_use(token_hash,purpose,binding_hash,payload,expires_at)
+             VALUES (?,'REFRESH_RETRY',?,?,?)",
+            vec![
+                hash(key).into(),
+                hash(&text(&result, "refreshToken")).into(),
+                payload.into(),
+                (n + REFRESH_RETRY_MS).into(),
+            ],
+        )?);
+    }
     writes.extend(prepare(&result).await?);
     if let Err(e) = a.s.batch(writes, "VERSION_CONFLICT").await {
         if revoke_replays && e.status == 409 {
-            revoke_replayed_refresh(a, &s, &digest, n).await?;
+            return replay_refresh(a, c, &s, &digest, key.as_deref()).await;
         }
         return Err(e);
     }
+    log_event(
+        "auth.token.refresh",
+        log_env(&a.env),
+        &a.request_id,
+        [
+            (
+                "entry",
+                json!(if revoke_replays { "api" } else { "browser" }),
+            ),
+            ("duration_ms", json!((now() - n).max(0))),
+        ],
+        false,
+    );
     Ok(result)
 }
 
 async fn exchange(a: &Auth, b: &Value) -> Result<Value> {
     shape("TokenRequest", b)?;
-    let c = client(a, &text(b, "clientId")).await?;
+    let c = registered_client(a, &text(b, "clientId")).await?;
+    if b["grantType"] != "refresh_token" {
+        check_origin(&c, &a.header("Origin"))?;
+    }
     let n = now();
     a.rate_ip("auth:token", 120).await?;
     if b["grantType"] == "refresh_token" {

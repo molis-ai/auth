@@ -6,7 +6,7 @@ use crate::{
     },
     core::http::*,
     core::identity::Auth,
-    core::role_policy::{cached, model::SUBSCRIPTION, prime},
+    core::role_policy::{WORK, cached, model::SUBSCRIPTION, prime},
     role_policy::{self, select_all},
     web::web_session::setting,
 };
@@ -17,6 +17,7 @@ use worker::{Env, Request, Response, web_sys};
 
 const INTROSPECT: &str = "/internal/v1/sessions/introspect";
 const VERIFY: &str = "/internal/v1/subjects/verify";
+const SYNC_PROOF: &str = "/internal/v1/sync-read-proof";
 const VERIFY_MEMBERS: &str = "/internal/v1/tenants/members/verify";
 const AUTHORIZE_AUDIT: &str = "/internal/v1/platform/audit/authorize";
 const AUDIT_READ: &str = "AUDIT_READ";
@@ -44,6 +45,8 @@ struct Introspect {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Verify {
     product: Product,
+    #[serde(default)]
+    scope_id: PolicyScope,
     owner: Owner,
     #[serde(default)]
     session_scope: SessionScope,
@@ -80,6 +83,24 @@ enum Product {
     Work,
 }
 
+#[derive(Clone, Copy, Default, Deserialize)]
+enum PolicyScope {
+    #[default]
+    #[serde(rename = "subscription-management")]
+    Subscription,
+    #[serde(rename = "molis-work")]
+    Work,
+}
+
+impl PolicyScope {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Subscription => SUBSCRIPTION,
+            Self::Work => WORK,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "UPPERCASE", deny_unknown_fields)]
 enum Owner {
@@ -112,6 +133,7 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     let path = match request_path.as_str() {
         INTROSPECT => INTROSPECT,
         VERIFY => VERIFY,
+        SYNC_PROOF => SYNC_PROOF,
         VERIFY_MEMBERS => VERIFY_MEMBERS,
         AUTHORIZE_AUDIT => AUTHORIZE_AUDIT,
         _ if policy => "/internal/v1/role-policies/{scopeId}",
@@ -135,6 +157,7 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     let https = request.url()?.scheme() == "https";
     let result = match Auth::new(request, env, &log, None) {
         Ok(auth) if policy => role_policy::internal(&auth, &request_path).await,
+        Ok(mut auth) if path == SYNC_PROOF => issue_sync_proof(&mut auth).await,
         Ok(mut auth) => {
             let result = if path == VERIFY_MEMBERS {
                 verify_members(&mut auth).await
@@ -170,6 +193,18 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
     with_security_headers(response, &id, https)
 }
 
+async fn issue_sync_proof(a: &mut Auth) -> Result<Response> {
+    ensure(
+        a.http()?.inner().method() == "POST",
+        405,
+        "METHOD_NOT_ALLOWED",
+    )?;
+    let body = bounded(a.http_mut()?, 2048).await?;
+    ensure(body.trim_start().starts_with('{'), 400, "INVALID_REQUEST")?;
+    let EmptyBody {} = serde_json::from_str(&body)?;
+    crate::auth::sync_read_proof::issue_internal(a).await
+}
+
 async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     let web_client = setting(a, "AUTH_WEB_CLIENT_ID").map_err(|_| Failure::unavailable())?;
     ensure(a.unified_config.is_some(), 503, "AUTH_UNAVAILABLE")?;
@@ -183,9 +218,10 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     )?;
     let body = bounded(a.http_mut()?, 2048).await?;
     ensure(body.trim_start().starts_with('{'), 400, "INVALID_REQUEST")?;
-    let (owner, scope, allow_disabled_tenant) = if path == VERIFY {
+    let (owner, scope, allow_disabled_tenant, policy_scope) = if path == VERIFY {
         let Verify {
             product: Product::Work,
+            scope_id,
             owner,
             session_scope,
             allow_disabled_tenant,
@@ -195,17 +231,22 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
             Owner::Tenant { id } => Some(id.as_str()),
         };
         ensure(id.is_none_or(valid_id), 400, "INVALID_REQUEST")?;
-        (Some(owner), session_scope, allow_disabled_tenant)
+        (
+            Some(owner),
+            session_scope,
+            allow_disabled_tenant,
+            Some(scope_id.id()),
+        )
     } else if path == INTROSPECT {
         let Introspect { session_scope } = serde_json::from_str(&body)?;
-        (None, session_scope, false)
+        (None, session_scope, false, None)
     } else {
         let EmptyBody {} = serde_json::from_str(&body)?;
-        (None, SessionScope::ConsoleWeb, false)
+        (None, SessionScope::ConsoleWeb, false, None)
     };
     let (digest, credential) = login_sessions::active_lookup(a, raw)?;
     let mut ctx = ReadRecord::default();
-    let policy_version = (path == VERIFY).then(|| cached(SUBSCRIPTION)).flatten();
+    let policy_version = policy_scope.and_then(cached);
     let read_policy = path == VERIFY && policy_version.is_none();
     // Tenant, membership, session and a cold policy hint share one D1 call.
     let mut statements = vec![credential];
@@ -224,12 +265,18 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
             vec![digest.clone().into(), AUDIT_READ.into()],
         )?);
     }
+    if owner.is_some() {
+        statements.push(a.s.statement(
+            &format!("SELECT display_name FROM auth_user WHERE id={ACCESS_USER_ID}"),
+            vec![digest.clone().into()],
+        )?);
+    }
     if read_policy {
         statements.push(select_all(a)?);
     }
-    let (row, policy_row) = if statements.len() == 1 {
+    let (row, profile, policy_row) = if statements.len() == 1 {
         let statement = statements.pop().ok_or_else(Failure::unavailable)?;
-        (a.s.first(statement).await?, None)
+        (a.s.first(statement).await?, Value::Null, None)
     } else {
         let mut snapshot = a.s.batch_read(statements).await?.into_iter();
         let row = crate::auth::management_access::first(&mut snapshot)?;
@@ -239,12 +286,17 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         } else if path == AUTHORIZE_AUDIT {
             ctx.permission = crate::auth::management_access::first(&mut snapshot)?;
         }
+        let profile = if owner.is_some() {
+            crate::auth::management_access::first(&mut snapshot)?
+        } else {
+            Value::Null
+        };
         let policy = if read_policy {
             Some(snapshot.next().ok_or_else(Failure::unavailable)?)
         } else {
             None
         };
-        (row, policy)
+        (row, profile, policy)
     };
     let origin = match scope {
         SessionScope::ConsoleWeb => a.origin.as_str(),
@@ -282,6 +334,11 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         "isConsole": is_console,
     });
     if let Some(owner) = owner {
+        assertion["displayName"] = json!(
+            profile["display_name"]
+                .as_str()
+                .ok_or_else(Failure::unavailable)?
+        );
         assertion["product"] = json!("WORK");
         match owner {
             Owner::User { id } => {
@@ -293,7 +350,11 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 require_member_with_status(
                     &ctx.tenant,
                     &ctx.member,
-                    ALL_ROLES,
+                    if ctx.tenant["status"] == "DISABLED" {
+                        &["OWNER", "ADMIN"]
+                    } else {
+                        ALL_ROLES
+                    },
                     allow_disabled_tenant,
                 )?;
                 assertion["owner"] = json!({ "kind": "TENANT", "id": id });
@@ -306,7 +367,7 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         {
             a.s.log_failure("role_policy.hint", &error, now());
         }
-        if let Some(version) = policy_version.or_else(|| cached(SUBSCRIPTION)) {
+        if let Some(version) = policy_version.or_else(|| policy_scope.and_then(cached)) {
             assertion["rolePolicyVersion"] = json!(version);
         }
     }
@@ -363,6 +424,7 @@ mod tests {
         let verify = serde_json::from_str::<Verify>(body).unwrap();
         assert!(verify.session_scope == SessionScope::ConsoleWeb);
         assert!(!verify.allow_disabled_tenant);
+        assert_eq!(verify.scope_id.id(), SUBSCRIPTION);
         assert!(serde_json::from_str::<Introspect>(r#"{"unknown":true}"#).is_err());
         assert!(serde_json::from_str::<Introspect>(r#"{"sessionScope":"ALL"}"#).is_err());
         assert!(

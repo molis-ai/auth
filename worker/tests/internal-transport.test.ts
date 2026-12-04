@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
+import { jwtVerify } from 'jose'
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -18,6 +20,7 @@ const bridgePaths = [
   '/internal/v1/subjects/verify',
   '/internal/v1/platform/audit/authorize',
   '/internal/v1/tenants/members/verify',
+  '/internal/v1/sync-read-proof',
 ]
 
 async function expectError(response: Response, status: number, code: string) {
@@ -35,9 +38,10 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   const origin = 'https://auth.test.molis.ai'
   const boundOrigin = 'https://auth.internal'
   const clientId = 'molis-auth-web-local'
-  const [introspect, verify, audit, members] = bridgePaths
+  const [introspect, verify, audit, members, issueProof] = bridgePaths
   const root = new URL('../rust/', import.meta.url)
   const workerPath = (path: string) => fileURLToPath(new URL(path, root))
+  const signing = generateKeyPairSync('ed25519')
   const authWorker = {
     compatibilityDate,
     modulesRoot: workerPath('.'),
@@ -114,6 +118,10 @@ test('Auth bridge enforces the private channel and reads current Work billing id
         d1Databases: { DB: 'auth-bridge-test' },
         bindings: {
           MOLIS_ENVIRONMENT: 'test',
+          SYNC_READ_SIGNING_JWK: JSON.stringify({
+            ...signing.privateKey.export({ format: 'jwk' }),
+            kid: 'work',
+          }),
           MOLIS_INTERNAL_SECRET: shared,
           AUTH_ORIGIN: origin,
           AUTH_WEB_CLIENT_ID: clientId,
@@ -191,8 +199,8 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     )
     await expectError(
       await local.fetch(authOrigin + path, { headers: { [header]: shared } }),
-      405,
-      'METHOD_NOT_ALLOWED',
+      path === issueProof ? 404 : 405,
+      path === issueProof ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED',
     )
     await expectError(
       await local.fetch(origin + path, { headers: { [header]: shared } }),
@@ -201,8 +209,8 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     )
   }
   await expectError(await mf.dispatchFetch(boundOrigin + subscriptionPolicy), 404, 'NOT_FOUND')
-  const policyGet = (headers = {}) =>
-    mf.dispatchFetch(boundOrigin + subscriptionPolicy, {
+  const policyGet = (headers = {}, path = subscriptionPolicy) =>
+    mf.dispatchFetch(boundOrigin + path, {
       headers: { [header]: shared, ...headers },
     })
   await expectError(
@@ -211,8 +219,8 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     'INVALID_REQUEST',
   )
   await expectError(await policyGet({ Cookie: 'session=fixture' }), 400, 'INVALID_REQUEST')
-  const d1Budget = (response: Response, policyStatements: number) => {
-    assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), { read: 1, write: 0 })
+  const d1Budget = (response: Response, policyStatements: number, read = 1) => {
+    assert.deepEqual(JSON.parse(response.headers.get('X-Fixture-D1-Calls')!), { read, write: 0 })
     assert.equal(response.headers.get('X-Fixture-Policy-Statements'), String(policyStatements))
   }
   const legacyHealth = await direct.fetch(origin + '/api/v1/health')
@@ -220,16 +228,17 @@ test('Auth bridge enforces the private channel and reads current Work billing id
 
   const db = await mf.getD1Database('DB', 'auth')
   await initializeLocalRuntime({ env: { DB: db } })
-  const currentPolicy = await policyGet()
+  const teamPolicy = '/internal/v1/role-policies/team-management'
+  const currentPolicy = await policyGet({}, teamPolicy)
   assert.equal(currentPolicy.status, 200)
   d1Budget(currentPolicy, 1)
   assert.equal(currentPolicy.headers.get('ETag'), '"v0"')
   const current = (await currentPolicy.json()).data
-  assert.equal(current.scopeId, 'subscription-management')
-  assert.equal(current.grants['credit.ledger.read'].MEMBER, 'SELF')
-  const unchanged = await policyGet({ 'If-None-Match': '"v0"' })
+  assert.equal(current.scopeId, 'team-management')
+  assert.equal(current.grants['team.owner.transfer'].OWNER, 'ALL')
+  const unchanged = await policyGet({ 'If-None-Match': 'W/"v0"' }, teamPolicy)
   assert.equal(unchanged.status, 304)
-  d1Budget(unchanged, 1)
+  d1Budget(unchanged, 0, 0)
   assert.equal(await unchanged.text(), '')
   const at = Date.now() - 60_000
   const run = (sql: string, ...parameters: (string | number)[]) =>
@@ -314,6 +323,10 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     isConsole: true,
   }
   await expectData(await call(introspect, {}), consoleIdentity)
+  await run(
+    "INSERT INTO auth_role_permission_policy(scope_id,policy_version,grants_json,updated_at) VALUES ('molis-work',7,'{}',?)",
+    at,
+  )
   const cold = await call(verify, self)
   d1Budget(cold, 1)
   await expectData(cold, {
@@ -321,8 +334,50 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...consoleIdentity,
     owner: { kind: 'USER', id: 'user-1' },
     role: 'SELF',
+    displayName: 'Fixture',
     rolePolicyVersion: 0,
   })
+  for (const [scopeId, version] of [
+    ['molis-work', 7],
+    ['subscription-management', 0],
+  ]) {
+    const response = await call(verify, { ...team, scopeId })
+    d1Budget(response, 0)
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).data.rolePolicyVersion, version)
+  }
+  await expectError(await call(verify, { ...self, scopeId: 'unknown' }), 400, 'INVALID_REQUEST')
+
+  const ip = '192.0.2.52'
+  await run(
+    'INSERT INTO auth_rate_bucket(bucket_hash,hits,expires_at) VALUES (?,120,?)',
+    hash('auth:sync-read-proof:' + ip),
+    Date.now() + 60_000,
+  )
+  const proof = await call(issueProof, {}, undefined, { 'CF-Connecting-IP': ip })
+  assert.equal(proof.status, 200)
+  d1Budget(proof, 0)
+  const { payload } = await jwtVerify((await proof.json()).data.proof, signing.publicKey, {
+    issuer: origin,
+    audience: applicationId,
+    algorithms: ['EdDSA'],
+    typ: 'molis-sync-read+jwt',
+  })
+  assert.equal(payload.sub, 'user-1')
+  assert.equal(payload.token_sha256, digest)
+  assert.equal(payload.scope, 'molis-sync:read')
+  assert.equal(
+    await db
+      .prepare('SELECT hits FROM auth_rate_bucket WHERE bucket_hash=?')
+      .bind(hash('auth:sync-read-proof:' + ip))
+      .first('hits'),
+    120,
+  )
+  await expectError(await call(issueProof, {}, ''), 401, 'INVALID_CREDENTIALS')
+  await expectError(await call(issueProof, { userId: 'user-1' }), 400, 'INVALID_REQUEST')
+  const subscription = await policyGet()
+  d1Budget(subscription, 0, 0)
+  assert.equal((await subscription.json()).data.grants['credit.ledger.read'].MEMBER, 'SELF')
   for (const role of ['ADMIN', 'MEMBER', 'OWNER']) {
     await run('UPDATE auth_tenant_membership SET role=?', role)
     const warm = await call(verify, team)
@@ -331,6 +386,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       ...team,
       ...consoleIdentity,
       role,
+      displayName: 'Fixture',
       rolePolicyVersion: 0,
       tenantStatus: 'ACTIVE',
     })
@@ -369,6 +425,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...team,
     ...consoleIdentity,
     role: 'OWNER',
+    displayName: 'Fixture',
     rolePolicyVersion: 0,
     tenantStatus: 'DISABLED',
   })
@@ -383,6 +440,13 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ),
     { tenantId: 'team-1', tenantStatus: 'DISABLED', activeMembers: [ownerMember] },
   )
+  await run("UPDATE auth_tenant_membership SET role='ADMIN'")
+  const disabledAdmin = await call(verify, { ...disabledTeam, scopeId: 'molis-work' })
+  assert.equal(disabledAdmin.status, 200)
+  assert.equal((await disabledAdmin.json()).data.rolePolicyVersion, 7)
+  await run("UPDATE auth_tenant_membership SET role='MEMBER'")
+  await expectError(await call(verify, disabledTeam), 403, 'FORBIDDEN')
+  await run("UPDATE auth_tenant_membership SET role='OWNER'")
   for (const status of ['LEFT', 'REMOVED']) {
     await run('UPDATE auth_tenant_membership SET status=?,ended_at=?', status, at + 1)
     await expectError(await call(verify, team), 404, 'NOT_FOUND')
@@ -411,6 +475,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
     ...team,
     ...consoleIdentity,
     role: 'OWNER',
+    displayName: 'Fixture',
     rolePolicyVersion: 0,
     tenantStatus: 'ACTIVE',
   })
@@ -486,6 +551,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       ...identity,
       ...team,
       role: 'OWNER',
+      displayName: 'Fixture',
       rolePolicyVersion: 0,
       tenantStatus: 'ACTIVE',
     })
@@ -501,6 +567,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   await expectError(await call(introspect, {}), 401, 'SESSION_EXPIRED')
   await run('UPDATE auth_login_access_token SET expires_at=?', at + 900_000)
   await run('UPDATE auth_login_session SET revoked_at=?', at + 1)
+  await expectError(await call(issueProof, {}), 401, 'SESSION_EXPIRED')
   await expectError(await call(verify, team), 401, 'SESSION_EXPIRED')
   await expectError(await call(audit, {}), 401, 'SESSION_EXPIRED')
   await run('UPDATE auth_login_session SET revoked_at=NULL,session_revision=1')
@@ -545,7 +612,14 @@ test('Auth bridge enforces the private channel and reads current Work billing id
       },
       body: JSON.stringify(team),
     }),
-    { ...team, ...consoleIdentity, role: 'OWNER', tenantStatus: 'ACTIVE', rolePolicyVersion: 0 },
+    {
+      ...team,
+      ...consoleIdentity,
+      role: 'OWNER',
+      tenantStatus: 'ACTIVE',
+      displayName: 'Fixture',
+      rolePolicyVersion: 0,
+    },
   )
   await expectData(
     await local.fetch(authOrigin + audit, {

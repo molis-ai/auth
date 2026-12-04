@@ -20,6 +20,9 @@ pub(crate) async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Re
     if auth::external_route(path) {
         return auth::external_login::browser(a, path, method).await;
     }
+    if path == "/api/v1/role-policies" && method == Method::Get {
+        return a.user_role_policies().await;
+    }
     let body = if WRITE_ROUTES
         .iter()
         .any(|(verb, route)| *verb == method && matches_route_template(path, route))
@@ -45,9 +48,30 @@ pub(crate) async fn route(a: &mut Auth, path: &str, method: Method) -> Result<Re
     role_policy::apply_etag(a, path, &result, response)
 }
 
+async fn current_session(a: &Auth) -> Result<Value> {
+    use auth::login_sessions::{self, ACCESS_USER_ID};
+    use auth::management_access::first;
+    let (digest, credential) =
+        login_sessions::active_lookup(a, login_sessions::bearer(&a.header("Authorization")))?;
+    let profile = a.s.statement(
+        &format!("SELECT display_name FROM auth_user WHERE id={ACCESS_USER_ID}"),
+        vec![digest.clone().into()],
+    )?;
+    let mut rows = a.s.batch_read(vec![credential, profile]).await?.into_iter();
+    let (session, _) =
+        login_sessions::active_result(a, first(&mut rows)?, digest, &a.header("Origin"))?;
+    let mut view = login_sessions::view(&session);
+    view["userId"] = session["user_id"].clone();
+    view["issuer"] = json!(a.origin);
+    view["displayName"] = first(&mut rows)?["display_name"].take();
+    Ok(view)
+}
+
 pub(super) async fn execute(a: &Auth, input: CallInput<'_>) -> Result<Value> {
     let CallInput { path, method, body } = input;
-    if role_policy::matches(path) {
+    if path == "/api/v1/sessions/current" && method == Method::Get {
+        current_session(a).await
+    } else if role_policy::matches(path) {
         role_policy::route(a, path, method, body).await
     } else if platform::matches(path) {
         platform::route(a, path, method, body).await
