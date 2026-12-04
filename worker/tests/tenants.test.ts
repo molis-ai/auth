@@ -2396,6 +2396,11 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
           ['subscription-management', 'order.read', 'MEMBER', 'ALL'],
           ['subscription-management', 'credit.ledger.read', 'MEMBER', 'ALL'],
           ['molis-work', 'work.project.delete', 'MEMBER', 'ALL'],
+          ['molis-work', 'work.project.create', 'SELF', 'NONE'],
+          ['molis-work', 'work.sync.use', 'SELF', 'NONE'],
+          ['molis-work', 'work.ai.invoke', 'SELF', 'NONE'],
+          ['molis-work', 'work.sync.purge', 'MEMBER', 'ALL'],
+          ['molis-work', 'work.im.share.manage', 'SELF', 'ALL'],
         ]) {
           const scope = checked.scopes.find((item: any) => item.scopeId === scopeId)
           const grants = structuredClone(scope.grants)

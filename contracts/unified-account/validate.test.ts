@@ -22,6 +22,35 @@ const fixtures = read("fixtures.json").fixtures as {
 const policy = read("policy.json");
 const openapi = read("openapi.json");
 
+test("2.0 publishes both removals and the full Work policy to consumers", () => {
+  assert.equal(policy.contractVersion, "2.0.0");
+  assert.equal(openapi.info.version, policy.contractVersion);
+  assert.equal(read("fixtures.json").contractVersion, policy.contractVersion);
+  assert.match(policy.breakingChanges.join(" "), /Removed the \/api\/v2\//);
+  assert.match(policy.breakingChanges.join(" "), /Removed the legacy Billing contract/);
+  assert.ok(Object.keys(openapi.paths).every(path => !path.startsWith("/api/v2/")));
+  for (const path of ["/api/v1/catalog/plans", "/api/v1/entitlements/check", "/api/v1/platform/subscriptions"]) {
+    assert.equal(Object.hasOwn(openapi.paths, path), false);
+  }
+  const work = read("role-policies.json").find((scope: { scopeId: string }) => scope.scopeId === "molis-work");
+  const grants = Object.fromEntries(work.capabilities.map((item: { code: string; defaults: object }) => [item.code, item.defaults]));
+  const view = { ...work, grants, policyVersion: 0, updatedBy: null, updatedAt: null };
+  assert.ok(validateNamed("PlatformRolePolicyView", view));
+  assert.deepEqual(work.capabilities.filter((item: { allowDisabled: boolean }) => item.allowDisabled)
+    .map((item: { code: string }) => item.code), ["work.im.read"]);
+  const imGrants = { OWNER: "ALL", ADMIN: "ALL", MEMBER: "ALL", SELF: "NONE" };
+  assert.deepEqual(grants["work.im.read"], imGrants);
+  assert.deepEqual(grants["work.im.post"], imGrants);
+  assert.deepEqual(grants["work.im.share.manage"], { ...imGrants, MEMBER: "NONE" });
+  assert.deepEqual(grants["work.sync.purge"], { ...imGrants, MEMBER: "NONE", SELF: "ALL" });
+  for (const code of ["work.im.read", "work.im.post", "work.im.share.manage", "work.sync.purge"]) {
+    assert.ok(Object.hasOwn(grants, code));
+    const incomplete = { ...grants };
+    delete incomplete[code];
+    assert.equal(validateNamed("InternalRolePolicy", { scopeId: work.scopeId, policyVersion: 0, grants: incomplete }), false);
+  }
+});
+
 test("AUTH-C-01 retired service credentials have no public schema, capability or operation", () => {
   for (const capability of ["SERVICE_READ", "SERVICE_WRITE"])
     assert.equal(validateNamed("PlatformCapability", capability), false);

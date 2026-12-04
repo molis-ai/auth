@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use serde_json::Value;
 
 use super::http::{Failure, Result, ensure, now, stored_json};
-use model::{Definition, Grants, Role, definitions};
+use model::{Definition, Grant, Grants, Role, definitions};
 
 pub(crate) const TEAM: &str = "team-management";
 pub(crate) const WORK: &str = "molis-work";
@@ -55,6 +55,34 @@ impl Published {
             if let Some(value) = saved.get(code) {
                 *role_grants =
                     serde_json::from_value(value.clone()).map_err(|_| Failure::unavailable())?;
+            }
+        }
+        // A pre-2.0 Work publication could disable personal grants, and its
+        // restore grant also controlled permanent cleanup. Upgrade that stored
+        // shape on read; new publications still go through strict validation.
+        if scope.scope_id == WORK
+            && [
+                "work.im.read",
+                "work.im.post",
+                "work.im.share.manage",
+                "work.sync.purge",
+            ]
+            .iter()
+            .all(|code| !saved.contains_key(*code))
+        {
+            grants.insert(
+                "work.sync.purge".into(),
+                grants["work.sync.restore"].clone(),
+            );
+            for item in &scope.capabilities {
+                if !item.allows(Role::Personal, Grant::None)
+                    && let Some(personal) = grants
+                        .get_mut(&item.code)
+                        .and_then(|row| row.get_mut(&Role::Personal))
+                    && *personal == Grant::None
+                {
+                    *personal = Grant::All;
+                }
             }
         }
         ensure(scope.valid(&grants), 503, "AUTH_UNAVAILABLE")?;
@@ -130,4 +158,51 @@ pub(crate) fn prime(rows: &[Value]) -> Result<()> {
         insert(id, policy);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn pre_2_work_snapshot_keeps_team_restrictions_and_restores_personal_access() {
+        let work = model::definition(WORK).unwrap();
+        let mut saved = json!(work.default_grants());
+        for code in [
+            "work.im.read",
+            "work.im.post",
+            "work.im.share.manage",
+            "work.sync.purge",
+        ] {
+            saved.as_object_mut().unwrap().remove(code);
+        }
+        saved["work.project.create"]["SELF"] = json!("NONE");
+        saved["work.sync.restore"]["ADMIN"] = json!("NONE");
+        let load = |saved: &Value| {
+            Published::from_row(
+                work,
+                &json!({
+                    "policy_version": 4, "schema_version": 1, "grants_json": saved.to_string(),
+                }),
+            )
+        };
+        let current = load(&saved).unwrap();
+        assert_eq!(current.version, 4);
+        assert_eq!(
+            current.grants["work.project.create"][&Role::Personal],
+            Grant::All
+        );
+        assert_eq!(current.grants["work.sync.purge"][&Role::Admin], Grant::None);
+        assert_eq!(current.grants["work.im.read"][&Role::Member], Grant::All);
+
+        let mut corrupt = saved.clone();
+        corrupt["work.project.create"]
+            .as_object_mut()
+            .unwrap()
+            .remove("SELF");
+        assert!(load(&corrupt).is_err());
+        saved["work.sync.purge"] = json!(current.grants["work.sync.purge"]);
+        assert!(load(&saved).is_err());
+    }
 }

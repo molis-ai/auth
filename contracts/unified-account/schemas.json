@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.molis.invalid/unified-account/1/schemas.json",
+  "$id": "https://contracts.molis.invalid/unified-account/2/schemas.json",
   "$defs": {
     "Id": {
       "type": "string",
@@ -8523,10 +8523,22 @@
             "work.memory.manage": {
               "$ref": "#/$defs/RolePolicyGrantRow"
             },
+            "work.im.read": {
+              "$ref": "#/$defs/RolePolicyGrantRow"
+            },
+            "work.im.post": {
+              "$ref": "#/$defs/RolePolicyGrantRow"
+            },
+            "work.im.share.manage": {
+              "$ref": "#/$defs/RolePolicyGrantRow"
+            },
             "work.sync.use": {
               "$ref": "#/$defs/RolePolicyGrantRow"
             },
             "work.sync.restore": {
+              "$ref": "#/$defs/RolePolicyGrantRow"
+            },
+            "work.sync.purge": {
               "$ref": "#/$defs/RolePolicyGrantRow"
             },
             "work.ai.invoke": {
@@ -8542,8 +8554,12 @@
             "work.plugin.manage",
             "work.approval.decide",
             "work.memory.manage",
+            "work.im.read",
+            "work.im.post",
+            "work.im.share.manage",
             "work.sync.use",
             "work.sync.restore",
+            "work.sync.purge",
             "work.ai.invoke",
             "work.ai.policy"
           ],
@@ -8599,8 +8615,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -8723,8 +8743,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -8855,8 +8879,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -8887,8 +8915,8 @@
                 ],
                 "additionalProperties": false
               },
-              "minItems": 9,
-              "maxItems": 9
+              "minItems": 13,
+              "maxItems": 13
             },
             "grants": {
               "type": "object",
@@ -8908,10 +8936,22 @@
                 "work.memory.manage": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
+                "work.im.read": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.post": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.share.manage": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
                 "work.sync.use": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.sync.restore": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.sync.purge": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.ai.invoke": {
@@ -8927,8 +8967,12 @@
                 "work.plugin.manage",
                 "work.approval.decide",
                 "work.memory.manage",
+                "work.im.read",
+                "work.im.post",
+                "work.im.share.manage",
                 "work.sync.use",
                 "work.sync.restore",
+                "work.sync.purge",
                 "work.ai.invoke",
                 "work.ai.policy"
               ],
@@ -8995,8 +9039,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -9026,11 +9074,12 @@
                         "no-member-manage",
                         "no-member-finance",
                         "no-member-finance-all",
-                        "no-self"
+                        "no-self",
+                        "self-all"
                       ]
                     },
                     "minItems": 0,
-                    "maxItems": 5
+                    "maxItems": 6
                   },
                   "defaults": {
                     "$ref": "#/$defs/RolePolicyGrantRow"
@@ -9181,8 +9230,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -9212,11 +9265,12 @@
                         "no-member-manage",
                         "no-member-finance",
                         "no-member-finance-all",
-                        "no-self"
+                        "no-self",
+                        "self-all"
                       ]
                     },
                     "minItems": 0,
-                    "maxItems": 5
+                    "maxItems": 6
                   },
                   "defaults": {
                     "$ref": "#/$defs/RolePolicyGrantRow"
@@ -9375,8 +9429,12 @@
                       "work.plugin.manage",
                       "work.approval.decide",
                       "work.memory.manage",
+                      "work.im.read",
+                      "work.im.post",
+                      "work.im.share.manage",
                       "work.sync.use",
                       "work.sync.restore",
+                      "work.sync.purge",
                       "work.ai.invoke",
                       "work.ai.policy"
                     ]
@@ -9406,11 +9464,12 @@
                         "no-member-manage",
                         "no-member-finance",
                         "no-member-finance-all",
-                        "no-self"
+                        "no-self",
+                        "self-all"
                       ]
                     },
                     "minItems": 0,
-                    "maxItems": 5
+                    "maxItems": 6
                   },
                   "defaults": {
                     "$ref": "#/$defs/RolePolicyGrantRow"
@@ -9427,8 +9486,8 @@
                 ],
                 "additionalProperties": false
               },
-              "minItems": 9,
-              "maxItems": 9
+              "minItems": 13,
+              "maxItems": 13
             },
             "grants": {
               "type": "object",
@@ -9448,10 +9507,22 @@
                 "work.memory.manage": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
+                "work.im.read": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.post": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.share.manage": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
                 "work.sync.use": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.sync.restore": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.sync.purge": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.ai.invoke": {
@@ -9467,8 +9538,12 @@
                 "work.plugin.manage",
                 "work.approval.decide",
                 "work.memory.manage",
+                "work.im.read",
+                "work.im.post",
+                "work.im.share.manage",
                 "work.sync.use",
                 "work.sync.restore",
+                "work.sync.purge",
                 "work.ai.invoke",
                 "work.ai.policy"
               ],
@@ -9719,10 +9794,22 @@
                 "work.memory.manage": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
+                "work.im.read": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.post": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.im.share.manage": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
                 "work.sync.use": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.sync.restore": {
+                  "$ref": "#/$defs/RolePolicyGrantRow"
+                },
+                "work.sync.purge": {
                   "$ref": "#/$defs/RolePolicyGrantRow"
                 },
                 "work.ai.invoke": {
@@ -9738,8 +9825,12 @@
                 "work.plugin.manage",
                 "work.approval.decide",
                 "work.memory.manage",
+                "work.im.read",
+                "work.im.post",
+                "work.im.share.manage",
                 "work.sync.use",
                 "work.sync.restore",
+                "work.sync.purge",
                 "work.ai.invoke",
                 "work.ai.policy"
               ],

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { effectScope, ref } from "vue";
-import { allowedGrants, canEditPolicies, cloneGrants, policyDiff } from "../src/features/role-policy/policy-rules.ts";
+import { allowedGrants, canEditPolicies, cloneGrants, lockReason, policyDiff } from "../src/features/role-policy/policy-rules.ts";
 import type { Capability, PolicyScope } from "../src/features/role-policy/types.ts";
 import { matchesPermission, policyPageSizes, usePolicyPage } from "../src/features/role-policy/use-policy-page.ts";
 
@@ -9,6 +9,14 @@ const invite: Capability = {
   code: "team.member.invite", name: "邀请与移除普通成员", description: "发送入队邀请",
   allowDisabled: false, supportsSelf: false, guards: ["no-member-manage", "no-self"],
 };
+
+test("Work personal capabilities stay enabled while team grants remain editable", () => {
+  const project: Capability = { ...invite, code: "work.project.create", name: "创建项目", guards: ["self-all"] };
+  assert.deepEqual(allowedGrants(project, "SELF"), ["ALL"]);
+  assert.match(lockReason(project, "SELF"), /个人空间必须保留/);
+  assert.deepEqual(allowedGrants(project, "ADMIN"), ["NONE", "ALL"]);
+  assert.equal(lockReason(project, "ADMIN"), "");
+});
 
 test("permission pages reset when the size, module or search changes", () => {
   const lifecycle = effectScope();

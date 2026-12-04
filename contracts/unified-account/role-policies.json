@@ -30,16 +30,20 @@
   {
     "scopeId": "molis-work",
     "name": "Molis Work",
-    "description": "团队共享项目、插件、审批、记忆、云同步与模型限额",
+    "description": "团队共享项目、插件、审批、记忆、即时通讯、云同步与模型限额",
     "capabilities": [
-      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在团队空间内新建协作项目与主线"},
-      {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"移除团队内不再需要的协作项目"},
-      {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"为团队项目启用、更新或卸载业务插件"},
-      {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"对需要人机确认的关键操作给出批准或拒绝"},
-      {"code":"work.memory.manage","name":"管理团队共享记忆库","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"维护与清理团队级共享知识与上下文记忆"},
-      {"code":"work.sync.use","name":"使用云同步与版本历史","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"多端同步团队项目内容并浏览历史记录"},
-      {"code":"work.sync.restore","name":"回滚或清理云端历史快照","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"将共享项目恢复到指定版本或清理旧快照"},
-      {"code":"work.ai.invoke","name":"调用团队托管 AI 模型","allowDisabled":false,"supportsSelf":false,"guards":[],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在项目主线与助理中使用团队额度运行任务"},
+      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在团队空间内新建协作项目与主线"},
+      {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"移除团队内不再需要的协作项目"},
+      {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"为团队项目启用、更新或卸载业务插件"},
+      {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"对需要人机确认的关键操作给出批准或拒绝"},
+      {"code":"work.memory.manage","name":"管理团队共享记忆库","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"维护与清理团队级共享知识与上下文记忆"},
+      {"code":"work.im.read","name":"查看团队消息","allowDisabled":true,"supportsSelf":false,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"NONE"},"description":"阅读团队会话及消息历史"},
+      {"code":"work.im.post","name":"发送团队消息","allowDisabled":false,"supportsSelf":false,"guards":["no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"NONE"},"description":"在团队会话中发布消息"},
+      {"code":"work.im.share.manage","name":"管理团队会话共享","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"管理团队会话内容的共享权限"},
+      {"code":"work.sync.use","name":"使用云同步与版本历史","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"多端同步团队项目内容并浏览历史记录"},
+      {"code":"work.sync.restore","name":"恢复云端历史快照","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"将项目恢复到指定历史版本"},
+      {"code":"work.sync.purge","name":"永久清理云端同步数据","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"永久删除项目的云端同步数据与历史快照"},
+      {"code":"work.ai.invoke","name":"调用团队托管 AI 模型","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在项目主线与助理中使用团队额度运行任务"},
       {"code":"work.ai.policy","name":"配置团队可用模型与限额","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","no-self"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"NONE"},"description":"管理团队允许使用的模型清单及调用上限"}
     ]
   }
