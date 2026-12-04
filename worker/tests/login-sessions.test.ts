@@ -645,12 +645,17 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
         )
         assert.equal(first.status, 200)
         assert.equal(retry.status, 200)
+        assert.ok(validateNamed('TokenSet', first.data))
         assert.deepEqual(first.data, retry.data)
         assert.ok(Date.parse(first.data.session.lastActiveAt) >= n)
-        assert.deepEqual(
-          (await call('/sessions/current', undefined, first.data.accessToken)).data,
-          first.data.session,
-        )
+        const current = await call('/sessions/current', undefined, first.data.accessToken)
+        assert.equal(current.status, 200)
+        assert.deepEqual(current.data, {
+          ...first.data.session,
+          userId: 'user',
+          issuer: origin,
+          displayName: 'User',
+        })
         const next = await call('/auth/token', { ...grant, refreshToken: first.data.refreshToken })
         assert.equal(next.status, 200)
         assert.equal(next.data.session.lastActiveAt, first.data.session.lastActiveAt)
