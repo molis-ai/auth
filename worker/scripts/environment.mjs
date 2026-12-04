@@ -70,6 +70,7 @@ export function authEnvironment(name, local, configRoot = root) {
       webClientId: id,
       localEnvironmentId: name === 'test' ? id : oneOf(undefined),
       localWebClientId: name === 'test' ? id : oneOf(undefined),
+      syncReadSigningEnabled: oneOf(undefined, 'true', 'false'),
       tenantCreationPolicy: oneOf('SELF_SERVICE', 'PLATFORM_ONLY'),
       grafanaLogsDestination: (value) => value === undefined || (name !== 'dev' && id(value)),
     },
@@ -93,6 +94,7 @@ export function authEnvironment(name, local, configRoot = root) {
       MOLIS_INTERNAL_SECRET: (value) => !value || sessionKey(value),
       PROVIDER_STATE_KEY: sessionKey,
       SYNC_READ_SIGNING_JWK: optional,
+      SYNC_READ_PREVIOUS_PUBLIC_JWK: optional,
       UNIFIED_GOOGLE_CLIENT_SECRET: required,
       UNIFIED_GITHUB_CLIENT_SECRET: required,
       AUTH_DEV_PROXY_URL: name === 'prod' ? oneOf(undefined) : optional,
@@ -138,6 +140,8 @@ export function authEnvironment(name, local, configRoot = root) {
       : secrets.UNIFIED_GITHUB_CLIENT_SECRET,
   }
   if (secrets.SYNC_READ_SIGNING_JWK) bindings.SYNC_READ_SIGNING_JWK = secrets.SYNC_READ_SIGNING_JWK
+  if (secrets.SYNC_READ_PREVIOUS_PUBLIC_JWK)
+    bindings.SYNC_READ_PREVIOUS_PUBLIC_JWK = secrets.SYNC_READ_PREVIOUS_PUBLIC_JWK
   if (secrets.MOLIS_INTERNAL_SECRET) bindings.MOLIS_INTERNAL_SECRET = secrets.MOLIS_INTERNAL_SECRET
   if (name !== 'prod') {
     const emails = contacts(secrets.TEST_ALLOWED_EMAILS)
@@ -164,6 +168,11 @@ export function authEnvironment(name, local, configRoot = root) {
     AUTH_ORIGIN: origin,
     AUTH_WEB_CLIENT_ID: localTest ? config.localWebClientId : config.webClientId,
     UNIFIED_ACCOUNT_CONFIG: JSON.stringify(account),
+    ...(config.syncReadSigningEnabled === 'true' ||
+    bindings.SYNC_READ_SIGNING_JWK ||
+    bindings.SYNC_READ_PREVIOUS_PUBLIC_JWK
+      ? { SYNC_READ_SIGNING_ENABLED: 'true' }
+      : {}),
     TENANT_CREATION_POLICY: config.tenantCreationPolicy,
   }
 

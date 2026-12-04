@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes, verify } from 'node:crypto'
 import test from 'node:test'
 import { authOpen, authSeal } from '../rust/src/runtime/federation.js'
-import { signSyncReadProof } from '../rust/src/runtime/sync-read-proof.js'
+import { signSyncReadProof, syncReadJwks } from '../rust/src/runtime/sync-read-proof.js'
 
 test('AES-GCM reuses keys per usage, bounds cached keys and seals 192,000 UTF-8 bytes', async (t) => {
   const imports = t.mock.method(crypto.subtle, 'importKey')
@@ -65,11 +65,42 @@ test('sync read proofs cache the exact JWK configuration and rotate key bytes an
   const proof = await signSyncReadProof(original, payload)
   assertProof(proof, first, 'fixture')
   assert.equal(await signSyncReadProof(original, payload), proof)
-  assert.equal(imports.mock.callCount(), 1)
+  assert.equal(imports.mock.callCount(), 2)
   assertProof(await signSyncReadProof(renamed, payload), first, 'fixture-new')
   assertProof(await signSyncReadProof(replacement, payload), rotated, 'fixture-new')
   await assert.rejects(signSyncReadProof('{', payload), SyntaxError)
-  assert.equal(imports.mock.callCount(), 3)
+  assert.equal(imports.mock.callCount(), 6)
   assertProof(await signSyncReadProof(original, payload), first, 'fixture')
-  assert.equal(imports.mock.callCount(), 4)
+  assert.equal(imports.mock.callCount(), 8)
+})
+
+test('JWKS rotation validates both keys and only publishes public fields', async () => {
+  const current = generateKeyPairSync('ed25519')
+  const previous = generateKeyPairSync('ed25519')
+  const config = { ...current.privateKey.export({ format: 'jwk' }), kid: 'new' }
+  const publicKey = { ...current.publicKey.export({ format: 'jwk' }), kid: 'new' }
+  const old = { ...previous.publicKey.export({ format: 'jwk' }), kid: 'old' }
+  const jwks = async (primary: unknown, previous?: unknown) =>
+    JSON.parse(await syncReadJwks(JSON.stringify(primary), JSON.stringify(previous))).keys
+  assert.deepEqual(await jwks(config, publicKey), await jwks(config))
+  assert.deepEqual(
+    await jwks(config, old),
+    [publicKey, old].map((key) => ({ ...key, alg: 'EdDSA', use: 'sig' })),
+  )
+  for (const invalid of [
+    { ...config, x: old.x },
+    { ...config, d: 'x' },
+    { ...config, kid: '' },
+    publicKey,
+  ])
+    await assert.rejects(jwks(invalid))
+  for (const invalid of [
+    { ...publicKey, kid: 'alias' },
+    { ...old, kid: 'new' },
+    { ...old, alg: 'HS256' },
+    { ...old, d: config.d },
+    { ...old, x: 'x' },
+    {},
+  ])
+    await assert.rejects(jwks(config, invalid))
 })

@@ -1,6 +1,10 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import AuthWorker, { AuthInternalIdentity, PasswordKdf } from '../../build/index.js'
-import { authBridgeTransport, isLocalInternalTransport } from './internal-transport.js'
+import {
+  authBridgeTransport,
+  isLocalInternalTransport,
+  syncProofPath,
+} from './internal-transport.js'
 
 export { PasswordKdf }
 
@@ -11,6 +15,7 @@ export default class extends AuthWorker {
     if (
       isLocalInternalTransport(this.env) &&
       origin === this.env.AUTH_ORIGIN &&
+      pathname !== syncProofPath &&
       pathname.startsWith('/internal/v1/')
     )
       return authBridgeTransport(request, this.env, AuthInternalIdentity.authorize)

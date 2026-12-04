@@ -110,6 +110,8 @@ test('ENV-U-01: the Auth test deployment pins account, Worker, route and D1 inde
   assert.equal(platform.vars.ALIYUN_SMS_TEST_ALLOWLIST, undefined)
   assert.equal(platform.vars.MOLIS_INTERNAL_SECRET, undefined)
   assert.equal(bindings.MOLIS_INTERNAL_SECRET, 'A'.repeat(43))
+  assert.equal(platform.vars.SYNC_READ_SIGNING_ENABLED, 'true')
+  assert.equal(bindings.SYNC_READ_PREVIOUS_PUBLIC_JWK, 'SYNC_READ_PREVIOUS_PUBLIC_JWK-fixture')
   assert.deepEqual(platform.services, [
     { binding: 'BILLING', service: 'molis-billing-test', entrypoint: 'BillingInternal' },
   ])

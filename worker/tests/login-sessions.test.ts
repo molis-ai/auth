@@ -206,10 +206,19 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
       const issue = (clientIp: string) =>
         p.fetch(
           new Request(origin + '/api/v1/auth/sync-read-proof', {
-            headers: { Authorization: 'Bearer ' + a.accessToken, 'CF-Connecting-IP': clientIp },
+            headers: {
+              Authorization: 'Bearer ' + a.accessToken,
+              'CF-Connecting-IP': clientIp,
+              'X-Fixture-Barrier': 'd1-trace',
+            },
           }),
         )
-      assert.equal((await issue(ip)).status, 200)
+      const accepted = await issue(ip)
+      assert.equal(accepted.status, 200)
+      assert.deepEqual(JSON.parse(accepted.headers.get('X-Fixture-D1-Calls')!), {
+        read: 1,
+        write: 1,
+      })
       const limited = await issue(ip)
       assert.equal(limited.status, 429)
       assert.equal((await limited.json()).error.code, 'RATE_LIMITED')
@@ -661,13 +670,22 @@ test('AUTH-03 independent sessions, bounded clocks, rotation, replay, revocation
       const rotatedKey = generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' })
       await p.updateBindings({
         UNIFIED_ACCOUNT_CONFIG: JSON.stringify(config, null, 2),
-        SYNC_READ_SIGNING_JWK: JSON.stringify({ ...rotatedKey, kid: 'synthetic-sync' }),
+        SYNC_READ_SIGNING_JWK: JSON.stringify({ ...rotatedKey, kid: 'synthetic-rotated' }),
+        SYNC_READ_PREVIOUS_PUBLIC_JWK: JSON.stringify(keys[0]),
       })
       assert.equal((await currentSession()).status, 200)
       const newJwksReply = await p.fetch(new Request(origin + '/.well-known/molis-sync-jwks.json'))
       assert.equal(newJwksReply.status, 200)
       const { keys: rotatedKeys } = (await newJwksReply.json()) as { keys: JWK[] }
-      assert.equal(rotatedKeys[0].kid, 'synthetic-sync')
+      assert.deepEqual(
+        rotatedKeys.map((key) => key.kid),
+        ['synthetic-rotated', 'synthetic-sync'],
+      )
+      assert.deepEqual(rotatedKeys[1], keys[0])
+      await jwtVerify(signed.data.proof, await importJWK(rotatedKeys[1], 'EdDSA'), {
+        algorithms: ['EdDSA'],
+        currentDate: new Date(Number(claims.iat) * 1000),
+      })
       assert.equal(rotatedKeys[0].x, rotatedKey.x)
       assert.equal(rotatedKeys[0].d, undefined)
       const oldPublic = await importJWK(keys[0], 'EdDSA')
