@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
+import rolePolicies from "../../contracts/unified-account/role-policies.json" with { type: "json" };
 import schemas from "../../contracts/unified-account/schemas.json" with { type: "json" };
 import { bootstrapPlatform } from "../../worker/scripts/platform-bootstrap.mjs";
 import { measureConsoleRoutes, startConsoleBillingRuntime } from "./console-performance-matrix.mjs";
@@ -374,7 +375,14 @@ try {
   await page.click(teamPolicy + " .tm-filter-pill:nth-child(2)");
   await page.wait("document.querySelectorAll('.team-role-permissions tbody tr[data-capability]').length === 8");
   await page.click(teamPolicy + " .tm-filter-pill:nth-child(3)");
-  await page.wait("document.querySelectorAll('.team-role-permissions tbody tr[data-capability]').length === 9");
+  const workPermissions = rolePolicies.find(scope => scope.scopeId === "molis-work").capabilities;
+  const workCodes = workPermissions.map(permission => permission.code);
+  async function checkWorkRows(expected) {
+    const rows = "Array.from(document.querySelectorAll('.team-role-permissions tbody tr[data-capability]'), row => row.dataset.capability)";
+    await page.wait(`${rows}.length === ${expected.length}`);
+    assert.deepEqual(await page.evaluate(rows), expected);
+  }
+  await checkWorkRows(workCodes.slice(0, 10));
   await page.click(teamPolicy + " .role-column-button[data-role=ADMIN]");
   assert.equal(await page.evaluate("document.querySelector('.team-role-permissions .role-column-button[data-role=ADMIN]').getAttribute('aria-pressed')"), "true");
   await page.click(teamPolicy + " .tm-page-size-trigger");
@@ -387,11 +395,14 @@ try {
   await pressKey(page, "Enter", 13);
   await page.wait("document.querySelectorAll('.team-role-permissions tbody tr[data-capability]').length === 5");
   await page.click(teamPolicy + " [aria-label=下一页]");
-  await page.wait("document.querySelector('.team-role-permissions .tm-page-navigation').textContent.includes('第 2 / 2 页')");
+  await page.wait(`document.querySelector('.team-role-permissions .tm-page-navigation').textContent.includes('第 2 / ${Math.ceil(workCodes.length / 5)} 页')`);
+  await checkWorkRows(workCodes.slice(5, 10));
   await page.click(teamPolicy + " [aria-label=上一页]");
   await page.click(teamPolicy + " [aria-label=下一页]");
   const permissionsSearch = "input[aria-label='搜索功能权限名称或说明']";
-  await page.fill(permissionsSearch, "清理旧快照");
+  const purge = workPermissions.find(permission => permission.code === "work.sync.purge");
+  await page.fill(permissionsSearch, purge.name);
+  await checkWorkRows([purge.code]);
   await page.wait("document.querySelector('.team-role-permissions .tm-page-navigation').textContent.includes('第 1 /') && document.querySelectorAll('.team-role-permissions tbody tr[data-capability]').length === 1");
   await page.fill(permissionsSearch, "没有这样的权限");
   await page.wait("Boolean(document.querySelector('.team-role-permissions .tm-empty'))");
@@ -399,7 +410,7 @@ try {
   await page.click(teamPolicy + " .tm-clear-btn");
   await page.click(teamPolicy + " .tm-page-size-trigger");
   await page.click("#team-role-page-sizes button:last-child");
-  await page.wait("document.querySelectorAll('.team-role-permissions tbody tr[data-capability]').length === 9");
+  await checkWorkRows(workCodes);
   assert.equal(await page.evaluate("window.__authPerformance.requests.filter(request => request.path === '/role-policies').length"), 1);
   await page.click(".tm-tabs .tm-tab-item:first-child button");
   await page.wait("!document.querySelector('.team-role-permissions')");
