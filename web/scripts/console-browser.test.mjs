@@ -535,6 +535,13 @@ try {
   assert.match(await page.evaluate("document.querySelector('.tm-dialog[open]').textContent"), /在「待处理」接受邀请/);
   assert.equal(await page.evaluate("document.activeElement === document.querySelector('.tm-invite-dialog input[type=email]')"), true);
   assert.equal(await page.evaluate("document.activeElement.placeholder"), "colleague@molis.ai");
+  // Include a classic scrollbar even on hosts that normally use overlay scrollbars.
+  await page.evaluate(`(() => {
+    const style = document.createElement('style');
+    style.id = 'invite-scrollbar-fixture';
+    style.textContent = 'html::-webkit-scrollbar { width: 15px } html { overflow-y: scroll }';
+    document.head.append(style);
+  })()`);
   for (const width of [1440, 390]) {
     await page.viewport(width, 900);
     assert.ok(await page.evaluate(`(() => {
@@ -546,6 +553,7 @@ try {
     })()`), "invite form and footer fit the viewport");
     await page.screenshot(join(evidence, 'team-invite-' + width + '.png'));
   }
+  await page.evaluate("document.getElementById('invite-scrollbar-fixture').remove()");
   await page.viewport(1440, 900);
   await page.fill(".tm-dialog[open] input[type=email]", "qa-web-invite@example.test");
   await click("创建邀请");

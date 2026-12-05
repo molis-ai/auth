@@ -1,4 +1,6 @@
 /* Shared console layout and controls. */
+/* Keep the background still and give native modal dialogs the full viewport on systems with classic scrollbars. */
+html:has(.auth-console dialog:modal) { overflow: hidden; }
 .console-shell.auth-console { display: block; min-height: 100svh; }
 .auth-console, .auth-console * { box-sizing: border-box; }
 .console-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
