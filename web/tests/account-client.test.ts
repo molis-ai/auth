@@ -652,3 +652,42 @@ test("concurrent scoped reads share transport and keep other callers alive on ca
   assert.deepEqual(await second, { items: [] });
   assert.equal(calls, 1);
 });
+
+test("Idle login refreshes anonymous CSRF before credentials and never retries a refused write", async () => {
+  const calls: string[] = [];
+  const client = new AccountClient({ origin, fetch: async (url, init) => {
+    const path = accountPath(url);
+    calls.push(path);
+    if (path === "/session") return reply(calls.length === 1 ? "expired" : "fresh");
+    assert.equal(new Headers(init?.headers).get("X-CSRF-Token"), "fresh");
+    return Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 });
+  }});
+  await client.session();
+  await assert.rejects(client.request("/auth/login/password", { identifier: "example" }), /FORBIDDEN/);
+  assert.deepEqual(calls, ["/session", "/session", "/auth/login/password"]);
+  client.close();
+});
+
+test("An idle login cannot submit credentials over a newer account", async () => {
+  let reads = 0;
+  const client = new AccountClient({ origin, fetch: async (url) => {
+    assert.equal(accountPath(url), "/session");
+    return reply("fresh", { state: ++reads === 1 ? "ANONYMOUS" : "AUTHENTICATED" });
+  }});
+  await client.session();
+  await assert.rejects(client.request("/auth/transactions", { purpose: "LOGIN" }), /VERSION_CONFLICT/);
+  assert.equal(reads, 2);
+  client.close();
+});
+
+test("Binding a login method keeps the authenticated session and proof", async () => {
+  const calls: string[] = [];
+  const client = new AccountClient({ origin, fetch: async url => {
+    calls.push(accountPath(url));
+    return reply("signed-in", { state: "AUTHENTICATED" });
+  }});
+  await client.session();
+  await client.request("/auth/transactions", { purpose: "BIND" });
+  assert.deepEqual(calls, ["/session", "/auth/transactions"]);
+  client.close();
+});

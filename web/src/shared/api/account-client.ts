@@ -102,7 +102,19 @@ export class AccountClient {
     return this.track(async (generation, signal) => {
       if (signout) await signout;
       this.checkGeneration(generation);
-      if (method !== "GET" && !this.csrf) await this.bootstrapSession();
+      // An anonymous page can outlive the server's CSRF window. Refresh before sending
+      // credentials, never by replaying a rejected write or a challenge continuation.
+      const purpose = body && typeof body === "object" && "purpose" in body ? body.purpose : undefined;
+      const startsLogin = method === "POST" && (
+        path === "/auth/login/password" || path === "/auth/verification-codes" ||
+        (path === "/auth/transactions" && (purpose === "LOGIN" || purpose === "PASSWORD_RESET"))
+      );
+      if (startsLogin || (method !== "GET" && !this.csrf)) {
+        const session = await this.bootstrapSession();
+        this.checkGeneration(generation);
+        if (startsLogin && session.state !== "ANONYMOUS" && session.state !== "EXPIRED")
+          throw new AuthError("VERSION_CONFLICT", 409);
+      }
       if (method === "GET" && this.cacheScope && !this.readCache) {
         await this.prepareCache();
         this.checkGeneration(generation);
