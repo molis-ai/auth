@@ -333,6 +333,22 @@ test('AUTH-07 real managed tenants, directed invitations and ownership lifecycle
         )
         assert.deepEqual(ok(detail, 'TenantView'), mine.items[0])
         assert.deepEqual(detail.d1Calls, { read: 1, write: 0 })
+        const tenantRequest = (token: string, etag?: string) =>
+          p.fetch(
+            new Request(origin + '/api/v1/tenants/' + alpha.tenantId, {
+              headers: { Authorization: 'Bearer ' + token, ...(etag && { 'If-None-Match': etag }) },
+            }),
+          )
+        const fresh = await tenantRequest(owner.accessToken)
+        const etag = fresh.headers.get('ETag')
+        assert.ok(etag)
+        await fresh.body?.cancel()
+        const unchanged = await tenantRequest(owner.accessToken, etag)
+        assert.equal(unchanged.status, 304)
+        assert.equal(await unchanged.text(), '')
+        const denied = await tenantRequest(outsider.accessToken, etag)
+        assert.equal(denied.status, 404)
+        await denied.body?.cancel()
         assert.equal(detail.statements, 2)
         assert.equal((await call('/tenants/' + alpha.tenantId, undefined, outsider)).status, 404)
         assert.equal((await call('/tenants/' + alpha.tenantId, undefined, platform)).status, 404)
