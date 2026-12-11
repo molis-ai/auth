@@ -326,7 +326,11 @@ pub(crate) fn apply_etag(
     } else {
         false
     };
+    let tenant_detail = path
+        .strip_prefix("/api/v1/tenants/")
+        .is_some_and(|id| !id.is_empty() && !id.contains('/') && data["membershipId"].is_string());
     if !detail
+        && !tenant_detail
         && !historical
         && !matches!(
             path,
