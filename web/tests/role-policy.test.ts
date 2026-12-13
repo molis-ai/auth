@@ -13,7 +13,7 @@ const invite: Capability = {
 test("Work personal capabilities stay enabled while team grants remain editable", () => {
   const project: Capability = { ...invite, code: "work.project.create", name: "创建项目", guards: ["self-all"] };
   assert.deepEqual(allowedGrants(project, "SELF"), ["ALL"]);
-  assert.match(lockReason(project, "SELF"), /个人空间必须保留/);
+  assert.match(lockReason(project, "SELF"), /个人云空间必须保留/);
   assert.deepEqual(allowedGrants(project, "ADMIN"), ["NONE", "ALL"]);
   assert.equal(lockReason(project, "ADMIN"), "");
 });

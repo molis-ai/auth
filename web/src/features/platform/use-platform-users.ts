@@ -40,9 +40,9 @@ const capabilityCopy: Record<string, readonly [string, string]> = {
   APPLICATION_WRITE: ["管理应用", "创建或修改业务应用状态"],
   CLIENT_READ: ["查看登录客户端", "查看应用下的登录客户端配置"],
   CLIENT_WRITE: ["管理登录客户端", "登记或修改客户端回调与来源白名单"],
-  TENANT_CREATE: ["创建团队", "代表平台创建并分配新的团队空间"],
-  TENANT_READ: ["查看团队", "查看平台内所有团队空间与成员概览"],
-  TENANT_STATUS: ["管理团队状态", "停用或恢复团队空间的启用状态"],
+  TENANT_CREATE: ["创建团队", "代表平台创建并分配新的团队工作空间"],
+  TENANT_READ: ["查看团队", "查看平台内所有团队工作空间与成员概览"],
+  TENANT_STATUS: ["管理团队状态", "停用或恢复团队工作空间的启用状态"],
   AUDIT_READ: ["查看审计日志", "查看平台审计日志与安全变更记录"],
 };
 const capabilities = __AUTH_PLATFORM_CAPABILITIES__;

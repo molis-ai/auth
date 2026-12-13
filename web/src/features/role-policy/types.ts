@@ -27,7 +27,7 @@ export interface PolicyScope {
 }
 
 export const roleNames: Record<Role, string> = {
-  OWNER: "所有者", ADMIN: "管理员", MEMBER: "普通成员", SELF: "个人空间",
+  OWNER: "所有者", ADMIN: "管理员", MEMBER: "普通成员", SELF: "个人云空间",
 };
 export const grantNames: Record<Grant, string> = {
   NONE: "无权限", SELF: "仅本人", ALL: "全部范围",

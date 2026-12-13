@@ -32,7 +32,7 @@
     "name": "Molis Work",
     "description": "团队共享项目、插件、审批、记忆、即时通讯、云同步与模型限额",
     "capabilities": [
-      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在团队空间内新建协作项目与主线"},
+      {"code":"work.project.create","name":"创建团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"ALL","SELF":"ALL"},"description":"在团队工作空间内新建协作项目与主线"},
       {"code":"work.project.delete","name":"删除团队共享项目","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"移除团队内不再需要的协作项目"},
       {"code":"work.plugin.manage","name":"安装与移除团队插件","allowDisabled":false,"supportsSelf":false,"guards":["no-member-manage","self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"为团队项目启用、更新或卸载业务插件"},
       {"code":"work.approval.decide","name":"审批高风险项目变更","allowDisabled":false,"supportsSelf":false,"guards":["self-all"],"defaults":{"OWNER":"ALL","ADMIN":"ALL","MEMBER":"NONE","SELF":"ALL"},"description":"对需要人机确认的关键操作给出批准或拒绝"},

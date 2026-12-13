@@ -119,7 +119,7 @@ export function usePending(props: Props, emit: Emit) {
     if (category.value === "invitations") {
       return {
         title: "暂无团队邀请",
-        desc: "目前没有待确认的团队加入邀请，你也可以前往「团队」主动创建新的团队空间。",
+        desc: "目前没有待确认的团队加入邀请，你也可以前往「团队」主动创建新的团队工作空间。",
       };
     }
     if (category.value === "transfers") {

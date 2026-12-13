@@ -35,7 +35,7 @@ export function lockReason(capability: Capability, role: Role) {
   const guards = capability.guards ?? [];
   if (guards.includes("owner-only")) return "「" + capability.name + "」只能由团队所有者执行。";
   if (role === "OWNER") return "团队所有者必须保留「" + capability.name + "」权限。";
-  if (role === "SELF" && guards.includes("self-all")) return "个人空间必须保留「" + capability.name + "」权限。";
+  if (role === "SELF" && guards.includes("self-all")) return "个人云空间必须保留「" + capability.name + "」权限。";
   if (role === "SELF") return "「" + capability.name + "」只适用于团队。";
   return "普通成员不能使用「" + capability.name + "」。";
 }
