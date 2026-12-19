@@ -174,6 +174,10 @@ try {
       if (scheduled !== -1) trace.holdNext.splice(scheduled, 1);
       const response = await original(url, options);
       entry.status = response.status;
+      if (trace.holdPhoneCancel && entry.method === 'POST' && path.startsWith('/auth/transactions/') && path.endsWith('/cancel')) {
+        trace.holdPhoneCancel = false;
+        await hold('phoneCancel', options?.signal);
+      }
       if (scheduled !== -1 || ((authenticatedProbe && ['/activity', '/login-methods'].includes(path) ||
           logoutProbe && path === '/activity') && trace.requests.filter(item => item.path === path).length === 1)) {
         const abort = () => { entry.aborted = performance.now(); };
@@ -1440,9 +1444,25 @@ try {
   await page.wait("Boolean(document.querySelector('.phone-code input'))");
   assert.equal(await page.evaluate("Boolean(document.querySelector('.phone-number input'))"),false,'phone input collapses after delivery');
   assert.ok(await page.evaluate("document.querySelector('.phone-delivery').textContent.includes('138****0889')"));
+  // The number field reappears before the previous challenge finishes cancelling.
+  await page.evaluate("window.__authPerformance.holdPhoneCancel = true");
   await click('更换号码');
-  await page.wait("Boolean(document.querySelector('.phone-number input')) && !document.querySelector('.phone-code input')");
+  await page.wait("Boolean(window.__authPerformance.gates.phoneCancel)");
+  try {
+    assert.ok(await page.evaluate("Boolean(document.querySelector('.security-editor .phone-number input[type=tel]:disabled'))"));
+    assert.equal(await page.evaluate("Boolean(document.querySelector('.phone-code input'))"), false);
+  } finally {
+    await page.evaluate("window.__authPerformance.gates.phoneCancel()");
+  }
+  await page.wait("Boolean(document.querySelector('.security-editor .phone-number input[type=tel]:enabled')) && !document.querySelector('.phone-code input')");
   await tabTo(page, '.security-editor input[type=tel]', 45);
+  // changePhone can restore focus itself. Exercise an actual keyboard round trip as well.
+  await pressKey(page, "Tab", 9);
+  await page.wait("document.activeElement?.matches('.security-editor .phone-binding-line > button[type=submit]')");
+  for (const type of ['keyDown', 'keyUp']) {
+    await page.command('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  }
+  await assertVisibleFocus(page, '.security-editor input[type=tel]');
   console.log("PASS Layer 5 security phone input is keyboard reachable with visible focus");
   await page.fill('.security-editor input[type=tel]','13800000888'); await click('获取验证码');
   await page.wait("Boolean(document.querySelector('.security-editor input[autocomplete=one-time-code]'))");
