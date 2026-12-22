@@ -11,6 +11,7 @@ const internalPaths = new Set([
   '/internal/v1/subjects/verify',
   '/internal/v1/tenants/members/verify',
   '/internal/v1/platform/audit/authorize',
+  '/internal/v1/platform/billing/authorize',
 ])
 function validPath(path) {
   return (
@@ -28,6 +29,131 @@ const policyPaths = new Set([
   '/internal/v1/role-policies/subscription-management',
   '/internal/v1/role-policies/molis-work',
 ])
+
+const adminPrefix = '/internal/v1/admin'
+const adminId = /^[A-Za-z0-9_.-]{1,128}$/u
+const month = /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/u
+const paging = ['limit', 'cursor']
+const subject = ['ownerKind', 'ownerId']
+
+function adminQuery(path, method, query, idempotencyKey) {
+  if (/[^A-Za-z0-9_./-]/u.test(path) || path.includes('//')) return false
+  const parts = path.slice(adminPrefix.length).split('/')
+  if (parts[0] !== '' || parts.some((part) => part === '.' || part === '..')) return false
+  const [, resource, id, action] = parts
+  let keys
+  if (parts.length === 2 && method === 'GET') {
+    switch (resource) {
+      case 'overview':
+        keys = ['month']
+        break
+      case 'pricing':
+        keys = []
+        break
+      case 'orders':
+        keys = [...paging, 'month', 'status', 'q', ...subject]
+        break
+      case 'calls':
+        keys = [
+          ...paging,
+          'month',
+          'q',
+          ...subject,
+          'actorUserId',
+          'orderId',
+          'provider',
+          'model',
+          'taskId',
+          'promptId',
+          'usageSource',
+          'attribution',
+        ]
+        break
+      case 'abuse':
+        keys = [...paging, 'status', 'q', ...subject, 'actorUserId']
+        break
+      default:
+        return false
+    }
+  } else if (
+    parts.length === 3 &&
+    method === 'GET' &&
+    ['orders', 'calls'].includes(resource) &&
+    adminId.test(id)
+  ) {
+    keys = []
+  } else if (
+    parts.length === 3 &&
+    method === 'PUT' &&
+    resource === 'statements' &&
+    month.test(id)
+  ) {
+    keys = []
+  } else if (
+    parts.length === 4 &&
+    method === 'POST' &&
+    adminId.test(id) &&
+    ((resource === 'orders' && action === 'refund') ||
+      (resource === 'abuse' && action === 'release'))
+  ) {
+    keys = []
+  } else {
+    return false
+  }
+  if (
+    method !== 'GET' &&
+    (typeof idempotencyKey !== 'string' ||
+      !adminId.test(idempotencyKey) ||
+      /[^A-Za-z0-9_.-]/u.test(idempotencyKey))
+  )
+    return false
+  if (
+    query !== undefined &&
+    (typeof query !== 'string' || query.startsWith('?') || /%(?![0-9a-f]{2})/iu.test(query))
+  )
+    return false
+  const seen = new Set()
+  for (const [key, value] of new URLSearchParams(query)) {
+    if (
+      !keys.includes(key) ||
+      seen.has(key) ||
+      !value ||
+      value.length > (key === 'cursor' ? 2048 : 128) ||
+      /[\u0000-\u001f\u007f\ufffd]/u.test(value)
+    )
+      return false
+    seen.add(key)
+    if (key === 'month' && !month.test(value)) return false
+    if (key === 'limit' && (!/^[0-9]+$/u.test(value) || Number(value) < 1 || Number(value) > 100))
+      return false
+    if (
+      ['ownerId', 'actorUserId', 'orderId', 'taskId', 'promptId'].includes(key) &&
+      !adminId.test(value)
+    )
+      return false
+    if (key === 'ownerKind' && !['USER', 'TENANT'].includes(value)) return false
+    if (
+      key === 'status' &&
+      !(
+        resource === 'orders'
+          ? ['PENDING_PAYMENT', 'EXPIRED', 'PAID', 'REFUNDED']
+          : ['NORMAL', 'LIMITED']
+      ).includes(value)
+    )
+      return false
+    if (
+      key === 'usageSource' &&
+      !['OFFICIAL', 'PARTIAL_OFFICIAL', 'FALLBACK_ESTIMATE', 'ZERO'].includes(value)
+    )
+      return false
+    if (
+      key === 'attribution' &&
+      !['USER', 'PLATFORM_FAULT', 'HOLD_OVERRUN', 'ZERO_COST'].includes(value)
+    )
+      return false
+  }
+  return resource !== 'overview' || seen.has('month')
+}
 
 function serviceError(status, code, allow = 'POST') {
   const requestId = crypto.randomUUID()
@@ -74,6 +200,8 @@ export async function authBridgeTransport(request, env, authorize) {
   const method = policy ? 'GET' : 'POST'
   if (request.method !== method) return serviceError(405, 'METHOD_NOT_ALLOWED', method)
   if (policy && (url.search || request.body !== null)) return serviceError(400, 'INVALID_REQUEST')
+  if (url.pathname === '/internal/v1/platform/billing/authorize' && url.search)
+    return serviceError(400, 'INVALID_REQUEST')
   try {
     return await authorize(request, env)
   } catch {
@@ -87,9 +215,10 @@ export async function upstreamFetch(
   { service, method, path, query, body, contentType, idempotencyKey, requestId, accessToken },
 ) {
   const target = services.get(service)
+  const admin = typeof path === 'string' && path.startsWith(adminPrefix + '/')
   if (
     !target ||
-    !validPath(path) ||
+    !(admin ? adminQuery(path, method, query, idempotencyKey) : validPath(path)) ||
     !methods.has(method) ||
     (method === 'GET' && body !== undefined) ||
     (body !== undefined &&
