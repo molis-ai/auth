@@ -23,6 +23,7 @@ const pageLoaders = {
   pending: () => import("./features/team/PendingPage.vue"),
   tenants: () => import("./features/team/TenantPage.vue"),
   subscriptions: () => import("./features/billing/BillingCenterPage.vue"),
+  "platform-billing": () => import("./features/platform-billing/PlatformBillingPage.vue"),
 } as const;
 
 type ConsolePage = keyof typeof pageLoaders;
@@ -38,8 +39,9 @@ const PlatformApplicationsPage = lazyComponent(pageLoaders.applications, { varia
 const PendingPage = lazyComponent(pageLoaders.pending, { variant: "rail-pending" });
 const TenantPage = lazyComponent(pageLoaders.tenants, { variant: "rail-list" });
 const BillingCenterPage = lazyComponent(pageLoaders.subscriptions, { variant: "rail-billing" });
+const PlatformBillingPage = lazyComponent(pageLoaders["platform-billing"], { variant: "platform-billing" });
 
-const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit"]);
+const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit", "platform-billing"]);
 function preloadPage(target: string) {
   if (!(target in pageLoaders)) return;
   if (platformPages.has(target)) void import("./shared/components/PlatformSkeleton.vue").catch(() => undefined);
@@ -62,7 +64,7 @@ function showToast(text: string) {
 
 const consolePages = new Set([
   "account", "security", "tenants", "pending", "subscriptions", "users",
-  "platform-tenants", "audit", "applications", "role-policies",
+  "platform-tenants", "audit", "applications", "role-policies", "platform-billing",
 ]);
 function readLocation() {
   const url = new URL(location.href);
@@ -287,6 +289,13 @@ function openPlatformTenant(tenantId: string) {
         :key="accountScope"
         :capabilities="account.capabilities ?? []"
         :busy="busy"
+      />
+      <PlatformBillingPage
+        v-if="page === 'platform-billing'"
+        :key="accountScope"
+        :capabilities="account.capabilities ?? []"
+        @expired="expireWithToast"
+        @notify="showToast"
       />
         <PlatformApplicationsPage
           v-if="page === 'applications'"

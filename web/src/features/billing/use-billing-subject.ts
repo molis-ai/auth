@@ -11,6 +11,10 @@ import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 import { markApiDegraded } from "../../shared/telemetry.ts";
 import { IdempotentSubmit } from "../../shared/api/idempotent-submit.ts";
+import {
+  deriveCreditBalances, formatCredits, formatLedgerChanges, formatLedgerHeadline, formatMoney,
+  formatSignedCredits, isUnsignedDecimal, planSavingsMinor, refundDisplay,
+} from "./billing-precision.ts";
 
 import { createRequiredContext, type EmitFor } from "../../shared/composables/create-required-context.ts";
 
@@ -29,13 +33,12 @@ export type Events = {
   expired: [error: AuthError];
   orderAccessDenied: [];
   revalidateTenant: [];
-  summary: [subject: string, value: { active: boolean | null; available: number | null }];
+  summary: [subject: string, value: { active: boolean | null; available: string | null }];
 };
 type Emit = EmitFor<Events>;
 
-const credits = new Intl.NumberFormat("zh-CN");
-const signedCredits = new Intl.NumberFormat("zh-CN", { signDisplay: "exceptZero" });
-const currencies = new Map<string, { format: Intl.NumberFormat; minorUnits: number }>();
+const credits = { format: formatCredits };
+const signedCredits = { format: formatSignedCredits };
 
 export function useBillingSubject(props: Props, emit: Emit) {
   const { notify, clearToast } = useAccountContext();
@@ -109,27 +112,19 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
   const quote = computed(() => availablePlans.value.find(plan => plan.planId === planId.value) ?? availablePlans.value[0]);
   const hasFuturePeriod = computed(() => Boolean(subscription.value?.futurePeriod));
-  const yearlySavingsMinor = computed(() => {
-    if (!quote.value) return 0;
-    return Math.max(0, quote.value.monthlyPriceMinor * 12 - quote.value.yearlyPriceMinor);
-  });
+  const yearlySavingsMinor = computed(() => quote.value
+    ? planSavingsMinor(quote.value.monthlyPriceMinor, quote.value.yearlyPriceMinor)
+    : null);
+  const hasYearlySavings = computed(() => (yearlySavingsMinor.value ?? 0n) > 0n);
 
-  const grantedCredits = computed(() => {
-    if (!balance.value) return 0;
-    if (typeof balance.value.granted === "number") return balance.value.granted;
-    if (!balance.value.currentCreditPeriod) return 0;
-    return subscription.value?.currentPeriod?.monthlyCredits ?? balance.value.available;
-  });
-  const reservedCredits = computed(() => (typeof balance.value?.reserved === "number" ? balance.value.reserved : 0));
-  const consumedCredits = computed(() => {
-    if (!balance.value) return 0;
-    if (typeof balance.value.consumed === "number") return balance.value.consumed;
-    return Math.max(0, grantedCredits.value - balance.value.available - reservedCredits.value);
-  });
-  const creditPercent = computed(() => {
-    if (!balance.value || grantedCredits.value <= 0) return 0;
-    return Math.max(0, Math.min(100, Math.round((balance.value.available / grantedCredits.value) * 100)));
-  });
+  const creditState = computed(() =>
+    deriveCreditBalances(balance.value, subscription.value?.currentPeriod?.monthlyCredits));
+  const grantedCredits = computed(() => creditState.value.granted);
+  const reservedCredits = computed(() => creditState.value.reserved);
+  const consumedCredits = computed(() => creditState.value.consumed);
+  const creditPercent = computed(() => creditState.value.percent);
+  const hasGrantedCredits = computed(() => grantedCredits.value > 0n);
+  const hasReservedCredits = computed(() => reservedCredits.value > 0n);
 
   const avatarText = computed(() => props.ownerName.trim().slice(0, 1) || "M");
   const subjectBadgeText = computed(() => (ownerKind === "USER" ? "个人账本" : "团队账本"));
@@ -189,14 +184,8 @@ export function useBillingSubject(props: Props, emit: Emit) {
     const offset = parts.timeZoneName === "GMT" ? "UTC+00:00" : parts.timeZoneName.replace("GMT", "UTC");
     return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}（${viewerZone}，${offset}）`;
   }
-  function money(minor: number, currency: string) {
-    let entry = currencies.get(currency);
-    if (!entry) {
-      const format = new Intl.NumberFormat("zh-CN", { style: "currency", currency });
-      entry = { format, minorUnits: 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2) };
-      currencies.set(currency, entry);
-    }
-    return entry.format.format(minor / entry.minorUnits);
+  function money(minor: unknown, currency: string) {
+    return formatMoney(minor, currency);
   }
   function intervalName(value: BillingInterval) {
     return value === "MONTH" ? "月付" : "年付";
@@ -209,27 +198,13 @@ export function useBillingSubject(props: Props, emit: Emit) {
     return plans.value?.find(matches)?.name ?? period?.planName ?? order.planId;
   }
   function ledgerChanges(entry: BillingLedgerEntry) {
-    const deltas = [
-      ["发放", entry.deltaGranted], ["可用", entry.deltaAvailable], ["预留", entry.deltaReserved],
-      ["实耗", entry.deltaConsumed], ["失效", entry.deltaExpired],
-    ] as const;
-    return deltas.filter(([, value]) => value !== 0)
-      .map(([label, value]) => `${label} ${signedCredits.format(value)}`).join(" · ");
+    return formatLedgerChanges(entry);
   }
   function ledgerHeadlineDelta(entry: BillingLedgerEntry): { text: string; tone: "pos" | "neg" | "muted" } {
-    if (entry.deltaAvailable !== 0) {
-      return {
-        text: `${signedCredits.format(entry.deltaAvailable)} 积分`,
-        tone: entry.deltaAvailable > 0 ? "pos" : entry.kind === "EXPIRE" ? "muted" : "neg",
-      };
-    }
-    if (entry.deltaConsumed !== 0) {
-      return { text: `${signedCredits.format(-entry.deltaConsumed)} 积分`, tone: "neg" };
-    }
-    if (entry.deltaExpired !== 0) {
-      return { text: `${signedCredits.format(-entry.deltaExpired)} 积分`, tone: "muted" };
-    }
-    return { text: "0 积分", tone: "muted" };
+    return formatLedgerHeadline(entry);
+  }
+  function orderRefundDisplay(order: BillingOrder) {
+    return refundDisplay(order, Date.now(), subscription.value?.currentPeriod);
   }
   function message(error: unknown) {
     return (error instanceof AuthError && billingErrors[error.code]) || accountErrorMessage(error);
@@ -310,7 +285,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     return read("balance", async () => {
       const signal = readScope.signal;
       const result = await readClient.request<BillingBalance>(path("/credits/balance"));
-      if (!Number.isSafeInteger(result?.available)) throw new AuthError("INVALID_RESPONSE");
+      if (!isUnsignedDecimal(result?.available)) throw new AuthError("INVALID_RESPONSE");
       if (!signal.aborted) balance.value = result;
     });
   }
@@ -514,7 +489,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, hasYearlySavings, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderRefundDisplay, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

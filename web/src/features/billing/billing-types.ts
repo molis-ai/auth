@@ -13,9 +13,9 @@ export interface BillingSubject {
 
 export interface BillingEntitlements {
   syncEnabled: boolean;
-  storageLimitBytes: number;
-  historyRetentionDays: number;
-  seatLimit: number | null;
+  storageLimitBytes: string;
+  historyRetentionDays: string;
+  seatLimit: string | null;
 }
 
 export interface BillingPlan {
@@ -25,9 +25,9 @@ export interface BillingPlan {
   ownerKind: BillingOwner["ownerKind"];
   name: string;
   currency: string;
-  monthlyPriceMinor: number;
-  yearlyPriceMinor: number;
-  monthlyCredits: number;
+  monthlyPriceMinor: string;
+  yearlyPriceMinor: string;
+  monthlyCredits: string;
   entitlements: BillingEntitlements;
 }
 
@@ -51,8 +51,8 @@ export interface BillingOrder extends BillingSubject {
   planVersion: number;
   interval: BillingInterval;
   currency: string;
-  amountMinor: number;
-  monthlyCredits: number;
+  amountMinor: string;
+  monthlyCredits: string;
   billingTimeZone: string;
   status: "PENDING_PAYMENT" | "EXPIRED" | "PAID" | "REFUNDED";
   createdAt: number;
@@ -71,7 +71,7 @@ export interface BillingSubscriptionPeriod {
   planVersion: number;
   planName: string;
   interval: BillingInterval;
-  monthlyCredits: number;
+  monthlyCredits: string;
   entitlements: BillingEntitlements;
 }
 
@@ -83,10 +83,10 @@ export interface BillingSubscription extends BillingSubject {
 }
 
 export interface BillingBalance extends BillingSubject {
-  available: number;
-  granted?: number;
-  reserved?: number;
-  consumed?: number;
+  available: string;
+  granted?: string;
+  reserved?: string;
+  consumed?: string;
   currentCreditPeriod: { startsAt: number; expiresAt: number } | null;
 }
 
@@ -95,11 +95,11 @@ export interface BillingLedgerEntry {
   kind: "GRANT" | "HOLD" | "SETTLE" | "RELEASE" | "CONSUME" | "EXPIRE" | "REVOKE";
   creditPeriodId: string;
   holdId: string | null;
-  deltaGranted: number;
-  deltaAvailable: number;
-  deltaReserved: number;
-  deltaConsumed: number;
-  deltaExpired: number;
+  deltaGranted: string;
+  deltaAvailable: string;
+  deltaReserved: string;
+  deltaConsumed: string;
+  deltaExpired: string;
   referenceId: string | null;
   actorUserId: string | null;
   callingService: string;
@@ -132,7 +132,7 @@ export interface BillingSeat {
 
 export interface BillingSeatsSummary extends BillingSubject {
   subscriptionActive: boolean;
-  seatLimit: number | null;
+  seatLimit: string | null;
   usedSeats: number;
   mySeatAssigned: boolean;
   items: BillingSeat[];

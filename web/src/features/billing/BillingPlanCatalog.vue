@@ -2,13 +2,14 @@
 import { computed } from "vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { formatBytes } from "./billing-entitlements.ts";
+import { divideMinorRounded, parseUnsignedDecimal, planSavingsMinor } from "./billing-precision.ts";
 import type { BillingPlan } from "./billing-types.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const {
   ownerKind, saving, openingOrder, loading, canManage, credits, errors, subscription,
   plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor,
-  availablePlans, planId, createOrder, ownerName,
+  hasYearlySavings, availablePlans, planId, createOrder, ownerName,
 } = billingPanelContext.use();
 
 const purchasable = computed(() =>
@@ -17,18 +18,26 @@ const purchasable = computed(() =>
 const visiblePlans = computed(() => canManage.value ? availablePlans.value : plans.value ?? []);
 
 function savings(plan: BillingPlan) {
-  return plan.monthlyPriceMinor * 12 - plan.yearlyPriceMinor;
+  return planSavingsMinor(plan.monthlyPriceMinor, plan.yearlyPriceMinor) ?? 0n;
+}
+
+function hasSavings(plan: BillingPlan) {
+  return savings(plan) > 0n;
 }
 
 const annualOffer = computed(() => {
   const catalog = availablePlans.value;
-  const first = catalog.find(plan => savings(plan) > 0);
+  const first = catalog.find(hasSavings);
   if (!first) return "";
-  const months = savings(first) / first.monthlyPriceMinor;
-  return Number.isInteger(months) && months > 0 &&
-    catalog.every(plan => plan.monthlyPriceMinor > 0 && savings(plan) === months * plan.monthlyPriceMinor)
-    ? `省 ${months} 个月`
-    : "年付优惠";
+  const monthly = parseUnsignedDecimal(first.monthlyPriceMinor);
+  if (monthly === null || monthly <= 0n) return "年付优惠";
+  const discount = savings(first);
+  if (discount % monthly !== 0n) return "年付优惠";
+  const months = discount / monthly;
+  return months > 0n && catalog.every(plan => {
+    const planMonthly = parseUnsignedDecimal(plan.monthlyPriceMinor);
+    return planMonthly !== null && planMonthly > 0n && savings(plan) === months * planMonthly;
+  }) ? `省 ${months} 个月` : "年付优惠";
 });
 
 function planFeatures(plan: BillingPlan) {
@@ -38,7 +47,7 @@ function planFeatures(plan: BillingPlan) {
     features.push(entitlements.syncEnabled
       ? `云同步 ${formatBytes(entitlements.storageLimitBytes)} · ${entitlements.historyRetentionDays} 天版本历史`
       : "云同步未启用");
-    if (typeof entitlements.seatLimit === "number") {
+    if (entitlements.seatLimit !== null && parseUnsignedDecimal(entitlements.seatLimit) !== null) {
       features.push(`${entitlements.seatLimit} 个团队席位`);
     }
   }
@@ -156,13 +165,13 @@ function moveSelection(event: KeyboardEvent, index: number) {
             <span v-if="purchasable" class="billing-plan-price">
               <strong>{{ money(interval === "MONTH" ? plan.monthlyPriceMinor : plan.yearlyPriceMinor, plan.currency) }}</strong>
               <span>{{ interval === "MONTH" ? "/ 月" : "/ 年" }}</span>
-              <span v-if="interval === 'YEAR' && savings(plan) > 0">
-                折合 {{ money(Math.round(plan.yearlyPriceMinor / 12), plan.currency) }}/月
+              <span v-if="interval === 'YEAR' && hasSavings(plan)">
+                折合 {{ money(divideMinorRounded(plan.yearlyPriceMinor, 12), plan.currency) }}/月
               </span>
             </span>
             <span v-else class="billing-plan-price">
               <span>月付 {{ money(plan.monthlyPriceMinor, plan.currency) }} · 年付 {{ money(plan.yearlyPriceMinor, plan.currency) }}</span>
-              <span v-if="savings(plan) > 0" class="billing-save-tag">年付省 {{ money(savings(plan), plan.currency) }}</span>
+              <span v-if="hasSavings(plan)" class="billing-save-tag">年付省 {{ money(savings(plan), plan.currency) }}</span>
             </span>
             <span class="billing-plan-features">
               <span v-for="(feature, featureIndex) in planFeatures(plan)" :key="feature" class="billing-plan-feature">
@@ -187,7 +196,7 @@ function moveSelection(event: KeyboardEvent, index: number) {
         <div class="billing-checkout-amount">
           <span>应付</span>
           <strong>{{ money(interval === "MONTH" ? quote.monthlyPriceMinor : quote.yearlyPriceMinor, quote.currency) }}</strong>
-          <span v-if="interval === 'YEAR' && yearlySavingsMinor > 0" class="billing-save-tag">
+          <span v-if="interval === 'YEAR' && hasYearlySavings" class="billing-save-tag">
             省 {{ money(yearlySavingsMinor, quote.currency) }}
           </span>
         </div>

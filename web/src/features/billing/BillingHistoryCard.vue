@@ -6,7 +6,7 @@ import InfoTip from "../../shared/components/InfoTip.vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
-const { ownerKind, saving, openingOrder, loading, canReadOrders, canManage, credits, localTime, errors, money, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderPlanName, viewerId } = billingPanelContext.use();
+const { ownerKind, saving, openingOrder, loading, canReadOrders, canManage, credits, localTime, errors, money, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderRefundDisplay, orderPlanName, viewerId } = billingPanelContext.use();
 
 const { notify } = useAccountContext();
 const details = ref<HTMLDialogElement>();
@@ -96,9 +96,13 @@ async function copyOrder(id: string) {
               <td><span class="is-monospace is-truncated" :title="order.id">{{ order.id }}</span></td>
               <td>
                 <button type="button" class="billing-action-detail" @click="showDetails(order, $event)">详情</button>
-                <div v-if="canManage && (order.status === 'PENDING_PAYMENT' || order.refundable || openingOrder === order.id)" class="billing-order-actions">
+                <div v-if="canManage && (order.status === 'PENDING_PAYMENT' || orderRefundDisplay(order) !== 'NONE' || openingOrder === order.id)" class="billing-order-actions">
                   <button v-if="order.status === 'PENDING_PAYMENT'" type="button" class="billing-action-primary" :disabled="saving || Boolean(openingOrder)" @click="openOrder('mock-pay', order.id)">继续付款</button>
-                  <button v-if="order.refundable" type="button" class="billing-action-danger" :disabled="saving || Boolean(openingOrder)" @click="openOrder('refund', order.id)">申请退款</button>
+                  <button v-if="orderRefundDisplay(order) === 'REFUNDABLE'" type="button" class="billing-action-danger" :disabled="saving || Boolean(openingOrder)" @click="openOrder('refund', order.id)">申请退款</button>
+                  <template v-else-if="orderRefundDisplay(order) === 'ACTIVE_LOCKED'">
+                    <button type="button" class="billing-action-danger billing-action-refund-locked" disabled aria-disabled="true" title="已生效月份不可退">申请退款</button>
+                    <span class="billing-refund-note">已生效月份不可退</span>
+                  </template>
                   <span v-if="openingOrder === order.id" class="billing-loading" role="status">正在核对订单…</span>
                 </div>
               </td>

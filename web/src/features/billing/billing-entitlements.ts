@@ -1,15 +1,28 @@
+import { parseUnsignedDecimal } from "./billing-precision.ts";
 import type { BillingEntitlements } from "./billing-types.ts";
 
-const sizeFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
+const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+const grouping = new Intl.NumberFormat("zh-CN");
 
-export function formatBytes(bytes: number): string {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+function byteValue(value: unknown) {
+  if (typeof value === "bigint") return value >= 0n ? value : null;
+  if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+  return parseUnsignedDecimal(value);
+}
+
+export function formatBytes(value: unknown): string {
+  let bytes = byteValue(value);
+  if (bytes === null) return "—";
   let index = 0;
-  while (bytes >= 1024 && index < units.length - 1) {
-    bytes /= 1024;
+  let divisor = 1n;
+  while (index < units.length - 1 && bytes >= divisor * 1024n) {
+    divisor *= 1024n;
     index++;
   }
-  return `${sizeFormat.format(bytes)} ${units[index]}`;
+  const tenths = (bytes * 10n + divisor / 2n) / divisor;
+  const whole = tenths / 10n;
+  const fraction = tenths % 10n;
+  return `${grouping.format(whole)}${fraction === 0n ? "" : "." + fraction} ${units[index]}`;
 }
 
 export function entitlementSummary(entitlements: BillingEntitlements | undefined): string {

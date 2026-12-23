@@ -312,6 +312,42 @@ const listSecondaryWidths = ["48%", "62%", "44%", "54%", "40%"];
       </div>
     </div>
 
+    <div v-else-if="variant === 'platform-billing'" class="sk-detail" aria-hidden="true">
+      <div class="sk-detail-head">
+        <div class="sk-page-head">
+          <span class="sk-bone" style="width: 140px; height: 26px;" />
+          <span class="sk-bone" style="width: 330px; height: 13px;" />
+        </div>
+        <div class="sk-profile-pills">
+          <span class="sk-bone is-block" style="width: 180px; height: 36px;" />
+          <span class="sk-bone is-block" style="width: 78px; height: 36px;" />
+        </div>
+      </div>
+      <div class="sk-profile-pills">
+        <span class="sk-bone" style="width: 86px; height: 18px;" />
+        <span class="sk-bone" style="width: 96px; height: 18px;" />
+        <span class="sk-bone" style="width: 96px; height: 18px;" />
+      </div>
+      <div class="sk-kpi-strip">
+        <div v-for="i in 4" :key="i" class="sk-kpi-card">
+          <span class="sk-bone" style="width: 68px; height: 12px;" />
+          <span class="sk-bone" style="width: 96px; height: 22px;" />
+          <span class="sk-bone" style="width: 80%; height: 11px;" />
+        </div>
+      </div>
+      <div class="sk-card">
+        <div class="sk-card-head">
+          <span class="sk-bone" style="width: 108px; height: 15px;" />
+          <span class="sk-bone is-pill" style="width: 76px; height: 22px;" />
+        </div>
+        <div class="sk-billing-history">
+          <div v-for="i in 5" :key="i" class="sk-billing-history-row" :class="{ 'sk-table-head': i === 1 }">
+            <span v-for="cell in 6" :key="cell" class="sk-bone" :style="{ width: '70%', height: i === 1 ? '11px' : '14px' }" />
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-else-if="variant === 'platform-members'" class="sk-platform-table-wrap">
       <table class="sk-platform-table is-members">
         <thead><tr><th>成员姓名</th><th>邮箱</th><th>角色</th></tr></thead>

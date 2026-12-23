@@ -21,6 +21,7 @@ const bridgePaths = [
   '/internal/v1/platform/audit/authorize',
   '/internal/v1/tenants/members/verify',
   '/internal/v1/sync-read-proof',
+  '/internal/v1/platform/billing/authorize',
 ]
 
 async function expectError(response: Response, status: number, code: string) {
@@ -38,7 +39,7 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   const origin = 'https://auth.test.molis.ai'
   const boundOrigin = 'https://auth.internal'
   const clientId = 'molis-auth-web-local'
-  const [introspect, verify, audit, members, issueProof] = bridgePaths
+  const [introspect, verify, audit, members, issueProof, billing] = bridgePaths
   const root = new URL('../rust/', import.meta.url)
   const workerPath = (path: string) => fileURLToPath(new URL(path, root))
   const signing = generateKeyPairSync('ed25519')
@@ -515,6 +516,35 @@ test('Auth bridge enforces the private channel and reads current Work billing id
   await expectError(await legacyAudit(), 403, 'FORBIDDEN')
   await run("UPDATE auth_platform_permission SET status='ACTIVE',revoked_at=NULL")
 
+  // An audit-only permission and team management do not grant billing administration.
+  await expectError(await call(billing, {}), 403, 'FORBIDDEN')
+  await run(
+    "INSERT INTO auth_platform_permission(user_id,permission,status,granted_by,granted_at) VALUES ('user-1','PLATFORM_PERMISSION_WRITE','ACTIVE','user-1',?)",
+    at,
+  )
+  const billingAllowed = await call(billing, {}, undefined, {
+    'X-Request-Id': 'billing-admin-fixture',
+  })
+  assert.equal(billingAllowed.headers.get('X-Request-Id'), 'billing-admin-fixture')
+  d1Budget(billingAllowed, 0)
+  await expectData(billingAllowed, { userId: 'user-1', permission: 'PLATFORM_PERMISSION_WRITE' })
+  await expectError(await call(billing, { userId: 'forged' }), 400, 'INVALID_REQUEST')
+  await expectError(await call(billing, { sessionScope: 'ANY' }), 400, 'INVALID_REQUEST')
+  await expectError(await call(billing + '?userId=forged', {}), 400, 'INVALID_REQUEST')
+  await expectError(await call(billing, {}, ''), 401, 'UNAUTHENTICATED')
+  await expectError(await call(billing, {}, 'Bearer ' + secret()), 401, 'SESSION_EXPIRED')
+  await expectError(
+    await call(billing, {}, undefined, { 'X-Fixture-Auth': 'missing-config' }),
+    503,
+    'AUTH_UNAVAILABLE',
+  )
+  await run(
+    "UPDATE auth_platform_permission SET status='REVOKED',revoked_at=? WHERE permission='PLATFORM_PERMISSION_WRITE'",
+    at + 1,
+  )
+  await expectError(await call(billing, {}), 403, 'FORBIDDEN')
+  await run("DELETE FROM auth_platform_permission WHERE permission='PLATFORM_PERMISSION_WRITE'")
+
   await expectError(await call(introspect, {}, ''), 401, 'UNAUTHENTICATED')
   await expectError(await call(introspect, {}, 'Bearer ' + secret()), 401, 'SESSION_EXPIRED')
   await expectError(
@@ -764,4 +794,66 @@ test('Billing outbound refuses unexpected paths, redirects and upstream transpor
     throw Error(shared)
   }
   await expectError(await upstreamFetch(outbound, goodInput), 503, 'UPSTREAM_UNAVAILABLE')
+})
+
+test('Billing admin transport permits only the ten explicit routes and their parameters', async (t) => {
+  const bound = t.mock.fn(async (request: Request) => {
+    assert.equal(request.headers.get(header), shared)
+    assert.equal(request.headers.get('Authorization'), 'Bearer ' + accessToken)
+    return Response.json({ data: { path: new URL(request.url).pathname, method: request.method } })
+  })
+  const env = {
+    MOLIS_ENVIRONMENT: 'prod',
+    MOLIS_INTERNAL_SECRET: shared,
+    BILLING: { fetch: bound },
+  }
+  const base = { service: 'BILLING', accessToken, method: 'GET' }
+  const prefix = '/internal/v1/admin'
+  for (const [method, suffix, query] of [
+    ['GET', '/overview', 'month=2026-12'],
+    ['PUT', '/statements/2026-12', undefined],
+    ['GET', '/pricing', undefined],
+    ['GET', '/orders', 'month=2026-12&limit=20&status=PAID&cursor=next%3A1'],
+    ['GET', '/orders/order.1', undefined],
+    ['POST', '/orders/order.1/refund', undefined],
+    ['GET', '/calls', 'ownerKind=USER&ownerId=user-1&model=molis%2Fdeepseek-flash'],
+    ['GET', '/calls/attempt-1', undefined],
+    ['GET', '/abuse', 'status=LIMITED'],
+    ['POST', '/abuse/risk-1/release', undefined],
+  ]) {
+    const path = prefix + suffix
+    const response = await upstreamFetch(env, {
+      ...base,
+      path,
+      method,
+      query,
+      ...(method === 'GET' ? {} : { idempotencyKey: 'admin-write.1234' }),
+    })
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { data: { path, method } })
+  }
+  const count = bound.mock.callCount()
+  for (const input of [
+    { path: prefix + '/overview' },
+    { path: prefix + '/overview', query: 'month=2026-13' },
+    { path: prefix + '/overview', query: 'month=2026-12&month=2026-11' },
+    { path: prefix + '/overview', query: 'month=2026-12&actorUserId=forged' },
+    { path: prefix + '/orders', query: 'limit=101' },
+    { path: prefix + '/orders', query: 'status=UNKNOWN' },
+    { path: prefix + '/pricing', query: 'token=forged' },
+    { path: prefix + '/orders/a/refund', method: 'POST' },
+    { path: prefix + '/orders/a/refund', method: 'GET' },
+    { path: prefix + '/orders/a/refund', method: 'PUT', idempotencyKey: 'retry' },
+    { path: prefix + '/orders/a%2Fb' },
+    { path: prefix + '/orders/..' },
+    { path: prefix + '/orders/a\n' },
+    { path: prefix + '/orders//a' },
+    { path: prefix + '/orders/a/' },
+    { path: prefix + '/unknown' },
+    { path: prefix + '/../credits/holds' },
+    { path: '/internal/v1/credits/holds', method: 'POST' },
+  ]) {
+    await expectError(await upstreamFetch(env, { ...base, ...input }), 400, 'INVALID_REQUEST')
+  }
+  assert.equal(bound.mock.callCount(), count)
 })

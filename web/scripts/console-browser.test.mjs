@@ -815,6 +815,11 @@ try {
     ),
     "ordinary users do not see platform management",
   );
+  assert.equal(
+    await page.evaluate("document.querySelector('.console-tabs').textContent.includes('账务与毛利')"),
+    false,
+    "ordinary users do not see platform billing administration",
+  );
   const operator = await db
     .prepare("SELECT id FROM auth_user WHERE display_name='QA 昵称'")
     .first();
@@ -831,6 +836,15 @@ try {
   await page.wait(
     "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='应用管理'&&!b.disabled)",
   );
+  assert.ok(
+    await page.evaluate("Array.from(document.querySelectorAll('.console-tabs button')).some(b=>b.textContent.trim()==='账务与毛利'&&!b.disabled)"),
+    "platform administrators see the billing overview entry",
+  );
+  await click("账务与毛利");
+  await page.wait("document.querySelector('.platform-billing-page h1')?.textContent === '账务与毛利'");
+  await page.wait("Boolean(document.querySelector('.platform-billing-page .pb-alert[role=alert]')?.textContent.includes('账务服务暂时不可用'))");
+  assert.equal(await page.evaluate("Boolean(document.querySelector('.pb-provider-row'))"), false);
+  await page.screenshot(join(evidence, "platform-billing-missing-binding.png"));
   const firstApplication = await db.prepare("SELECT id FROM auth_application ORDER BY id LIMIT 1").first();
   const firstClientPath = '/platform/applications/' + firstApplication.id + '/clients';
   await page.evaluate(`window.__authPerformance.holdNext.push("/platform/applications", ${JSON.stringify(firstClientPath)})`);

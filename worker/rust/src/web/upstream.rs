@@ -19,15 +19,27 @@ pub(crate) struct Mount {
     pub(crate) log_route: &'static str,
     unavailable: &'static str,
     unavailable_message: &'static str,
+    admin: bool,
 }
 
-const MOUNTS: &[Mount] = &[Mount {
-    prefix: "/api/account/billing",
-    service: "BILLING",
-    log_route: "/api/account/billing/*",
-    unavailable: "BILLING_UNAVAILABLE",
-    unavailable_message: "Billing service unavailable",
-}];
+const MOUNTS: &[Mount] = &[
+    Mount {
+        prefix: "/api/account/billing",
+        service: "BILLING",
+        log_route: "/api/account/billing/*",
+        unavailable: "BILLING_UNAVAILABLE",
+        unavailable_message: "Billing service unavailable",
+        admin: false,
+    },
+    Mount {
+        prefix: "/api/account/platform/billing",
+        service: "BILLING",
+        log_route: "/api/account/platform/billing/*",
+        unavailable: "BILLING_UNAVAILABLE",
+        unavailable_message: "Billing service unavailable",
+        admin: true,
+    },
+];
 
 impl Mount {
     fn suffix<'a>(&self, path: &'a str) -> Option<&'a str> {
@@ -81,6 +93,7 @@ pub(super) struct Target<'a> {
     mount: &'static Mount,
     suffix: &'a str,
     method: String,
+    admin_route: Option<&'static str>,
 }
 
 impl<'a> Target<'a> {
@@ -100,15 +113,26 @@ impl<'a> Target<'a> {
             "NOT_FOUND",
         )?;
         let method = method();
-        ensure(
-            matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE"),
-            405,
-            "METHOD_NOT_ALLOWED",
-        )?;
+        let admin_route = if mount.admin {
+            let (allowed, route) = admin_route(suffix).ok_or(Failure {
+                status: 404,
+                code: "NOT_FOUND",
+            })?;
+            ensure(method == allowed, 405, "METHOD_NOT_ALLOWED")?;
+            Some(route)
+        } else {
+            ensure(
+                matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE"),
+                405,
+                "METHOD_NOT_ALLOWED",
+            )?;
+            None
+        };
         Ok(Some(Self {
             mount,
             suffix,
             method,
+            admin_route,
         }))
     }
 
@@ -139,7 +163,13 @@ impl<'a> Target<'a> {
             &a.request_id,
             [
                 ("upstream", json!("molis-billing")),
-                ("route", json!(billing_route(self.suffix))),
+                (
+                    "route",
+                    json!(
+                        self.admin_route
+                            .unwrap_or_else(|| billing_route(self.suffix))
+                    ),
+                ),
                 ("method", json!(self.method)),
                 ("status", json!(status)),
                 ("error_code", json!(error_code)),
@@ -158,8 +188,37 @@ impl<'a> Target<'a> {
         let key = a.http()?.headers().get("Idempotency-Key")?;
         ensure(key.as_deref().is_none_or(valid_id), 400, "INVALID_REQUEST")?;
         ensure(token(access), 401, "SESSION_EXPIRED")?;
+        let path = if let Some(route) = self.admin_route {
+            let write = self.method != "GET";
+            ensure(!write || key.is_some(), 400, "INVALID_REQUEST")?;
+            ensure(
+                write || a.http()?.inner().body().is_none(),
+                400,
+                "INVALID_REQUEST",
+            )?;
+            let identity = crate::internal::bridge::authorize_billing(a, access).await?;
+            if write {
+                // Billing rechecks the session and records the actual mutation with
+                // its own transaction. Record the authorized forwarding attempt here.
+                log_event(
+                    "auth.billing.admin.authorized",
+                    log_env(&a.env),
+                    &a.request_id,
+                    [
+                        ("actor_user_id", identity["userId"].clone()),
+                        ("route", json!(route)),
+                        ("target", json!(self.suffix)),
+                        ("method", json!(self.method)),
+                    ],
+                    false,
+                );
+            }
+            format!("/internal/v1/admin{}", self.suffix)
+        } else {
+            format!("/api/v1{}", self.suffix)
+        };
         let mut input = json!({
-            "service": self.mount.service, "path": format!("/api/v1{}", self.suffix),
+            "service": self.mount.service, "path": path,
             "method": self.method, "requestId": a.request_id, "accessToken": access,
         });
         if let Some(query) = a.http()?.url()?.query() {
@@ -242,6 +301,39 @@ impl<'a> Target<'a> {
         };
         Ok(Reply { status, envelope })
     }
+}
+
+fn admin_route(suffix: &str) -> Option<(&'static str, &'static str)> {
+    let id = |value: &str| valid_id(value) && !matches!(value, "." | "..");
+    let month = |value: &str| {
+        value.len() == 7
+            && value.as_bytes()[4] == b'-'
+            && value[..4].bytes().all(|b| b.is_ascii_digit())
+            && &value[..4] != "0000"
+            && matches!(
+                &value[5..],
+                "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12"
+            )
+    };
+    Some(match suffix.split('/').collect::<Vec<_>>().as_slice() {
+        ["", "overview"] => ("GET", "/internal/v1/admin/overview"),
+        ["", "statements", value] if month(value) => {
+            ("PUT", "/internal/v1/admin/statements/{month}")
+        }
+        ["", "pricing"] => ("GET", "/internal/v1/admin/pricing"),
+        ["", "orders"] => ("GET", "/internal/v1/admin/orders"),
+        ["", "orders", value] if id(value) => ("GET", "/internal/v1/admin/orders/{id}"),
+        ["", "orders", value, "refund"] if id(value) => {
+            ("POST", "/internal/v1/admin/orders/{id}/refund")
+        }
+        ["", "calls"] => ("GET", "/internal/v1/admin/calls"),
+        ["", "calls", value] if id(value) => ("GET", "/internal/v1/admin/calls/{attemptId}"),
+        ["", "abuse"] => ("GET", "/internal/v1/admin/abuse"),
+        ["", "abuse", value, "release"] if id(value) => {
+            ("POST", "/internal/v1/admin/abuse/{id}/release")
+        }
+        _ => return None,
+    })
 }
 
 fn billing_route(suffix: &str) -> &'static str {

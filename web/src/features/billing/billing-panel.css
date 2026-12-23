@@ -297,6 +297,12 @@
   min-height: 32px; height: 32px; padding: 0 12px; border-radius: 7px;
   border: 1px solid #f4d3d6; background: var(--surface); color: #a62b33; font-size: 12px; font-weight: 500;
 }
+.billing-panel button.billing-action-danger:disabled {
+  border-color: #e2e2e7; background: #f5f5f7; color: #8f8f98; cursor: not-allowed;
+}
+.billing-panel .billing-refund-note {
+  font-size: 11.5px; line-height: 1.4; color: var(--muted); white-space: nowrap;
+}
 @media (hover:hover) {
   .billing-panel button.billing-action-primary:enabled:hover { background: #38383e; border-color: #38383e; }
   .billing-panel button.billing-action-detail:enabled:hover { background: #f4f4f7; color: var(--ink); }

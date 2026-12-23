@@ -3,7 +3,7 @@ import InfoTip from "../../shared/components/InfoTip.vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
-const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, localTime, errors } = billingPanelContext.use();
+const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors } = billingPanelContext.use();
 </script>
 <template>
   <section class="billing-card billing-balance" aria-label="可用余额">
@@ -33,7 +33,7 @@ const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, c
             <div class="billing-meter-fill" :class="{ 'is-team': ownerKind === 'TENANT' }" :style="{ width: `${creditPercent}%` }" />
           </div>
           <p class="billing-meter-caption">
-            {{ grantedCredits > 0 ? `本期剩余 ${creditPercent}%` : "开通套餐后按订阅月自动到账，换期自动重置" }}
+            {{ hasGrantedCredits ? `本期剩余 ${creditPercent}%` : "开通套餐后按订阅月自动到账，换期自动重置" }}
           </p>
         </div>
         <div class="billing-credit-mini">
@@ -45,7 +45,7 @@ const { ownerKind, loading, balance, credits, grantedCredits, reservedCredits, c
           <strong>{{ credits.format(consumedCredits) }}</strong>
         </div>
       </div>
-      <p v-if="reservedCredits > 0" class="billing-reserved-note">
+      <p v-if="hasReservedCredits" class="billing-reserved-note">
         <span>进行中任务暂扣 <strong>{{ credits.format(reservedCredits) }}</strong> 积分</span>
         <InfoTip
           align="start"

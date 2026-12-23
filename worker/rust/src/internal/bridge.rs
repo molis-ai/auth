@@ -20,7 +20,11 @@ const VERIFY: &str = "/internal/v1/subjects/verify";
 const SYNC_PROOF: &str = "/internal/v1/sync-read-proof";
 const VERIFY_MEMBERS: &str = "/internal/v1/tenants/members/verify";
 const AUTHORIZE_AUDIT: &str = "/internal/v1/platform/audit/authorize";
+const AUTHORIZE_BILLING: &str = "/internal/v1/platform/billing/authorize";
 const AUDIT_READ: &str = "AUDIT_READ";
+// The existing permission-management capability identifies the platform
+// administrators protected by Auth's last-administrator guards.
+const BILLING_ADMIN: &str = "PLATFORM_PERMISSION_WRITE";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -136,6 +140,7 @@ async fn respond(request: Request, env: &Env) -> worker::Result<Response> {
         SYNC_PROOF => SYNC_PROOF,
         VERIFY_MEMBERS => VERIFY_MEMBERS,
         AUTHORIZE_AUDIT => AUTHORIZE_AUDIT,
+        AUTHORIZE_BILLING => AUTHORIZE_BILLING,
         _ if policy => "/internal/v1/role-policies/{scopeId}",
         _ => {
             return error_response(
@@ -206,8 +211,7 @@ async fn issue_sync_proof(a: &mut Auth) -> Result<Response> {
 }
 
 async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
-    let web_client = setting(a, "AUTH_WEB_CLIENT_ID").map_err(|_| Failure::unavailable())?;
-    ensure(a.unified_config.is_some(), 503, "AUTH_UNAVAILABLE")?;
+    let web_client = console_client(a)?;
     let authorization = a.header("Authorization");
     let raw = bearer(&authorization);
     ensure(token(raw), 401, "UNAUTHENTICATED")?;
@@ -218,6 +222,35 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     )?;
     let body = bounded(a.http_mut()?, 2048).await?;
     ensure(body.trim_start().starts_with('{'), 400, "INVALID_REQUEST")?;
+    if path == AUTHORIZE_BILLING {
+        ensure(a.query()?.is_empty(), 400, "INVALID_REQUEST")?;
+    }
+    authorize_access(a, path, raw, &body, &web_client).await
+}
+
+pub(crate) async fn authorize_billing(a: &Auth, access: &str) -> Result<Value> {
+    authorize_access(a, AUTHORIZE_BILLING, access, "{}", &console_client(a)?).await
+}
+
+fn console_client(a: &Auth) -> Result<String> {
+    let web_client = setting(a, "AUTH_WEB_CLIENT_ID").map_err(|_| Failure::unavailable())?;
+    ensure(a.unified_config.is_some(), 503, "AUTH_UNAVAILABLE")?;
+    Ok(web_client)
+}
+
+async fn authorize_access(
+    a: &Auth,
+    path: &str,
+    raw: &str,
+    body: &str,
+    web_client: &str,
+) -> Result<Value> {
+    ensure(token(raw), 401, "UNAUTHENTICATED")?;
+    let permission = match path {
+        AUTHORIZE_AUDIT => Some(AUDIT_READ),
+        AUTHORIZE_BILLING => Some(BILLING_ADMIN),
+        _ => None,
+    };
     let (owner, scope, allow_disabled_tenant, policy_scope) = if path == VERIFY {
         let Verify {
             product: Product::Work,
@@ -225,7 +258,7 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
             owner,
             session_scope,
             allow_disabled_tenant,
-        } = serde_json::from_str(&body)?;
+        } = serde_json::from_str(body)?;
         let id = match &owner {
             Owner::User { id } => id.as_deref(),
             Owner::Tenant { id } => Some(id.as_str()),
@@ -238,10 +271,10 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
             Some(scope_id.id()),
         )
     } else if path == INTROSPECT {
-        let Introspect { session_scope } = serde_json::from_str(&body)?;
+        let Introspect { session_scope } = serde_json::from_str(body)?;
         (None, session_scope, false, None)
     } else {
-        let EmptyBody {} = serde_json::from_str(&body)?;
+        let EmptyBody {} = serde_json::from_str(body)?;
         (None, SessionScope::ConsoleWeb, false, None)
     };
     let (digest, credential) = login_sessions::active_lookup(a, raw)?;
@@ -259,10 +292,10 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
                 vec![digest.clone().into(), id.clone().into()],
             )?,
         ]);
-    } else if path == AUTHORIZE_AUDIT {
+    } else if let Some(permission) = permission {
         statements.push(a.s.statement(
             &format!("SELECT permission FROM auth_platform_permission WHERE user_id={ACCESS_USER_ID} AND {ACTIVE_PERMISSION}"),
-            vec![digest.clone().into(), AUDIT_READ.into()],
+            vec![digest.clone().into(), permission.into()],
         )?);
     }
     if owner.is_some() {
@@ -283,7 +316,7 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         if tenant_subject {
             ctx.tenant = crate::auth::management_access::first(&mut snapshot)?;
             ctx.member = crate::auth::management_access::first(&mut snapshot)?;
-        } else if path == AUTHORIZE_AUDIT {
+        } else if permission.is_some() {
             ctx.permission = crate::auth::management_access::first(&mut snapshot)?;
         }
         let profile = if owner.is_some() {
@@ -322,9 +355,9 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
         .as_str()
         .filter(|id| valid_id(id))
         .ok_or_else(Failure::unavailable)?;
-    if path == AUTHORIZE_AUDIT {
-        ensure(ctx.permission["permission"] == AUDIT_READ, 403, "FORBIDDEN")?;
-        return Ok(json!({ "userId": user, "permission": AUDIT_READ }));
+    if let Some(permission) = permission {
+        ensure(ctx.permission["permission"] == permission, 403, "FORBIDDEN")?;
+        return Ok(json!({ "userId": user, "permission": permission }));
     }
     let mut assertion = json!({
         "userId": user,
