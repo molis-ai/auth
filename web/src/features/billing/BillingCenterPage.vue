@@ -7,6 +7,7 @@ import { AuthError } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
 import { lazyComponent } from "../../shared/components/lazy-component.ts";
+import { formatCredits } from "./billing-precision.ts";
 
 const BillingPanel = lazyComponent(() => import("./index.ts"), { variant: "billing-body" });
 
@@ -21,7 +22,7 @@ interface TenantLedger {
 
 interface LedgerSummary {
   active: boolean | null;
-  available: number | null;
+  available: string | null;
 }
 
 const { client } = useAccountContext();
@@ -33,7 +34,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ expired: [error: AuthError] }>();
 
-const credits = new Intl.NumberFormat("zh-CN");
+const credits = { format: formatCredits };
 const selectedKey = ref<string>(props.initialSubjectId || "personal");
 const tenantDirectory = cursorCollection<TenantLedger>(client);
 const { items: tenants, loading: tenantsLoading, nextCursor: moreTenants } = tenantDirectory;
@@ -188,7 +189,7 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="billing-rail-sub">
                   <span>本人</span>
-                  <span v-if="typeof summaries.personal?.available === 'number'" class="billing-rail-cr">
+                  <span v-if="typeof summaries.personal?.available === 'string'" class="billing-rail-cr">
                     {{ credits.format(summaries.personal.available) }} 积分
                   </span>
                 </span>
@@ -229,7 +230,7 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="billing-rail-sub">
                   <span>{{ roleLabel(tenant.myRole) ?? tenant.myRole }}{{ tenant.status !== "ACTIVE" ? " · 已停用" : "" }}</span>
-                  <span v-if="typeof summaries[tenant.tenantId]?.available === 'number'" class="billing-rail-cr">
+                  <span v-if="typeof summaries[tenant.tenantId]?.available === 'string'" class="billing-rail-cr">
                     {{ credits.format(summaries[tenant.tenantId]!.available!) }} 积分
                   </span>
                 </span>

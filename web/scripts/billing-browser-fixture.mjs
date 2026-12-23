@@ -1,8 +1,9 @@
 // Deterministic Billing DTOs for page QA. Auth still verifies each browser subject.
 const paymentWindow = 30 * 60 * 1000;
+// Internal fixture arithmetic stays in integer units; DTO responses serialize decimal strings.
 const plans = {
-  USER: { planId: "work-personal-test", name: "个人测试套餐", monthlyPriceMinor: 1000, yearlyPriceMinor: 10000, monthlyCredits: 100, entitlements: { syncEnabled: true, storageLimitBytes: 5 * 1024 ** 3, historyRetentionDays: 30, seatLimit: null } },
-  TENANT: { planId: "work-team-test", name: "团队测试套餐", monthlyPriceMinor: 3000, yearlyPriceMinor: 30000, monthlyCredits: 500, entitlements: { syncEnabled: true, storageLimitBytes: 50 * 1024 ** 3, historyRetentionDays: 180, seatLimit: 1 } },
+  USER: { planId: "work-personal-test", name: "个人测试套餐", monthlyPriceMinor: 1000, yearlyPriceMinor: 10000, monthlyCredits: 10_000_000_000, entitlements: { syncEnabled: true, storageLimitBytes: 5 * 1024 ** 3, historyRetentionDays: 30, seatLimit: null } },
+  TENANT: { planId: "work-team-test", name: "团队测试套餐", monthlyPriceMinor: 3000, yearlyPriceMinor: 30000, monthlyCredits: 50_000_000_000, entitlements: { syncEnabled: true, storageLimitBytes: 50 * 1024 ** 3, historyRetentionDays: 180, seatLimit: 1 } },
 };
 const paidLabel = "PAID";
 const response = (data, status = 200) => Response.json({ data }, { status });
@@ -23,12 +24,41 @@ export function billingBrowserFixture(verify, shared) {
   const receipts = new Map();
   const seatsByOwner = new Map();
   const reservedByOwner = new Map();
+  const balanceOverrides = new Map();
   let clockOffset = 0;
 
-  function useCredit(ownerId, actorUserId, referenceId) {
+  const entitlementsView = value => ({
+    ...value,
+    storageLimitBytes: String(value.storageLimitBytes),
+    historyRetentionDays: String(value.historyRetentionDays),
+    seatLimit: value.seatLimit === null ? null : String(value.seatLimit),
+  });
+  const planView = value => ({
+    ...value,
+    monthlyPriceMinor: String(value.monthlyPriceMinor),
+    yearlyPriceMinor: String(value.yearlyPriceMinor),
+    monthlyCredits: String(value.monthlyCredits),
+    entitlements: entitlementsView(value.entitlements),
+  });
+  const orderViewBase = value => ({
+    ...value,
+    amountMinor: String(value.amountMinor),
+    monthlyCredits: String(value.monthlyCredits),
+  });
+  const ledgerView = entry => ({
+    ...entry,
+    deltaGranted: String(entry.deltaGranted),
+    deltaAvailable: String(entry.deltaAvailable),
+    deltaReserved: String(entry.deltaReserved),
+    deltaConsumed: String(entry.deltaConsumed),
+    deltaExpired: String(entry.deltaExpired),
+  });
+
+  function useCredit(ownerId, actorUserId, referenceId, units = 100_000_000) {
+    if (!ledger.has(ownerId)) ledger.set(ownerId, []);
     ledger.get(ownerId).unshift({
       id: referenceId, kind: "CONSUME", actorUserId, referenceId, occurredAt: Date.now() + clockOffset,
-      deltaGranted: 0, deltaAvailable: -1, deltaReserved: 0, deltaConsumed: 1, deltaExpired: 0,
+      deltaGranted: 0, deltaAvailable: -units, deltaReserved: 0, deltaConsumed: units, deltaExpired: 0,
     });
   }
 
@@ -66,7 +96,7 @@ export function billingBrowserFixture(verify, shared) {
     const alternative = { ...plan, planId: plan.planId + "-plus", name: plan.name + "加强版",
       monthlyPriceMinor: plan.monthlyPriceMinor * 2,
       yearlyPriceMinor: plan.yearlyPriceMinor * 2 + (ownerKind === "TENANT" ? plan.monthlyPriceMinor : 0),
-      monthlyCredits: ownerKind === "TENANT" ? 50_000 : plan.monthlyCredits,
+      monthlyCredits: ownerKind === "TENANT" ? 5_000_000_000_000 : plan.monthlyCredits,
       entitlements: { ...plan.entitlements, storageLimitBytes: plan.entitlements.storageLimitBytes * 2 },
     };
     const catalog = [plan, alternative];
@@ -75,7 +105,7 @@ export function billingBrowserFixture(verify, shared) {
     const scopeOrders = [...orders.values()].reverse().filter(order => order.ownerId === ownerId);
     const isRefundable = order => order.status === paidLabel && order.servicePeriod.startsAt > now;
     const orderView = order => ({
-      ...order,
+      ...orderViewBase(order),
       status: order.status === "PENDING_PAYMENT" && order.paymentExpiresAt <= now ? "EXPIRED" : order.status,
       refundable: isRefundable(order),
     });
@@ -84,7 +114,8 @@ export function billingBrowserFixture(verify, shared) {
     const next = scopeOrders.find(isRefundable);
     const periodView = order => order ? {
       ...order.servicePeriod, orderId: canManage ? order.id : undefined, planId: order.planId,
-      planVersion: order.planVersion, planName: quote(order.planId).name, entitlements: quote(order.planId).entitlements, interval: order.interval, monthlyCredits: order.monthlyCredits,
+      planVersion: order.planVersion, planName: quote(order.planId).name, entitlements: entitlementsView(quote(order.planId).entitlements),
+      interval: order.interval, monthlyCredits: String(order.monthlyCredits),
     } : null;
     const movements = ledger.get(ownerId) ?? [];
     const page = items => {
@@ -94,7 +125,7 @@ export function billingBrowserFixture(verify, shared) {
       return response({ items: slice, nextCursor: start + limit < items.length ? "1:" + slice.at(-1).id : null });
     };
 
-    if (path === "/api/v1/catalog/plans") return response({ items: catalog });
+    if (path === "/api/v1/catalog/plans") return response({ items: catalog.map(planView) });
     if (path === "/api/v1/subscriptions") {
       return response({ ...subject, billingTimeZone: (active ?? next)?.billingTimeZone ?? null,
         currentPeriod: periodView(active), futurePeriod: periodView(next),
@@ -109,10 +140,16 @@ export function billingBrowserFixture(verify, shared) {
         startsAt: active.servicePeriod.startsAt,
         expiresAt: Math.min(addMonths(active.servicePeriod.startsAt, 1), active.servicePeriod.endsAt),
       } : null;
-      return response({ ...subject, available, granted, reserved, consumed, currentCreditPeriod });
+      const override = balanceOverrides.get(ownerId);
+      if (override) return response({ ...subject, currentCreditPeriod, ...override });
+      return response({
+        ...subject, available: String(available), granted: String(granted), reserved: String(reserved),
+        consumed: String(consumed), currentCreditPeriod,
+      });
     }
     if (path === "/api/v1/credits/ledger") {
-      return page(canManage ? movements : movements.filter(entry => entry.actorUserId === userId && entry.kind === "CONSUME"));
+      const visible = canManage ? movements : movements.filter(entry => entry.actorUserId === userId && entry.kind === "CONSUME");
+      return page(visible.map(ledgerView));
     }
     if (path === "/api/v1/seats" || path.startsWith("/api/v1/seats/")) {
       if (ownerKind !== "TENANT") return error(400, "INVALID_REQUEST");
@@ -120,7 +157,7 @@ export function billingBrowserFixture(verify, shared) {
       seatsByOwner.set(ownerId, seats);
       const seatLimit = active ? quote(active.planId).entitlements.seatLimit : null;
       if (request.method === "GET") {
-        return response({ ...subject, subscriptionActive: Boolean(active), seatLimit,
+        return response({ ...subject, subscriptionActive: Boolean(active), seatLimit: seatLimit === null ? null : String(seatLimit),
           usedSeats: seats.size, mySeatAssigned: seats.has(userId),
           items: [...seats.values()].filter(seat => canManage || seat.userId === userId),
         });
@@ -235,7 +272,9 @@ export function billingBrowserFixture(verify, shared) {
 
   return {
     fetch, useCredit, loadHistorySample,
-    setReserved: (ownerId, amount) => reservedByOwner.set(ownerId, amount),
+    // Existing browser scenarios pass reservation counts in whole credits; DTOs expose minimum units.
+    setReserved: (ownerId, credits) => reservedByOwner.set(ownerId, credits * 100_000_000),
+    setBalance: (ownerId, fields) => balanceOverrides.set(ownerId, fields),
     latest: (ownerId, status) => [...orders.values()].reverse().find(order => order.ownerId === ownerId && order.status === status) ?? null,
     order: id => orders.get(id),
     setClock: timestamp => { clockOffset = timestamp - Date.now(); },

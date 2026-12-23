@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
 import { cursorCollection } from "../../shared/api/cursor-collection.ts";
 import { accountErrorMessage } from "../../shared/api/errors.ts";
+import { parseUnsignedDecimal } from "./billing-precision.ts";
 import InfoTip from "../../shared/components/InfoTip.vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { roleLabel } from "../../shared/format/role-label.ts";
@@ -25,9 +26,13 @@ const availableMembers = computed(() => {
   const assigned = new Set(seats.value?.items.map(seat => seat.userId));
   return members.value.filter(member => member.status === "ACTIVE" && !assigned.has(member.userId));
 });
-const full = computed(() => Boolean(seats.value?.seatLimit && seats.value.usedSeats >= seats.value.seatLimit));
+const seatLimit = computed(() => parseUnsignedDecimal(seats.value?.seatLimit));
+const full = computed(() => {
+  const limit = seatLimit.value;
+  return limit !== null && seats.value !== undefined && BigInt(seats.value.usedSeats) >= limit;
+});
 const canAssign = computed(() => canManage.value && seats.value?.subscriptionActive &&
-  seats.value.seatLimit !== null && !full.value);
+  seatLimit.value !== null && !full.value);
 
 async function loadMembers(append = false, fromTeam = false) {
   if (!canManage.value || membersLoading.value) return;

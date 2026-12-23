@@ -406,7 +406,7 @@ try {
   await waitText(".billing-rail", "账单验收团队");
   await waitText(".billing-subscription", "暂无生效套餐");
   await waitText(".billing-balance h3", "可用积分");
-  await waitText(".billing-credit", "0 积分");
+  await waitText(".billing-credit", "0.00 积分");
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".billing-credit-mini > span")].map(label => label.textContent)`), ["本期额度", "本期已用"]);
   await assertAbsent(".billing-reserved-note");
   await assertAbsent(tip);
@@ -456,7 +456,7 @@ try {
   await page.click(personalPlus);
   await waitText(checkout, "20.00");
   await waitText(".billing-checkout-meta", "个人测试套餐加强版");
-  await waitText(".billing-checkout-meta", "每月 100 积分");
+  await waitText(".billing-checkout-meta", "每月 100.00 积分");
   assert.ok(await page.evaluate(`Boolean(document.querySelector('${personalPlus}[aria-checked=true][tabindex="0"]') &&
     document.querySelector('${personalPlan}[aria-checked=false][tabindex="-1"]'))`));
   await interval("YEAR");
@@ -472,7 +472,7 @@ try {
   await waitText(checkout, "10.00");
   await assertAbsent(checkout + " .billing-save-tag");
   await click("创建订单");
-  await waitText(dialog, "100 积分");
+  await waitText(dialog, "100.00 积分");
   await assertAbsent(".account-toast");
   const firstOrder = currentOrder(buyer, "PENDING_PAYMENT");
   assert.equal(firstOrder.amountMinor, 1000);
@@ -482,10 +482,10 @@ try {
   assert.equal(currentOrder(buyer, "PAID"), null);
   assert.equal(firstOrder.servicePeriod, null);
   await waitText(".billing-subscription", "暂无生效套餐");
-  await waitText(".billing-credit", "0 积分");
+  await waitText(".billing-credit", "0.00 积分");
   await click("确认模拟支付", dialog + " button");
   await waitToast("支付成功");
-  await waitText(".billing-credit", "100 积分");
+  await waitText(".billing-credit", "100.00 积分");
   await waitText(".billing-subscription", "UTC+08:00");
   await waitText(".billing-orders", "支付成功");
   await page.wait("document.querySelectorAll('.billing-plan-grid.is-single [role=radio]').length === 1");
@@ -494,7 +494,18 @@ try {
   const paid = currentOrder(buyer, "PAID");
   assert.equal(paid.servicePeriod.startsAt, paid.paidAt);
   const originalPaidThrough = await page.evaluate("document.querySelector('.billing-paid-through dd').innerText");
-  await assertAbsent(".billing-orders .billing-order-actions");
+  assert.deepEqual(await page.evaluate(`(() => {
+    const region = document.querySelector(".billing-orders");
+    const actions = region ? [...region.querySelectorAll(".billing-order-actions")] : [];
+    const refunds = actions.flatMap(action => [...action.querySelectorAll("button")])
+      .filter(button => button.innerText.trim() === "申请退款");
+    return {
+      actions: actions.length,
+      refunds: refunds.length,
+      disabled: Boolean(refunds[0]?.disabled),
+      note: refunds[0]?.closest(".billing-order-actions")?.querySelector(".billing-refund-note")?.innerText.trim() ?? "",
+    };
+  })()`), { actions: 1, refunds: 1, disabled: true, note: "已生效月份不可退" });
   await save("A02-personal-paid");
   const initialLedgerReads = trace.filter(item => item.path === "/credits/ledger").length;
   assert.equal(initialLedgerReads, 1, "order actions do not load the ledger again");
@@ -567,7 +578,7 @@ try {
   assert.equal(monthlyRenewal.amountMinor, 1000);
   await click("确认模拟支付", dialog + " button");
   await waitText(".billing-future", monthlyRenewal.id);
-  await waitText(".billing-credit", "100 积分");
+  await waitText(".billing-credit", "100.00 积分");
   assert.notEqual(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), originalPaidThrough);
   await click("申请退款");
   await waitText(dialog, "退款将撤回本订单的下期服务");
@@ -577,7 +588,7 @@ try {
   console.log("PASS Layer 5 refund keeps its red hover", JSON.stringify(refundHover.after));
   await click("确认退款", dialog + " button");
   await waitToast("已退款");
-  await waitText(".billing-credit", "100 积分");
+  await waitText(".billing-credit", "100.00 积分");
   await page.click(".billing-order:has([data-status=REFUNDED]) .billing-action-detail");
   await waitText(".billing-order-detail[open]", "退款金额");
   await pressKey("Escape", 27);
@@ -597,14 +608,14 @@ try {
   // Verify switching to a team ledger directly inside the unified Billing Center left rail.
   await selectLedger("独立账单团队");
   await waitText(".billing-header h2", "独立账单团队");
-  await waitText(".billing-credit", "0 积分");
+  await waitText(".billing-credit", "0.00 积分");
   await waitText(checkout, "30.00");
   await waitText(".billing-segmented .billing-save-tag", "年付优惠");
   await page.click(planCard("work-team-test-plus"));
   await interval("YEAR");
   await waitText(checkout, "630.00");
   await waitText(checkout + " .billing-save-tag", "90.00");
-  await waitText(".billing-checkout-meta", "每月 50,000 积分");
+  await waitText(".billing-checkout-meta", "每月 50,000.00 积分");
   await click("创建订单");
   await waitText(dialog, "630.00");
   await assertAbsent(".account-toast");
@@ -612,16 +623,16 @@ try {
   assert.equal(alternateTeamOrder.planId, "work-team-test-plus");
   assert.equal(alternateTeamOrder.interval, "YEAR");
   assert.equal(alternateTeamOrder.amountMinor, 63000);
-  await waitText(dialog, "50,000 积分");
+  await waitText(dialog, "50,000.00 积分");
   await click("确认模拟支付", dialog + " button");
   await waitToast("支付成功", false);
   const toastVisibleAt = performance.now();
   await save("billing-payment-toast");
   await page.wait("!document.querySelector('.account-toast')", { timeoutMs: 6500 });
   assert.ok(performance.now() - toastVisibleAt >= 4_000, "payment toast stays visible before auto-dismiss");
-  await waitText(".billing-credit", "50,000 积分");
+  await waitText(".billing-credit", "50,000.00 积分");
   const activeRailBalance = '.billing-rail-item[aria-current=true] .billing-rail-cr';
-  await waitText(activeRailBalance, "50,000 积分");
+  await waitText(activeRailBalance, "50,000.00 积分");
   await page.viewport(1366, 900);
   const railLayout = await page.evaluate(`(() => {
     const balance = document.querySelector(${JSON.stringify(activeRailBalance)});
@@ -643,7 +654,7 @@ try {
   await save("points-rail-1366");
   await page.viewport(1440, 900);
   await selectLedger("Molis 用户");
-  await waitText(".billing-credit", "100 积分");
+  await waitText(".billing-credit", "100.00 积分");
   await waitText(".billing-future", renewal.id);
   await waitText(".billing-future-locked", "已购买下期服务");
   await assertAbsent(checkout);
@@ -690,21 +701,32 @@ try {
   await waitText(dialog, "300.00");
   await click("确认模拟支付", dialog + " button");
   await waitToast("支付成功");
-  await waitText(".billing-credit", "500 积分");
+  await waitText(".billing-credit", "500.00 积分");
   await waitText(".billing-orders", "支付成功");
   await waitText(".billing-subscription", "已付至");
   const teamPaidThrough = await page.evaluate("document.querySelector('.billing-paid-through dd').innerText");
   const teamAnnual = currentOrder(managerTeam, "PAID");
   assert.equal(teamAnnual.amountMinor, 30000);
   assert.equal(teamAnnual.interval, "YEAR");
-  await assertAbsent(".billing-orders .billing-order-actions");
+  assert.deepEqual(await page.evaluate(`(() => {
+    const region = document.querySelector(".billing-orders");
+    const actions = region ? [...region.querySelectorAll(".billing-order-actions")] : [];
+    const refunds = actions.flatMap(action => [...action.querySelectorAll("button")])
+      .filter(button => button.innerText.trim() === "申请退款");
+    return {
+      actions: actions.length,
+      refunds: refunds.length,
+      disabled: Boolean(refunds[0]?.disabled),
+      note: refunds[0]?.closest(".billing-order-actions")?.querySelector(".billing-refund-note")?.innerText.trim() ?? "",
+    };
+  })()`), { actions: 1, refunds: 1, disabled: true, note: "已生效月份不可退" });
   await save("A09-manager");
   await waitText(".billing-subscription", "云同步 50 GiB");
   await waitText(".billing-seats", "已分配 0 / 1 席位");
   billing.setReserved(managerTeam, 80);
   await click("刷新账单");
-  await waitText(".billing-credit", "420 积分");
-  await waitText(".billing-reserved-note", "进行中任务暂扣 80 积分");
+  await waitText(".billing-credit", "420.00 积分");
+  await waitText(".billing-reserved-note", "进行中任务暂扣 80.00 积分");
   await page.viewport(1366, 900);
   await hoverTip(reservedTip);
   await expectTip(reservedTip, "仍有效的本期余额");
@@ -730,7 +752,7 @@ try {
   await waitReady();
   billing.setReserved(managerTeam, 0);
   await click("刷新账单");
-  await waitText(".billing-credit", "500 积分");
+  await waitText(".billing-credit", "500.00 积分");
   await assertAbsent(".billing-reserved-note");
   console.log("PASS balance metrics match the skeleton, reservations are conditional, and infotips work with hover, keyboard and touch");
   await checkResponsiveSeatSelect();
@@ -776,9 +798,9 @@ try {
   await assertAbsent(".billing-credit");
   assert.equal(await page.evaluate(includes(panel, teamPending.id)), false);
   nextBalance.release();
-  await waitText(".billing-credit", "50,000 积分");
+  await waitText(".billing-credit", "50,000.00 积分");
   await selectTeam("账单验收团队");
-  await waitText(".billing-credit", "500 积分");
+  await waitText(".billing-credit", "500.00 积分");
   await waitReady();
 
   useMissingBinding = url => url.pathname.endsWith("/credits/balance");
@@ -791,7 +813,7 @@ try {
   useMissingBinding = () => false;
   const retryTraceStart = trace.length;
   await click("重试余额");
-  await waitText(".billing-credit", "500 积分");
+  await waitText(".billing-credit", "500.00 积分");
   await waitReady();
   assert.deepEqual(trace.slice(retryTraceStart).map(item => item.path), ["/credits/balance"]);
   await run(authDb, "UPDATE auth_tenant SET status='DISABLED' WHERE id=?", managerTeam);
@@ -841,7 +863,7 @@ try {
   await nav("团队");
   await selectTeam("账单验收团队");
   await click("套餐与账单");
-  await waitText(".billing-credit", "500 积分");
+  await waitText(".billing-credit", "500.00 积分");
   await waitText(".billing-subscription", "已付至");
   assert.equal(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), teamPaidThrough);
   await click("成员管理");
@@ -860,9 +882,9 @@ try {
   await selectTeam("账单验收团队");
   const memberTraceStart = trace.length;
   await click("套餐与账单");
-  await waitText(".billing-credit", "498 积分");
+  await waitText(".billing-credit", "498.00 积分");
   await waitText(".billing-ledger", "my-work-task");
-  await waitText(".billing-ledger", "-1 积分");
+  await waitText(".billing-ledger", "-1.00 积分");
   await waitText(".billing-tabs", "我的团队积分用量");
   await waitText(".billing-seats", "你已获得团队席位");
   await assertAbsent(".billing-seat-list");
@@ -895,7 +917,7 @@ try {
   const admin = await login(phones[1]);
   assert.notEqual(admin, buyer);
   await nav("订阅与账单");
-  await waitText(".billing-credit", "0 积分");
+  await waitText(".billing-credit", "0.00 积分");
   assert.equal(await page.evaluate(includes(panel, paid.id)), false);
   await run(authDb, "INSERT INTO auth_tenant_membership(id,tenant_id,user_id,role,status,joined_at) VALUES ('fixture-admin',?,?,'ADMIN','ACTIVE',0)", managerTeam, admin);
   await nav("团队");
