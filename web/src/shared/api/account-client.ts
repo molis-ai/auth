@@ -95,7 +95,7 @@ export class AccountClient {
       !/^\/[A-Za-z0-9/_%.-]+(?:\?[A-Za-z0-9/_?=&%+.-]*)?$/.test(path) ||
       /\.\.|%2e|%2f|%5c/i.test(pathname) ||
       path.startsWith("//") ||
-      !["GET", "POST", "PATCH"].includes(method)
+      !["GET", "POST", "PATCH", "PUT"].includes(method)
     )
       return Promise.reject(new AuthError("INVALID_REQUEST"));
     const signout = path === LOGIN_CAPABILITIES_PATH ? undefined : this.signout;

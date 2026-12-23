@@ -25,6 +25,7 @@ const platformItems = [
   { id: "applications", label: "应用管理", capability: "APPLICATION_READ" },
   { id: "role-policies", label: "角色权限", capability: "APPLICATION_READ" },
   { id: "audit", label: "审计日志", capability: "AUDIT_READ" },
+  { id: "platform-billing", label: "账务与毛利", capability: "PLATFORM_PERMISSION_WRITE" },
 ];
 const navigationGroups = computed(() => [
   { label: "工作台", items: workbenchItems },
@@ -97,6 +98,9 @@ const navigationGroups = computed(() => [
                 <template v-else-if="id === 'audit'">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
                   <path d="M14 2v6h6M8 13h8M8 17h5" />
+                </template>
+                <template v-else-if="id === 'platform-billing'">
+                  <path d="M4 19h16M7 16V9m5 7V5m5 11v-4" stroke-linecap="round" />
                 </template>
                 <template v-else>
                   <rect x="4" y="4" width="6" height="6" rx="1.5" />

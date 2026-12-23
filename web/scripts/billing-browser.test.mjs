@@ -30,14 +30,20 @@ const secret = () => randomBytes(32).toString("base64url");
 const shared = secret();
 const phones = ["13800000991", "13800000992"];
 const trace = [];
+const adminTrace = [];
 const tenantDetails = [];
 const applicationErrors = [];
 const prefix = "/api/account/billing";
+const adminPrefix = "/api/account/platform/billing";
 let origin, runtime, browser, page, auth, unavailable, identity;
 let useMissingBinding = () => false;
 let holdResponse;
 let handlerError;
-const billing = billingBrowserFixture(init => identity.fetch("https://auth.internal/internal/v1/subjects/verify", init), shared);
+const billing = billingBrowserFixture(
+  init => identity.fetch("https://auth.internal/internal/v1/subjects/verify", init),
+  shared,
+  init => identity.fetch("https://auth.internal/internal/v1/platform/billing/authorize", init),
+);
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -45,15 +51,16 @@ const server = http.createServer(async (req, res) => {
     const body = [];
     for await (const part of req) body.push(part);
     const billing = url.pathname.startsWith(prefix + "/");
+    const admin = url.pathname.startsWith(adminPrefix + "/");
     if (/^\/api\/account\/tenants\/[^/]+$/.test(url.pathname) && req.method === "GET") {
       tenantDetails.push(decodeURIComponent(url.pathname.split("/").at(-1)));
     }
     const target = billing && useMissingBinding(url) ? unavailable : auth;
-    if (billing) {
+    if (billing || admin) {
       assert.ok(req.headers.cookie, "billing request carried the browser session");
       assert.equal(req.headers.authorization, undefined);
       assert.equal(req.headers["x-molis-internal-secret"], undefined);
-      if (req.method === "POST") {
+      if (req.method !== "GET") {
         assert.ok(req.headers["x-csrf-token"]);
         assert.ok(req.headers["idempotency-key"]);
       }
@@ -78,6 +85,23 @@ const server = http.createServer(async (req, res) => {
       };
       trace.push(event);
       await holdResponse?.(event);
+    }
+    if (admin) {
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("authorization"), null);
+      assert.equal(response.headers.get("x-molis-internal-secret"), null);
+      const text = result.toString();
+      const payload = JSON.parse(text);
+      assert.doesNotMatch(text, /"(?:accessToken|refreshToken|idToken)"\s*:/);
+      adminTrace.push({
+        method: req.method,
+        path: url.pathname.slice(adminPrefix.length),
+        query: url.search,
+        status: response.status,
+        code: payload.error?.code,
+        idempotencyKey: req.headers["idempotency-key"] ?? null,
+        requestBody: body.length ? JSON.parse(Buffer.concat(body).toString()) : null,
+      });
     }
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(result);
@@ -1045,6 +1069,12 @@ try {
   }
   console.log("BILLING_DENSE", JSON.stringify(dense));
   await save("high-density-billing-390");
+
+  const { runPlatformBillingBrowserScenario } = await import("./platform-billing-browser.mjs");
+  await runPlatformBillingBrowserScenario({
+    page, authDb, billing, adminTrace, evidence, save, pressKey, adminUserId: admin, origin,
+  });
+  writeFileSync(join(evidence, "platform-billing-admin-requests.json"), JSON.stringify(adminTrace, null, 2) + "\n");
 
   assert.ifError(handlerError);
   assert.deepEqual(applicationErrors, []);

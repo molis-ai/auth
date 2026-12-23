@@ -12,6 +12,7 @@ export type SkeletonVariant =
   | "rail-role-policies"
   | "role-policy-matrix"
   | "rail-audit"
+  | "platform-billing"
   | "tenant-detail"
   | "users-detail"
   | "platform-tenants-detail"
@@ -33,7 +34,7 @@ export type SkeletonVariant =
   | "media"
   | "inline";
 
-const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit"]);
+const platformPages = new Set(["users", "platform-tenants", "applications", "role-policies", "audit", "platform-billing"]);
 
 export function skeletonVariantForPage(page?: string): SkeletonVariant {
   switch (page) {
@@ -55,6 +56,8 @@ export function skeletonVariantForPage(page?: string): SkeletonVariant {
       return "rail-role-policies";
     case "audit":
       return "rail-audit";
+    case "platform-billing":
+      return "platform-billing";
     default:
       return "profile";
   }
@@ -65,7 +68,7 @@ export function skeletonVariantForPage(page?: string): SkeletonVariant {
 import { computed, defineAsyncComponent } from "vue";
 
 const PlatformSkeleton = defineAsyncComponent(() => import("./PlatformSkeleton.vue"));
-const platformVariants = new Set<SkeletonVariant>(["rail-users", "rail-platform-tenants", "rail-applications", "rail-role-policies", "role-policy-matrix", "rail-audit", "users-detail", "platform-tenants-detail", "applications-detail", "clients", "platform-members"]);
+const platformVariants = new Set<SkeletonVariant>(["rail-users", "rail-platform-tenants", "rail-applications", "rail-role-policies", "role-policy-matrix", "rail-audit", "platform-billing", "users-detail", "platform-tenants-detail", "applications-detail", "clients", "platform-members"]);
 const props = withDefaults(defineProps<{
   variant?: SkeletonVariant;
   page?: string;
