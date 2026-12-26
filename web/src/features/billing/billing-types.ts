@@ -91,6 +91,7 @@ export interface BillingBalance extends BillingSubject {
 }
 
 export interface BillingLedgerEntry {
+  usage?: import("./usage.ts").CallUsage;
   id: string;
   kind: "GRANT" | "HOLD" | "SETTLE" | "RELEASE" | "CONSUME" | "EXPIRE" | "REVOKE";
   creditPeriodId: string;
