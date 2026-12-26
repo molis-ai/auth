@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { useAccountContext } from "../../shared/api/account-context.ts";
-import { groupLedger, statusKey, taskPurposes, purposeKey, modelName, type Amounts } from "./usage.ts";
+import { groupLedger, statusKey, taskInfo, purposeKey, modelName, type Amounts } from "./usage.ts";
 import type { BillingOrder } from "./billing-types.ts";
 import InfoTip from "../../shared/components/InfoTip.vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
@@ -9,10 +9,27 @@ import { billingPanelContext } from "./use-billing-subject.ts";
 
 const { ownerKind, saving, openingOrder, loading, canReadOrders, canManage, credits, localTime, errors, money, intervalName, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, orderRefundDisplay, orderPlanName, viewerId } = billingPanelContext.use();
 
-const rows = computed(() => groupLedger(visibleLedger.value));
+const rows = computed(() => groupLedger(visibleLedger.value).map(row => ({
+  ...row, info: row.entry.usage ? taskInfo(row.entry.usage) : null,
+})));
 const expanded = ref(new Set<string>());
 const showActor = computed(() => ownerKind === "TENANT" && canReadOrders.value);
 const labels = {
+  "type-task": "任务执行",
+  "type-document": "文档处理",
+  "type-summary": "内容摘要",
+  "type-title": "标题生成",
+  "type-memory": "记忆管理",
+  "type-review": "结果检查",
+  "type-system": "系统辅助",
+  "type-other": "其他",
+  "detail-missing": "暂无任务详情",
+  "detail-chat": "回复本次提问",
+  "detail-task": "执行任务步骤",
+  "detail-document": "整理所选资料",
+  "detail-summary": "提炼内容要点",
+  "detail-memory": "整理或查找记忆",
+  "detail-system": "辅助处理当前操作",
   "conversation": "AI 对话",
   "auto-title": "自动生成标题",
   "extract-memory": "提取记忆",
@@ -179,16 +196,17 @@ async function copyOrder(id: string) {
     <section v-if="activeHistoryTab === 'ledger'" class="billing-ledger" aria-label="积分流水">
       <div v-if="visibleLedger.length" class="console-table-wrap is-scrollable billing-ledger-table" tabindex="0" role="region" aria-label="积分流水列表">
         <table class="console-table">
-          <thead><tr><th>任务 / 时间</th><th class="is-numeric">预扣</th><th class="is-numeric">已返还</th><th class="is-numeric">实际消耗</th><th v-if="showActor">操作者</th></tr></thead>
+          <thead><tr><th>任务类型 / 任务详情</th><th class="is-numeric">预扣</th><th class="is-numeric">已返还</th><th class="is-numeric">实际消耗</th><th v-if="showActor">操作者</th></tr></thead>
           <tbody>
-            <template v-for="{ entry, calls, totals } in rows" :key="entry.id">
+            <template v-for="{ entry, calls, totals, info } in rows" :key="entry.id">
               <tr class="billing-entry">
                 <td>
                   <button type="button" class="task-toggle" :aria-expanded="expanded.has(entry.id)" @click="toggle(entry.id)">
                     <span aria-hidden="true">{{ expanded.has(entry.id) ? "⌄" : "›" }}</span>
-                    <span v-if="totals && entry.usage">
-                      <strong>{{ taskPurposes(calls).map(key => labels[key]).join(" · ") }}</strong>
+                    <span v-if="totals && entry.usage && info">
+                      <strong>{{ labels[info.label] }}</strong>
                       {{ totals.count === 1 ? modelName(entry.usage) : " · " + totals.count + " 次调用" }}
+                      <span class="task-detail">{{ info.title || labels[info.fallback] }}</span>
                       <small>{{ compactTime(totals.startedAt) }} · {{ labels[statusKey(totals)] }}
                         <template v-if="totals.expired !== '0'"> {{ exact(totals.expired) }}</template>
                       </small>
@@ -242,6 +260,8 @@ async function copyOrder(id: string) {
 
 <style scoped>
 .billing-ledger .task-toggle { display:flex; align-items:center; gap:10px; padding:5px 0; text-align:left; color:inherit; background:none; border:0; font:inherit; cursor:pointer; }
+.task-toggle > span:last-child { min-width:0; }
+.task-detail { display:block; margin:3px 0; max-width:32ch; overflow-wrap:anywhere; white-space:normal; font-size:13px; line-height:1.45; }
 .task-toggle > span:first-child { color:#6b7280; font-size:18px; width:14px; }
 .billing-ledger small { display:block; color:#626773; margin-top:3px; font-size:12px; white-space:normal; overflow-wrap:anywhere; }
 .billing-ledger .is-numeric { font-variant-numeric:tabular-nums; text-align:right; }
