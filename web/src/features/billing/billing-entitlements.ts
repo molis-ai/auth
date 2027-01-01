@@ -25,11 +25,35 @@ export function formatBytes(value: unknown): string {
   return `${grouping.format(whole)}${fraction === 0n ? "" : "." + fraction} ${units[index]}`;
 }
 
-export function entitlementSummary(entitlements: BillingEntitlements | undefined): string {
+export function syncFeatures(
+  entitlements: BillingEntitlements,
+  ownerKind: string,
+  source: "catalog" | "period",
+): string[] {
+  if (!entitlements.syncEnabled) return ["云同步未启用"];
+  const features = [`云同步 ${formatBytes(entitlements.storageLimitBytes)}`];
+  const days = parseUnsignedDecimal(entitlements.historyRetentionDays);
+  // The entitlement is a day count. Personal drafts also need an exact Date deadline.
+  if (days === null || days === 0n || days > BigInt(Number.MAX_SAFE_INTEGER)) return features;
+  if (ownerKind === "USER") {
+    if (days * 86_400_000n > 8_640_000_000_000_000n - BigInt(Date.now())) return features;
+    features.push(
+      `个人空间 Pages 文档和 PPT 演示稿的编辑历史保留 ${days} 天`,
+      "连续编辑可能合并为一条历史记录，历史稿占用云空间",
+      "用户固定版本不受该期限限制",
+    );
+  } else if (ownerKind === "TENANT" && source === "period") {
+    features.push(`已购套餐约定保留 ${days} 天版本历史，团队通用文档编辑历史尚未开放`);
+  }
+  return features;
+}
+
+export function entitlementSummary(
+  entitlements: BillingEntitlements | undefined,
+  ownerKind: string,
+): string {
   if (!entitlements) return "";
-  const resources = entitlements.syncEnabled
-    ? [`云同步 ${formatBytes(entitlements.storageLimitBytes)}`, `${entitlements.historyRetentionDays} 天版本历史`]
-    : ["云同步未启用"];
+  const resources = syncFeatures(entitlements, ownerKind, "period");
   if (entitlements.seatLimit !== null) resources.push(`${entitlements.seatLimit} 个席位`);
   return resources.join(" · ");
 }

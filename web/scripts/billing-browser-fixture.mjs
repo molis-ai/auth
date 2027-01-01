@@ -1239,7 +1239,8 @@ export function billingBrowserFixture(verify, shared, adminAuthorize) {
       monthlyPriceMinor: plan.monthlyPriceMinor * 2,
       yearlyPriceMinor: plan.yearlyPriceMinor * 2 + (ownerKind === "TENANT" ? plan.monthlyPriceMinor : 0),
       monthlyCredits: ownerKind === "TENANT" ? 5_000_000_000_000 : plan.monthlyCredits,
-      entitlements: { ...plan.entitlements, storageLimitBytes: plan.entitlements.storageLimitBytes * 2 },
+      entitlements: { ...plan.entitlements, storageLimitBytes: plan.entitlements.storageLimitBytes * 2,
+        historyRetentionDays: ownerKind === "USER" ? 90 : 365 },
     };
     const catalog = [plan, alternative];
     const quote = id => catalog.find(item => item.planId === id);

@@ -251,3 +251,49 @@ test("stale initial checkout and expired refund eligibility refresh before anoth
   assert.equal(panel.reviewingUpgrade.value, false);
   assert.deepEqual(writes, []);
 });
+
+import { entitlementSummary, syncFeatures } from "../src/features/billing/billing-entitlements.ts";
+
+const personal = { syncEnabled: true, storageLimitBytes: "5368709120", historyRetentionDays: "30", seatLimit: null };
+
+test("personal catalog and service periods use their own retention and distinguish pinned versions", () => {
+  for (const days of ["30", "90", "47", "99000000"]) {
+    const rights = { ...personal, historyRetentionDays: days };
+    const catalog = syncFeatures(rights, "USER", "catalog").join(" · ");
+    assert.equal(catalog, `云同步 5 GiB · 个人空间 Pages 文档和 PPT 演示稿的编辑历史保留 ${days} 天 · 连续编辑可能合并为一条历史记录，历史稿占用云空间 · 用户固定版本不受该期限限制`);
+    assert.equal(entitlementSummary(rights, "USER"), catalog);
+  }
+});
+
+test("team catalog omits history while paid periods retain the contractual term and availability", () => {
+  for (const days of ["180", "365"]) {
+    const rights = { ...personal, historyRetentionDays: days, seatLimit: "2" };
+    assert.deepEqual(syncFeatures(rights, "TENANT", "catalog"), ["云同步 5 GiB"]);
+    assert.equal(entitlementSummary(rights, "TENANT"), `云同步 5 GiB · 已购套餐约定保留 ${days} 天版本历史，团队通用文档编辑历史尚未开放 · 2 个席位`);
+  }
+});
+
+test("disabled sync, zero and malformed retention advertise no history", () => {
+  for (const kind of ["USER", "TENANT"] as const) {
+    for (const days of ["0", "-1", "030", "9007199254740992", "9223372036854775807", "9223372036854775808", 30]) {
+      const rights = { ...personal, historyRetentionDays: days as string };
+      assert.deepEqual(syncFeatures(rights, kind, "catalog"), ["云同步 5 GiB"]);
+      assert.equal(entitlementSummary(rights, kind), "云同步 5 GiB");
+      assert.equal(rights.historyRetentionDays, days);
+    }
+    const disabled = { ...personal, syncEnabled: false };
+    assert.deepEqual(syncFeatures(disabled, kind, "catalog"), ["云同步未启用"]);
+    assert.equal(entitlementSummary(disabled, kind), "云同步未启用");
+    assert.equal(entitlementSummary(undefined, kind), "");
+  }
+});
+
+
+test("personal retention must have a representable deadline, even for safe integer day counts", () => {
+  for (const historyRetentionDays of ["100000000", "9007199254740991"]) {
+    const rights = { ...personal, historyRetentionDays };
+    assert.deepEqual(syncFeatures(rights, "USER", "catalog"), ["云同步 5 GiB"]);
+    assert.equal(entitlementSummary(rights, "USER"), "云同步 5 GiB");
+    assert.equal(rights.historyRetentionDays, historyRetentionDays);
+  }
+});
