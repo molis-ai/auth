@@ -238,6 +238,10 @@ try {
     }`);
     await page.click("[data-billing-tab]");
   };
+  async function expandLedgerDetails() {
+    await page.wait("Boolean(document.querySelector('.billing-ledger .task-toggle'))");
+    await page.evaluate("document.querySelectorAll('.billing-ledger .task-toggle[aria-expanded=false]').forEach(button => button.click())");
+  }
   const selectLedger = async (name) => {
     const button = `[...document.querySelectorAll('.billing-rail-item')].find(button =>
       button.querySelector('.billing-rail-name')?.innerText.trim() === ${JSON.stringify(name)})`;
@@ -461,6 +465,8 @@ try {
   assert.ok(await page.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(availableTip + '[aria-expanded=false]')})`));
   await page.viewport(1440, 900);
   await waitText(checkout, "10.00");
+  await waitText(".billing-plan-limits", "腾出空间");
+  await waitText(".billing-plan-limits", "历史版本");
   const ledgerBeforePayment = () => trace.filter(item => item.path === "/credits/ledger").length;
   assert.equal(ledgerBeforePayment(), 0, "orders do not fetch the ledger before it is opened");
   await openHistoryTab("积分流水");
@@ -495,9 +501,16 @@ try {
   await interval("MONTH");
   await waitText(checkout, "10.00");
   await assertAbsent(checkout + " .billing-save-tag");
+  const checkoutStart = trace.length;
   await click("创建订单");
   await waitText(dialog, "100.00 积分");
   await assertAbsent(".account-toast");
+  const firstReads = trace.slice(checkoutStart);
+  const firstPost = firstReads.findIndex(item => item.path === "/orders" && item.method === "POST");
+  for (const path of ["/subscriptions", "/catalog/plans", "/credits/balance"]) {
+    assert.ok(firstReads.slice(0, firstPost).some(item => item.path === path), path);
+  }
+  assert.ok(firstPost > 0);
   const firstOrder = currentOrder(buyer, "PENDING_PAYMENT");
   assert.equal(firstOrder.amountMinor, 1000);
   assert.equal(firstOrder.planId, "work-personal-test");
@@ -512,9 +525,21 @@ try {
   await waitText(".billing-credit", "100.00 积分");
   await waitText(".billing-subscription", "UTC+08:00");
   await waitText(".billing-orders", "支付成功");
-  await page.wait("document.querySelectorAll('.billing-plan-grid.is-single [role=radio]').length === 1");
-  await assertAbsent(".billing-plan-radio");
-  await checkCatalogLayout(null, 1);
+  await page.wait("document.querySelectorAll('.billing-plan-grid [role=radio]').length === 2");
+  await waitText(personalPlan, "续费");
+  await waitText(personalPlus, "升级");
+  await checkCatalogLayout(null, 2);
+  await page.click(personalPlus);
+  await waitText(checkout, "月付全价");
+  await waitText(checkout, "20.00");
+  await waitText(checkout, "100.00 积分");
+  await waitText(checkout, "支付成功立即生效");
+  await click("核对升级权益");
+  await waitText(".billing-upgrade", "当前可用积分 100.00");
+  assert.match(await page.evaluate("document.querySelector('.billing-upgrade').innerText"), /剩余约 \d+ 天/);
+  await click("取消升级");
+  await page.click(personalPlan);
+  await waitText(checkout, "当前服务期结束时");
   const paid = currentOrder(buyer, "PAID");
   assert.equal(paid.servicePeriod.startsAt, paid.paidAt);
   const originalPaidThrough = await page.evaluate("document.querySelector('.billing-paid-through dd').innerText");
@@ -618,6 +643,7 @@ try {
   await pressKey("Escape", 27);
   assert.equal(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), originalPaidThrough);
   await assertAbsent(".billing-future");
+  await waitText(personalPlus, "升级");
   assert.equal((currentOrder(buyer, "REFUNDED")).id, monthlyRenewal.id);
   assert.equal((currentOrder(buyer, "PAID")).id, paid.id);
   await save("A07-refunded");
@@ -634,6 +660,7 @@ try {
   await waitText(".billing-header h2", "独立账单团队");
   await waitText(".billing-credit", "0.00 积分");
   await waitText(checkout, "30.00");
+  await waitText(".billing-plan-limits", "回收席位");
   await waitText(".billing-segmented .billing-save-tag", "年付优惠");
   await page.click(planCard("work-team-test-plus"));
   await interval("YEAR");
@@ -655,6 +682,11 @@ try {
   await page.wait("!document.querySelector('.account-toast')", { timeoutMs: 6500 });
   assert.ok(performance.now() - toastVisibleAt >= 4_000, "payment toast stays visible before auto-dismiss");
   await waitText(".billing-credit", "50,000.00 积分");
+  await page.wait("document.querySelectorAll('.billing-plan-grid [role=radio]').length === 1");
+  await assertAbsent(planCard("work-team-test"));
+  await waitText(planCard("work-team-test-plus"), "续费");
+  await checkCatalogLayout(null, 1);
+  await page.viewport(1366, 900);
   const activeRailBalance = '.billing-rail-item[aria-current=true] .billing-rail-cr';
   await waitText(activeRailBalance, "50,000.00 积分");
   await page.viewport(1366, 900);
@@ -681,6 +713,8 @@ try {
   await waitText(".billing-credit", "100.00 积分");
   await waitText(".billing-future", renewal.id);
   await waitText(".billing-future-locked", "已购买下期服务");
+  await waitText(".billing-future-locked", "整笔退款");
+  await assertAbsent(".billing-upgrade");
   await assertAbsent(checkout);
   await assertAbsent(".billing-plan-grid");
 
@@ -744,6 +778,25 @@ try {
       note: refunds[0]?.closest(".billing-order-actions")?.querySelector(".billing-refund-note")?.innerText.trim() ?? "",
     };
   })()`), { actions: 1, refunds: 1, disabled: true, note: "已生效月份不可退" });
+  const teamBase = planCard("work-team-test");
+  const teamPlus = planCard("work-team-test-plus");
+  await waitText(teamBase, "续费");
+  await waitText(teamPlus, "升级");
+  await page.click(teamPlus);
+  await click("核对升级权益");
+  await waitText(".billing-upgrade", "完整月度额度 50,000.00");
+  await waitText(".billing-upgrade", "当前可用积分 500.00");
+  assert.match(await page.evaluate("document.querySelector('.billing-upgrade').innerText"), /剩余约 \d+ 个月 \d+ 天/);
+  const createdOrders = () => trace.filter(event => event.path === "/orders" && event.method === "POST").length;
+  const priorOrders = createdOrders();
+  billing.setReserved(managerTeam, 1);
+  await click("确认创建升级订单");
+  await waitText(".billing-panel > [role=alert]", "请重新核对后下单");
+  await waitText(".billing-upgrade", "当前可用积分 499.00");
+  await assertAbsent(dialog);
+  assert.equal(createdOrders(), priorOrders);
+  billing.setReserved(managerTeam, 0);
+  await page.click(teamBase);
   await save("A09-manager");
   await waitText(".billing-subscription", "云同步 50 GiB");
   await waitText(".billing-seats", "已分配 0 / 1 席位");
@@ -907,6 +960,7 @@ try {
   const memberTraceStart = trace.length;
   await click("套餐与账单");
   await waitText(".billing-credit", "498.00 积分");
+  await expandLedgerDetails();
   await waitText(".billing-ledger", "my-work-task");
   await waitText(".billing-ledger", "-1.00 积分");
   await waitText(".billing-tabs", "我的团队积分用量");
@@ -947,7 +1001,10 @@ try {
   await nav("团队");
   await selectTeam("账单验收团队");
   await click("套餐与账单");
+  await waitText(planCard("work-team-test-plus"), "升级");
+  await waitText(planCard("work-team-test"), "续费");
   await openHistoryTab("积分流水");
+  await expandLedgerDetails();
   await waitText(".billing-ledger", "other-work-task");
   await waitText(".billing-ledger", "my-work-task");
   await waitText(".billing-ledger", "其他成员");
@@ -965,6 +1022,11 @@ try {
   await click("确认退款", dialog + " button");
   await waitText(".billing-panel > [role=alert]", "当前不可退款");
   assert.ok(trace.some(item => item.code === "ORDER_NOT_REFUNDABLE" && item.status === 409));
+  await waitText(".billing-timeline-node.is-active", "月付");
+  await waitText(".billing-catalog", "创建续费订单");
+  await waitText(teamPlus, "升级");
+  await assertAbsent(dialog);
+  await assertAbsent(".billing-future-locked");
   assert.equal(billing.order(teamPending.id).status, "PAID");
   console.log("PASS A09 member-only usage, admin ledger and former member order; A07 service-start refusal");
 
@@ -975,6 +1037,7 @@ try {
   await click("刷新账单");
   await waitText(".tm-heading p", "成员 ·");
   await waitText('.tenant-choice[aria-current=true] span:last-child', "成员 · 正常");
+  await expandLedgerDetails();
   await waitText(".billing-ledger", "my-work-after-downgrade");
   await waitText(".billing-seats", "你暂未获得可使用的团队席位");
   await waitReady();

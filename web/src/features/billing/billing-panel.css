@@ -407,7 +407,21 @@
 .billing-order-table { --table-min-width: 760px; }
 .billing-order-table td { white-space: nowrap; }
 .billing-ledger-table { --table-min-width: 600px; }
-.billing-ledger-table td { padding-block: 7px; }
+.billing-panel .billing-ledger-table td { padding-block: 4px; }
+.billing-panel .billing-ledger-table .task-toggle { padding-block: 2px; }
 .billing-panel .billing-order-detail > div { padding: 18px 22px; }
 .billing-panel .billing-order-detail h3 { margin: 0; }
 .billing-panel .billing-order-detail .billing-order-facts { grid-template-columns: 1fr; }
+
+.billing-panel .billing-upgrade {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff4e2;
+  color: #734414;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.billing-panel .billing-upgrade p { margin: 4px 0 0; }

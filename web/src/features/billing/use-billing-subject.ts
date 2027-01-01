@@ -3,6 +3,7 @@ import { toRefs } from "vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { AuthError, type AccountClient } from "../../shared/api/account-client.ts";
 import { useAccountContext } from "../../shared/api/account-context.ts";
+import { purchaseKind } from "./billing-types.ts";
 import type {
   BillingBalance, BillingInterval, BillingLedgerEntry, BillingOrder, BillingPlan,
   BillingSeatsSummary, BillingSubscription, CreateBillingOrder,
@@ -108,9 +109,11 @@ export function useBillingSubject(props: Props, emit: Emit) {
 
   const availablePlans = computed(() => {
     const current = subscription.value?.currentPeriod;
-    return (plans.value ?? []).filter(plan => !current || plan.planId === current.planId);
+    return (plans.value ?? []).filter(plan => plan.ownerKind === ownerKind && purchaseKind(current ?? null, plan));
   });
   const quote = computed(() => availablePlans.value.find(plan => plan.planId === planId.value) ?? availablePlans.value[0]);
+  const upgrading = computed(() => Boolean(quote.value && subscription.value?.currentPeriod &&
+    purchaseKind(subscription.value.currentPeriod, quote.value) === "upgrade"));
   const hasFuturePeriod = computed(() => Boolean(subscription.value?.futurePeriod));
   const yearlySavingsMinor = computed(() => quote.value
     ? planSavingsMinor(quote.value.monthlyPriceMinor, quote.value.yearlyPriceMinor)
@@ -397,7 +400,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
         await loadOrders();
       } else if (action === "refund" && !order.refundable) {
         actionError.value = billingErrors.ORDER_NOT_REFUNDABLE!;
-        await loadOrders();
+        await refreshFromControl();
       } else {
         showConfirmation(action, order);
       }
@@ -460,8 +463,43 @@ export function useBillingSubject(props: Props, emit: Emit) {
     }
   }
 
-  function createOrder() {
-    if (!subscription.value || hasFuturePeriod.value || !quote.value) return;
+  const reviewingUpgrade = ref(false);
+  const checkingQuote = ref(false);
+  watch([planId, interval, subscription, balance, plans, canManage], () => {
+    reviewingUpgrade.value = false;
+  }, { flush: "sync" });
+
+  function quoteSnapshot() {
+    return JSON.stringify([subscription.value, quote.value, interval.value, upgrading.value && balance.value]);
+  }
+
+  async function createOrder() {
+    if (!canManage.value || !subscription.value || hasFuturePeriod.value || !quote.value || checkingQuote.value ||
+        saving.value || openingOrder.value || confirmation.value) return;
+    if (upgrading.value && !reviewingUpgrade.value) {
+      reviewingUpgrade.value = true;
+      return;
+    }
+    // Another page may have activated service even if this page still
+    // shows an initial purchase. Never submit against an in-flight read.
+    if (loading.has("subscription") || loading.has("catalog") || loading.has("balance")) return;
+    const previous = quoteSnapshot();
+    const signal = readScope.signal;
+    checkingQuote.value = true;
+    props.client.invalidateReads("/billing/catalog/plans");
+    try {
+      await Promise.all([loadSubscription(), loadCatalog(), loadBalance()]);
+    } finally {
+      checkingQuote.value = false;
+    }
+    if (signal.aborted || !canManage.value || errors.subscription || errors.catalog ||
+        (upgrading.value && (errors.balance || !balance.value))) return;
+    const current = subscription.value.currentPeriod;
+    if (previous !== quoteSnapshot() || hasFuturePeriod.value || !quote.value ||
+        (current && current.endsAt <= Date.now())) {
+      actionError.value = "订阅或报价已更新，请重新核对后下单。";
+      return;
+    }
     const input: CreateBillingOrder = { planId: quote.value.planId, interval: interval.value, billingTimeZone: viewerZone };
     void write(path("/orders"), input, order => {
       historyTab.value = "orders";
@@ -489,7 +527,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors, subscription, plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, hasYearlySavings, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderRefundDisplay, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors, subscription, plans, quote, upgrading, reviewingUpgrade, checkingQuote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, hasYearlySavings, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderRefundDisplay, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

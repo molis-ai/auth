@@ -1,3 +1,5 @@
+import { formatCredits, parseUnsignedDecimal } from "./billing-precision.ts";
+
 export type BillingOwner =
   | { ownerKind: "USER"; ownerId?: string }
   | { ownerKind: "TENANT"; ownerId: string };
@@ -19,6 +21,7 @@ export interface BillingEntitlements {
 }
 
 export interface BillingPlan {
+  tierRank: number;
   planId: string;
   planVersion: number;
   product: BillingProduct;
@@ -64,6 +67,7 @@ export interface BillingOrder extends BillingSubject {
 }
 
 export interface BillingSubscriptionPeriod {
+  tierRank: number;
   orderId?: string;
   startsAt: number;
   endsAt: number;
@@ -142,3 +146,50 @@ export interface BillingSeatsSummary extends BillingSubject {
 export type BillingReply<T> =
   | { data: T; requestId: string }
   | { error: { code: string; message: string }; requestId: string };
+
+export function purchaseKind(current: Pick<BillingSubscriptionPeriod, "tierRank" | "planId"> | null, plan: Pick<BillingPlan, "tierRank" | "planId">) {
+  if (!Number.isSafeInteger(plan.tierRank) || plan.tierRank < 1) return null;
+  if (!current) return "start";
+  if (!Number.isSafeInteger(current.tierRank) || current.tierRank < 1 || plan.tierRank < current.tierRank) return null;
+  if (plan.tierRank === current.tierRank) return plan.planId === current.planId ? "renew" : null;
+  return "upgrade";
+}
+
+// Count whole calendar months backwards from expiry, clamping month ends.
+export function remainingService(endsAt: number, now: number, interval: BillingInterval, zone: string) {
+  if (now >= endsAt) return "已到期";
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23",
+  });
+  function civilTime(timestamp: number) {
+    const fields = Object.fromEntries(formatter.formatToParts(timestamp).map(part => [part.type, Number(part.value)]));
+    return new Date(Date.UTC(fields.year, fields.month - 1, fields.day, fields.hour, fields.minute, fields.second));
+  }
+  const start = civilTime(now);
+  const end = civilTime(endsAt);
+  let months = 0;
+  let boundary = end;
+  if (interval === "YEAR") {
+    for (let count = 1; count <= 12; count++) {
+      const candidate = new Date(end);
+      candidate.setUTCMonth(end.getUTCMonth() - count + 1, 0);
+      candidate.setUTCDate(Math.min(end.getUTCDate(), candidate.getUTCDate()));
+      if (candidate < start) break;
+      months = count;
+      boundary = candidate;
+    }
+  }
+  const days = Math.max(0, Math.floor((boundary.getTime() - start.getTime()) / 86400000));
+  const tail = days === 0 && boundary > start ? "不足 1 天" : `${days} 天`;
+  return interval === "YEAR" ? `${months} 个月 ${tail}` : tail;
+}
+
+// Purchase disclosures preserve every nonzero credit digit (10^-8 units).
+export function disclosureCredits(value: string) {
+  const units = parseUnsignedDecimal(value);
+  if (units === null) return "—";
+  if (units % 1_000_000n === 0n) return formatCredits(units);
+  const fraction = (units % 100_000_000n).toString().padStart(8, "0").replace(/0+$/, "");
+  return (units / 100_000_000n).toLocaleString("zh-CN") + "." + fraction;
+}
