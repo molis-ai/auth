@@ -24,6 +24,14 @@ pub(crate) struct Mount {
 
 const MOUNTS: &[Mount] = &[
     Mount {
+        prefix: "/api/account/work",
+        service: "WORK_SUBSCRIPTION",
+        log_route: "/api/account/work/subscription/lifecycle",
+        unavailable: "WORK_UNAVAILABLE",
+        unavailable_message: "Work service unavailable",
+        admin: false,
+    },
+    Mount {
         prefix: "/api/account/billing",
         service: "BILLING",
         log_route: "/api/account/billing/*",
@@ -113,7 +121,20 @@ impl<'a> Target<'a> {
             "NOT_FOUND",
         )?;
         let method = method();
-        let admin_route = if mount.admin {
+        let admin_route = if mount.service == "WORK_SUBSCRIPTION" {
+            let allowed = match suffix {
+                "/subscription/lifecycle" => "GET",
+                "/subscription/lifecycle/ack" => "POST",
+                _ => {
+                    return Err(Failure {
+                        status: 404,
+                        code: "NOT_FOUND",
+                    });
+                }
+            };
+            ensure(method == allowed, 405, "METHOD_NOT_ALLOWED")?;
+            None
+        } else if mount.admin {
             let (allowed, route) = admin_route(suffix).ok_or(Failure {
                 status: 404,
                 code: "NOT_FOUND",
@@ -162,13 +183,22 @@ impl<'a> Target<'a> {
             log_env(&a.env),
             &a.request_id,
             [
-                ("upstream", json!("molis-billing")),
+                (
+                    "upstream",
+                    json!(if self.mount.service == "WORK_SUBSCRIPTION" {
+                        "molis-work"
+                    } else {
+                        "molis-billing"
+                    }),
+                ),
                 (
                     "route",
-                    json!(
+                    json!(if self.mount.service == "WORK_SUBSCRIPTION" {
+                        self.mount.log_route
+                    } else {
                         self.admin_route
                             .unwrap_or_else(|| billing_route(self.suffix))
-                    ),
+                    }),
                 ),
                 ("method", json!(self.method)),
                 ("status", json!(status)),
@@ -188,6 +218,9 @@ impl<'a> Target<'a> {
         let key = a.http()?.headers().get("Idempotency-Key")?;
         ensure(key.as_deref().is_none_or(valid_id), 400, "INVALID_REQUEST")?;
         ensure(token(access), 401, "SESSION_EXPIRED")?;
+        if self.mount.service == "WORK_SUBSCRIPTION" {
+            return super::work_subscription::forward(a, access, body, self.method == "POST").await;
+        }
         let path = if let Some(route) = self.admin_route {
             let write = self.method != "GET";
             ensure(!write || key.is_some(), 400, "INVALID_REQUEST")?;
@@ -366,7 +399,7 @@ fn valid_code(code: &str) -> bool {
 
 pub(super) struct Reply {
     pub(super) status: u16,
-    envelope: Value,
+    pub(super) envelope: Value,
 }
 impl Reply {
     pub(super) fn error_code(&self) -> Option<&str> {

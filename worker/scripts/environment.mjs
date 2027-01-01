@@ -208,6 +208,11 @@ export function authEnvironment(name, local, configRoot = root) {
               service: target.billingWorkerName,
               entrypoint: 'BillingInternal',
             },
+            {
+              binding: 'WORK_SUBSCRIPTION',
+              service: target.workWorkerName,
+              entrypoint: 'WorkSubscription',
+            },
           ],
         }
       : {}),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watchEffect } from "vue";
 import BillingConfirmDialog from "./BillingConfirmDialog.vue";
 import BillingSeatsCard from "./BillingSeatsCard.vue";
 import BillingHistoryCard from "./BillingHistoryCard.vue";
@@ -11,7 +12,32 @@ const props = defineProps<Props>();
 const emit = defineEmits<Events>();
 const state = useBillingSubject(props, emit);
 billingPanelContext.provide(state);
-const { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canManage } = state;
+const { cloud, cloudNotice, acknowledgeCloud, ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canManage } = state;
+const reminder = ref<HTMLElement>();
+watchEffect(cleanup => {
+  const node = reminder.value;
+  const id = cloud.value?.noticeId;
+  if (!node || !id || cloud.value?.acknowledged || !cloudNotice.value) return;
+  let stopped = false;
+  const observer = new IntersectionObserver(entries => {
+    if (stopped || document.hidden || !node.isConnected || node !== reminder.value ||
+        !entries.some(entry => entry.intersectionRatio === 1) ||
+        !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+    const rect = node.getBoundingClientRect();
+    if (!node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) return;
+    stop();
+    void acknowledgeCloud(id);
+  }, { threshold: 1 });
+  const observe = () => { observer.disconnect(); observer.observe(node); };
+  const stop = () => {
+    stopped = true;
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", observe);
+  };
+  observe();
+  document.addEventListener("visibilitychange", observe);
+  cleanup(stop);
+}, { flush: "post" });
 </script>
 
 <template>
@@ -48,6 +74,8 @@ const { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelEr
         <span v-if="tenantDisabled">该团队已停用。你可以查看历史订单、订阅与积分流水，无法下单、付款或退款。</span>
         <span v-else>你可以查看 <strong>{{ ownerName }}</strong> 中已向你开放的账单内容。</span>
       </div>
+
+      <p v-if="cloudNotice" ref="reminder" class="billing-readonly-banner" role="status">{{ cloudNotice }}</p>
 
       <!-- Credit Asset Card -->
       <BillingBalanceCard />

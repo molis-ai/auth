@@ -204,6 +204,8 @@
   max-width: none; margin: 0; padding: 14px 22px; border-top: 1px solid var(--line);
   border-radius: 0 0 13px 13px; background: #fafafb;
 }
+.billing-panel .billing-plan-limits { flex-basis: 100%; line-height: 1.6; overflow-wrap: anywhere; }
+.billing-panel .billing-plan-limits p { margin: 3px 0; }
 .billing-panel .billing-checkout-summary { display: grid; gap: 3px; min-width: 0; color: var(--muted); }
 .billing-panel .billing-checkout-amount { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
 .billing-panel .billing-checkout-amount strong { font-size: 18px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }

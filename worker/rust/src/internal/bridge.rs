@@ -228,6 +228,25 @@ async fn authorize(a: &mut Auth, path: &str) -> Result<Value> {
     authorize_access(a, path, raw, &body, &web_client).await
 }
 
+pub(crate) async fn authorize_subscription(
+    a: &Auth,
+    access: &str,
+    kind: &str,
+    id: &str,
+) -> Result<()> {
+    let body = json!({"product":"WORK","owner":{"kind":kind,"id":id}});
+    let identity =
+        authorize_access(a, VERIFY, access, &body.to_string(), &console_client(a)?).await?;
+    ensure(
+        matches!(
+            (kind, identity["role"].as_str()),
+            ("USER", Some("SELF")) | ("TENANT", Some("OWNER" | "ADMIN"))
+        ),
+        403,
+        "FORBIDDEN",
+    )
+}
+
 pub(crate) async fn authorize_billing(a: &Auth, access: &str) -> Result<Value> {
     authorize_access(a, AUTHORIZE_BILLING, access, "{}", &console_client(a)?).await
 }
