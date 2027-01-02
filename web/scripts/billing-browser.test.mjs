@@ -166,6 +166,20 @@ try {
       {
         ...authWorker, name: "auth",
         serviceBindings: {
+          WORK_SUBSCRIPTION: async request => {
+            assert.equal(request.url, "https://work.internal/internal/subscription/lifecycle");
+            assert.equal(request.method, "POST");
+            assert.equal(request.headers.get("x-molis-internal-secret"), shared);
+            assert.equal(request.headers.get("authorization"), null);
+            assert.equal(request.headers.get("cookie"), null);
+            const { ownerKind, ownerId, noticeId } = await request.json();
+            assert.ok(["USER", "TENANT"].includes(ownerKind) && ownerId);
+            assert.equal(noticeId, undefined);
+            return WorkerResponse.json({
+              state: "none", notice: null, noticeId: null, acknowledged: false,
+              expiresAt: null, cleanupAt: null, usedBytes: (ownerKind === "USER" ? 12 : 80) * 1024 ** 3,
+            });
+          },
           BILLING: async request => {
             const reply = await billing.fetch(request);
             return new WorkerResponse(await reply.arrayBuffer(), { status: reply.status, headers: reply.headers });
@@ -463,6 +477,7 @@ try {
   await page.viewport(1440, 900);
   await waitText(checkout, "10.00");
   await waitText(".billing-plan-limits", "腾出空间");
+  await waitText(".billing-plan-limits", "12 GiB");
   await waitText(".billing-plan-limits", "历史版本");
   const ledgerBeforePayment = () => trace.filter(item => item.path === "/credits/ledger").length;
   assert.equal(ledgerBeforePayment(), 0, "orders do not fetch the ledger before it is opened");
@@ -665,6 +680,7 @@ try {
   await waitText(".billing-credit", "0.00 积分");
   await waitText(checkout, "30.00");
   await waitText(".billing-plan-limits", "回收席位");
+  await waitText(".billing-plan-limits", "80 GiB");
   await waitText(".billing-segmented .billing-save-tag", "年付优惠");
   await page.click(planCard("work-team-test-plus"));
   await interval("YEAR");

@@ -114,6 +114,7 @@ test('ENV-U-01: the Auth test deployment pins account, Worker, route and D1 inde
   assert.equal(bindings.SYNC_READ_PREVIOUS_PUBLIC_JWK, 'SYNC_READ_PREVIOUS_PUBLIC_JWK-fixture')
   assert.deepEqual(platform.services, [
     { binding: 'BILLING', service: 'molis-billing-test', entrypoint: 'BillingInternal' },
+    { binding: 'WORK_SUBSCRIPTION', service: 'molis-work-test', entrypoint: 'WorkSubscription' },
   ])
   assert.equal(bindings.ALIYUN_MAIL_TEST_ALLOWLIST, 'allowed@example.test')
   assert.equal(bindings.ALIYUN_SMS_TEST_ALLOWLIST, '+8613800000000')
@@ -170,6 +171,11 @@ test('only local dev reads the shared account and keeps both credentials out of 
       assert.throws(() => authEnvironment('prod', true, root), /deploy only/u)
       assert.deepEqual(settings.platform.services, [
         { binding: 'BILLING', service: 'molis-billing-production', entrypoint: 'BillingInternal' },
+        {
+          binding: 'WORK_SUBSCRIPTION',
+          service: 'molis-work-production',
+          entrypoint: 'WorkSubscription',
+        },
       ])
     }
     if (env === 'dev') assert.equal(settings.platform.services, undefined)

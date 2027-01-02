@@ -9,6 +9,7 @@
   "test": {
     "workerName": "molis-auth-test",
     "billingWorkerName": "molis-billing-test",
+    "workWorkerName": "molis-work-test",
     "databaseName": "molis-auth-test",
     "databaseId": "aebe90fc-2c8d-4e73-b318-d5fa5c376c84",
     "authOrigin": "https://auth.test.molis.ai"
@@ -16,6 +17,7 @@
   "prod": {
     "workerName": "molis-auth-production",
     "billingWorkerName": "molis-billing-production",
+    "workWorkerName": "molis-work-production",
     "databaseName": "molis-auth-prod",
     "databaseId": "03dba427-ffc6-4f01-a57b-9b504f206237",
     "authOrigin": "https://auth.molis.ai"

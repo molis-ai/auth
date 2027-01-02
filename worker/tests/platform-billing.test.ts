@@ -90,6 +90,18 @@ test('platform billing BFF maps the ten routes and verifies current administrato
           ...auth,
           name: 'auth',
           serviceBindings: {
+            WORK_SUBSCRIPTION: async (request) => {
+              assert.equal(request.url, 'https://work.internal/internal/subscription/lifecycle')
+              assert.equal(request.headers.get('X-Molis-Internal-Secret'), shared)
+              assert.equal(request.headers.get('Authorization'), null)
+              assert.equal(request.headers.get('Cookie'), null)
+              const input = await request.json()
+              return Response.json(
+                input.noticeId
+                  ? { acknowledged: input.noticeId === 'notice' }
+                  : { usedBytes: input.ownerKind === 'USER' ? 123 : 456 },
+              )
+            },
             BILLING: { name: 'billing-fixture', entrypoint: 'BillingInternal' },
           },
         },
@@ -209,6 +221,30 @@ test('platform billing BFF maps the ten routes and verifies current administrato
     member.user,
     at,
   )
+  const lifecycle = '/work/subscription/lifecycle'
+  const teamQuery = '?ownerKind=TENANT&ownerId=team-one'
+  const personalQuery = '?ownerKind=USER&ownerId=' + member.user
+  assert.deepEqual((await call(member.browser, lifecycle + personalQuery)).data, { usedBytes: 123 })
+  await denied(call(admin.browser, lifecycle + personalQuery), 403, 'FORBIDDEN')
+  await denied(
+    call(member.browser, lifecycle + teamQuery + '&ownerKind=USER'),
+    400,
+    'INVALID_REQUEST',
+  )
+  assert.deepEqual((await call(member.browser, lifecycle + teamQuery)).data, { usedBytes: 456 })
+  assert.deepEqual(
+    (await call(member.browser, lifecycle + '/ack' + teamQuery, 'POST', { noticeId: 'notice' }))
+      .data,
+    { acknowledged: true },
+  )
+  await run("UPDATE auth_tenant_membership SET role='MEMBER' WHERE id='team-member'")
+  await denied(call(member.browser, lifecycle + teamQuery), 403, 'FORBIDDEN')
+  await denied(
+    call(member.browser, lifecycle + '/ack' + teamQuery, 'POST', { noticeId: 'notice' }),
+    403,
+    'FORBIDDEN',
+  )
+  await run("UPDATE auth_tenant_membership SET role='ADMIN' WHERE id='team-member'")
   await denied(call(member.browser, overview), 403, 'FORBIDDEN')
   await denied(
     call(

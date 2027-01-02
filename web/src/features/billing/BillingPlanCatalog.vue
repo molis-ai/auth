@@ -7,7 +7,7 @@ import { disclosureCredits, purchaseKind, remainingService, type BillingPlan } f
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const {
-  ownerKind, saving, openingOrder, loading, canManage, errors, subscription,
+  ownerKind, impact, saving, openingOrder, loading, canManage, errors, subscription,
   plans, quote, upgrading, reviewingUpgrade, checkingQuote, balance, localTime, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor,
   hasYearlySavings, availablePlans, planId, createOrder, ownerName,
 } = billingPanelContext.use();
@@ -207,9 +207,8 @@ function moveSelection(event: KeyboardEvent, index: number) {
         <p v-if="balance">当前可用积分 {{ disclosureCredits(balance.available) }} 将失效，实际以支付成功时为准。在途预扣按原请求结算。</p>
         <p v-else>正在核对未用积分，请在余额加载成功后确认。</p>
       </div>
-      <div v-else-if="!current && (quote.entitlements.syncEnabled || ownerKind === 'TENANT')" class="billing-card-sub billing-plan-limits">
-        <p v-if="quote.entitlements.syncEnabled">改选套餐不会删除现有文件。用量超出新容量时，需先腾出空间才能继续上传。超出保留期的历史版本可能无法恢复。</p>
-        <p v-if="ownerKind === 'TENANT'">现有席位不会自动回收。若已分配的席位达到或超过新上限，团队所有者或管理员需先回收席位，才能新增分配。</p>
+      <div v-if="impact?.rows.length" class="billing-card-sub billing-plan-limits" aria-live="polite">
+        <p v-for="line in impact.rows" :key="line">{{ line }}</p>
       </div>
       <div class="billing-checkout-summary">
         <div class="billing-checkout-amount">
@@ -223,7 +222,7 @@ function moveSelection(event: KeyboardEvent, index: number) {
         <span v-if="current && !upgrading" class="billing-checkout-meta">同档续费，从当前服务期结束时（{{ localTime(current.endsAt) }}）生效。</span>
       </div>
       <button v-if="reviewingUpgrade" type="button" :disabled="checkingQuote" @click="reviewingUpgrade = false">取消升级</button>
-      <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="saving || Boolean(openingOrder) || checkingQuote || (upgrading && !balance)">
+      <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="!impact?.ready || saving || Boolean(openingOrder) || checkingQuote || (upgrading && !balance)">
         {{ upgrading ? (reviewingUpgrade ? "确认创建升级订单" : "核对升级权益") : current ? "创建续费订单" : "创建订单" }}
       </button>
     </form>

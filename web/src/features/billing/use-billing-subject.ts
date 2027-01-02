@@ -1,3 +1,4 @@
+import { purchaseImpact, noticeText, type CloudLifecycle } from "./cloud-lifecycle.ts";
 import { dateFormatter as sharedDateFormatter } from "../../shared/format/date.ts";
 import { toRefs } from "vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
@@ -65,6 +66,36 @@ export function useBillingSubject(props: Props, emit: Emit) {
   const balance = shallowRef<BillingBalance>();
   const plans = shallowRef<BillingPlan[]>();
   const seats = shallowRef<BillingSeatsSummary>();
+  const cloud = shallowRef<CloudLifecycle>();
+  const cloudPath = "/work/subscription/lifecycle";
+  const cloudQuery = "?" + new URLSearchParams({ ownerKind, ownerId });
+  const cloudNotice = computed(() => canManage.value && cloud.value ? noticeText(cloud.value, localTime) : "");
+  const impact = computed(() => quote.value && subscription.value
+    ? purchaseImpact(quote.value.entitlements, cloud.value?.usedBytes, props.tenantId, seats.value, !!subscription.value.currentPeriod)
+    : undefined);
+
+  async function loadCloud() {
+    if (!canManage.value) return;
+    const signal = readScope.signal;
+    try {
+      const result = await readClient.request<CloudLifecycle>(cloudPath + cloudQuery);
+      if (!signal.aborted && canManage.value) cloud.value = result;
+    } catch {
+      if (!signal.aborted) cloud.value = undefined;
+    }
+  }
+  async function acknowledgeCloud(noticeId: string) {
+    const current = cloud.value;
+    if (current?.noticeId !== noticeId || current.acknowledged || !cloudNotice.value) return;
+    const signal = readScope.signal;
+    try {
+      const result = await props.client.request<{ acknowledged: boolean }>(cloudPath + "/ack" + cloudQuery,
+        { noticeId }, "POST", undefined, signal);
+      if (!signal.aborted && cloud.value === current && result.acknowledged) cloud.value = { ...current, acknowledged: true };
+    } catch {
+      // Keep the reminder visible. A later visit retries the acknowledgement.
+    }
+  }
   const teamOrdersDenied = ref(false);
   const canReadOrders = computed(() => props.canReadOrders && !teamOrdersDenied.value);
   const canManage = computed(() => canReadOrders.value && props.canManageOrders && !props.tenantDisabled);
@@ -222,6 +253,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
     balance.value = undefined;
     plans.value = undefined;
     seats.value = undefined;
+    cloud.value = undefined;
     orders.clear();
     ledger.clear();
     ledgerLoaded = false;
@@ -328,7 +360,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
       return;
     }
     const signal = readScope.signal;
-    const reads = [loadSubscription()];
+    const reads = [loadSubscription(), loadCloud()];
     if (!props.tenantDisabled) reads.push(loadCatalog());
     if (canReadOrders.value) reads.push(loadOrders());
     if (ownerKind === "TENANT") reads.push(loadSeats());
@@ -470,11 +502,11 @@ export function useBillingSubject(props: Props, emit: Emit) {
   }, { flush: "sync" });
 
   function quoteSnapshot() {
-    return JSON.stringify([subscription.value, quote.value, interval.value, upgrading.value && balance.value]);
+    return JSON.stringify([subscription.value, quote.value, interval.value, upgrading.value && balance.value, impact.value]);
   }
 
   async function createOrder() {
-    if (!canManage.value || !subscription.value || hasFuturePeriod.value || !quote.value || checkingQuote.value ||
+    if (!impact.value?.ready || !canManage.value || !subscription.value || hasFuturePeriod.value || !quote.value || checkingQuote.value ||
         saving.value || openingOrder.value || confirmation.value) return;
     if (upgrading.value && !reviewingUpgrade.value) {
       reviewingUpgrade.value = true;
@@ -482,25 +514,27 @@ export function useBillingSubject(props: Props, emit: Emit) {
     }
     // Another page may have activated service even if this page still
     // shows an initial purchase. Never submit against an in-flight read.
-    if (loading.has("subscription") || loading.has("catalog") || loading.has("balance")) return;
+    if (loading.has("subscription") || loading.has("catalog") || loading.has("balance") || loading.has("seats")) return;
     const previous = quoteSnapshot();
     const signal = readScope.signal;
     checkingQuote.value = true;
     props.client.invalidateReads("/billing/catalog/plans");
     try {
-      await Promise.all([loadSubscription(), loadCatalog(), loadBalance()]);
+      await Promise.all([loadSubscription(), loadCatalog(), loadBalance(), loadCloud(),
+        ownerKind === "TENANT" && !subscription.value.currentPeriod ? loadSeats() : undefined]);
     } finally {
       checkingQuote.value = false;
     }
     if (signal.aborted || !canManage.value || errors.subscription || errors.catalog ||
         (upgrading.value && (errors.balance || !balance.value))) return;
     const current = subscription.value.currentPeriod;
-    if (previous !== quoteSnapshot() || hasFuturePeriod.value || !quote.value ||
+    if (!quote.value?.entitlements || !impact.value?.ready || (ownerKind === "TENANT" && !current && errors.seats) || previous !== quoteSnapshot() || hasFuturePeriod.value ||
         (current && current.endsAt <= Date.now())) {
       actionError.value = "订阅或报价已更新，请重新核对后下单。";
       return;
     }
-    const input: CreateBillingOrder = { planId: quote.value.planId, interval: interval.value, billingTimeZone: viewerZone };
+    const input: CreateBillingOrder = { planId: quote.value.planId, interval: interval.value, billingTimeZone: viewerZone,
+      ...(quote.value.entitlements.syncEnabled && { cloudHistoryDisclosureAccepted: true }) };
     void write(path("/orders"), input, order => {
       historyTab.value = "orders";
       orderFilter.value = "ALL";
@@ -527,7 +561,7 @@ export function useBillingSubject(props: Props, emit: Emit) {
   });
 
   const { ownerName, viewerId } = toRefs(props);
-  return { ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors, subscription, plans, quote, upgrading, reviewingUpgrade, checkingQuote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, hasYearlySavings, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderRefundDisplay, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
+  return { impact, cloudNotice, cloud, acknowledgeCloud, ownerKind, avatarText, subjectBadgeText, viewerZone, zoneOffset, panelError, saving, openingOrder, loading, initialLoading, refreshFromControl, actionError, confirmation, canReadOrders, canManage, seats, seatError, changeSeat, balance, credits, grantedCredits, reservedCredits, consumedCredits, creditPercent, hasGrantedCredits, hasReservedCredits, localTime, errors, subscription, plans, quote, upgrading, reviewingUpgrade, checkingQuote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor, hasYearlySavings, availablePlans, planId, createOrder, orderLabels, orderFilters, orderFilter, orderRows, filteredOrders, nextOrders, nextLedger, activeHistoryTab, historyTab, openOrder, ledger, orders, read, visibleLedger, ledgerChanges, ledgerHeadlineDelta, ledgerLabels, signedCredits, orderRefundDisplay, orderPlanName, dialog, cancelConfirmation, confirmOrder, ownerName, viewerId };
 }
 
 export const billingPanelContext = createRequiredContext<ReturnType<typeof useBillingSubject>>("BillingPanel");

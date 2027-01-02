@@ -35,6 +35,7 @@ export interface BillingPlan {
 }
 
 export interface CreateBillingOrder {
+  cloudHistoryDisclosureAccepted?: true;
   planId: string;
   interval: BillingInterval;
   billingTimeZone?: string;
