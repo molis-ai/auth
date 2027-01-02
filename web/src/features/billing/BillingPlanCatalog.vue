@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
-import { formatBytes } from "./billing-entitlements.ts";
+import { syncFeatures } from "./billing-entitlements.ts";
 import { divideMinorRounded, parseUnsignedDecimal, planSavingsMinor } from "./billing-precision.ts";
 import { disclosureCredits, purchaseKind, remainingService, type BillingPlan } from "./billing-types.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
@@ -52,9 +52,7 @@ function planFeatures(plan: BillingPlan) {
   const features = [`每月 ${disclosureCredits(plan.monthlyCredits)} 积分`];
   const entitlements = plan.entitlements;
   if (entitlements) {
-    features.push(entitlements.syncEnabled
-      ? `云同步 ${formatBytes(entitlements.storageLimitBytes)} · ${entitlements.historyRetentionDays} 天版本历史`
-      : "云同步未启用");
+    features.push(...syncFeatures(entitlements, ownerKind, "catalog"));
     if (entitlements.seatLimit !== null && parseUnsignedDecimal(entitlements.seatLimit) !== null) {
       features.push(`${entitlements.seatLimit} 个团队席位`);
     }

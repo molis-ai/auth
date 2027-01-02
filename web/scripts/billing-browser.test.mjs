@@ -191,7 +191,7 @@ try {
   auth = { fetch: (url, options) => runtime.dispatchFetch(url, options) };
   unavailable = await runtime.getWorker("without-billing");
   identity = await runtime.getWorker("verify-fixture");
-  browser = await ChromeHarness.start(profile);
+  browser = await ChromeHarness.start(profile, { extraArgs: ["--use-mock-keychain", "--password-store=basic"] });
   page = await browser.page();
   const captureError = (event, sessionId) => {
     if (sessionId === page.sessionId) applicationErrors.push(event.type ?? "uncaught");
@@ -238,10 +238,6 @@ try {
     }`);
     await page.click("[data-billing-tab]");
   };
-  async function expandLedgerDetails() {
-    await page.wait("Boolean(document.querySelector('.billing-ledger .task-toggle'))");
-    await page.evaluate("document.querySelectorAll('.billing-ledger .task-toggle[aria-expanded=false]').forEach(button => button.click())");
-  }
   const selectLedger = async (name) => {
     const button = `[...document.querySelectorAll('.billing-rail-item')].find(button =>
       button.querySelector('.billing-rail-name')?.innerText.trim() === ${JSON.stringify(name)})`;
@@ -433,6 +429,7 @@ try {
   }
   await waitText(".billing-rail", "账单验收团队");
   await waitText(".billing-subscription", "暂无生效套餐");
+  assert.doesNotMatch(await page.evaluate("document.querySelector('.billing-subscription').innerText"), /编辑历史|版本历史/);
   await waitText(".billing-balance h3", "可用积分");
   await waitText(".billing-credit", "0.00 积分");
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".billing-credit-mini > span")].map(label => label.textContent)`), ["本期额度", "本期已用"]);
@@ -480,6 +477,10 @@ try {
   console.log("PASS empty ledger is fetched once across tab changes");
   const personalPlan = planCard("work-personal-test");
   const personalPlus = planCard("work-personal-test-plus");
+  await waitText(personalPlan, "个人空间 Pages 文档和 PPT 演示稿的编辑历史保留 30 天");
+  await waitText(personalPlus, "个人空间 Pages 文档和 PPT 演示稿的编辑历史保留 90 天");
+  await waitText(personalPlus, "用户固定版本不受该期限限制");
+  await waitText(personalPlus, "连续编辑可能合并为一条历史记录，历史稿占用云空间");
   await waitText(".billing-segmented button[data-interval=YEAR]", "省 2 个月");
   assert.equal(await page.evaluate("document.querySelector('[data-interval=MONTH]').innerText.trim()"), "月付");
   assert.equal(await page.evaluate(includes(".billing-segmented", "¥")), false);
@@ -524,6 +525,7 @@ try {
   await waitToast("支付成功");
   await waitText(".billing-credit", "100.00 积分");
   await waitText(".billing-subscription", "UTC+08:00");
+  await waitText(".billing-timeline-node.is-active", "个人空间 Pages 文档和 PPT 演示稿的编辑历史保留 30 天");
   await waitText(".billing-orders", "支付成功");
   await page.wait("document.querySelectorAll('.billing-plan-grid [role=radio]').length === 2");
   await waitText(personalPlan, "续费");
@@ -627,6 +629,8 @@ try {
   assert.equal(monthlyRenewal.amountMinor, 1000);
   await click("确认模拟支付", dialog + " button");
   await waitText(".billing-future", monthlyRenewal.id);
+  await waitText(".billing-future", "编辑历史保留 30 天");
+  await waitText(".billing-future", "用户固定版本不受该期限限制");
   await waitText(".billing-credit", "100.00 积分");
   assert.notEqual(await page.evaluate("document.querySelector('.billing-paid-through dd').innerText"), originalPaidThrough);
   await click("申请退款");
@@ -749,7 +753,7 @@ try {
   await waitText(".tm-heading", "账单验收团队");
   await waitText(".billing-catalog", "团队测试套餐加强版");
   await waitText(".billing-catalog", "云同步 50 GiB");
-  await waitText(".billing-catalog", "180 天版本历史");
+  assert.doesNotMatch(await page.evaluate("document.querySelector('.billing-catalog').innerText"), /版本历史|编辑历史|180 天|365 天/);
   await waitText(".billing-seats", "开通含席位的团队套餐后可分配席位");
   const teamHover = await assertStateHover(page, ".billing-catalog .billing-primary.is-team", "team");
   console.log("PASS Layer 5 team purchase keeps its blue hover", JSON.stringify(teamHover.after));
@@ -799,6 +803,7 @@ try {
   await page.click(teamBase);
   await save("A09-manager");
   await waitText(".billing-subscription", "云同步 50 GiB");
+  await waitText(".billing-subscription", "已购套餐约定保留 180 天版本历史，团队通用文档编辑历史尚未开放");
   await waitText(".billing-seats", "已分配 0 / 1 席位");
   billing.setReserved(managerTeam, 80);
   await click("刷新账单");
@@ -960,7 +965,16 @@ try {
   const memberTraceStart = trace.length;
   await click("套餐与账单");
   await waitText(".billing-credit", "498.00 积分");
-  await expandLedgerDetails();
+  async function expandUsageRows(count) {
+    // The fixture prepends consumption entries. Reference IDs appear only in expanded details.
+    for (let index = 1; index <= count; index++) {
+      const row = `.billing-ledger tr:nth-child(${index} of .billing-entry)`;
+      await waitText(row, "消费 · -1.00 积分");
+      await page.click(row + ' .task-toggle[aria-expanded="false"]');
+      await waitText(row + ':has([aria-expanded="true"]) + .call-line', "关联编号");
+    }
+  }
+  await expandUsageRows(1);
   await waitText(".billing-ledger", "my-work-task");
   await waitText(".billing-ledger", "-1.00 积分");
   await waitText(".billing-tabs", "我的团队积分用量");
@@ -1004,7 +1018,7 @@ try {
   await waitText(planCard("work-team-test-plus"), "升级");
   await waitText(planCard("work-team-test"), "续费");
   await openHistoryTab("积分流水");
-  await expandLedgerDetails();
+  await expandUsageRows(2);
   await waitText(".billing-ledger", "other-work-task");
   await waitText(".billing-ledger", "my-work-task");
   await waitText(".billing-ledger", "其他成员");
@@ -1015,6 +1029,7 @@ try {
   await waitText(dialog, teamPending.id);
   await click("确认模拟支付", dialog + " button");
   await waitText(".billing-future", teamPending.id);
+  await waitText(".billing-future", "已购套餐约定保留 180 天版本历史，团队通用文档编辑历史尚未开放");
   assert.equal(billing.order(teamPending.id).status, "PAID");
   await click("申请退款");
   await waitText(dialog, teamPending.id);
@@ -1037,7 +1052,7 @@ try {
   await click("刷新账单");
   await waitText(".tm-heading p", "成员 ·");
   await waitText('.tenant-choice[aria-current=true] span:last-child', "成员 · 正常");
-  await expandLedgerDetails();
+  await expandUsageRows(1);
   await waitText(".billing-ledger", "my-work-after-downgrade");
   await waitText(".billing-seats", "你暂未获得可使用的团队席位");
   await waitReady();

@@ -4,7 +4,7 @@ import { entitlementSummary } from "./billing-entitlements.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 defineProps<{ tenantDisabled?: boolean }>();
-const { loading, canManage, canReadOrders, credits, localTime, errors, subscription, intervalName } = billingPanelContext.use();
+const { ownerKind, loading, canManage, canReadOrders, credits, localTime, errors, subscription, intervalName } = billingPanelContext.use();
 </script>
 <template>
   <section class="billing-card billing-subscription" aria-label="订阅服务">
@@ -35,7 +35,7 @@ const { loading, canManage, canReadOrders, credits, localTime, errors, subscript
           </div>
           <p class="billing-feature">{{ subscription.currentPeriod.planName }}</p>
           <p class="billing-node-meta">{{ intervalName(subscription.currentPeriod.interval) }} · 每月 {{ credits.format(subscription.currentPeriod.monthlyCredits) }} 积分</p>
-          <p v-if="subscription.currentPeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.currentPeriod.entitlements) }}</p>
+          <p v-if="subscription.currentPeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.currentPeriod.entitlements, ownerKind) }}</p>
           <dl class="billing-facts">
             <div><dt>服务开始</dt><dd>{{ localTime(subscription.currentPeriod.startsAt) }}</dd></div>
             <div><dt>服务结束</dt><dd>{{ localTime(subscription.currentPeriod.endsAt) }}</dd></div>
@@ -49,7 +49,7 @@ const { loading, canManage, canReadOrders, credits, localTime, errors, subscript
           </div>
           <p class="billing-feature">{{ subscription.futurePeriod.planName }}</p>
           <p class="billing-node-meta">{{ intervalName(subscription.futurePeriod.interval) }} · 每月 {{ credits.format(subscription.futurePeriod.monthlyCredits) }} 积分</p>
-          <p v-if="subscription.futurePeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.futurePeriod.entitlements) }}</p>
+          <p v-if="subscription.futurePeriod.entitlements" class="billing-node-meta">{{ entitlementSummary(subscription.futurePeriod.entitlements, ownerKind) }}</p>
           <dl class="billing-facts">
             <div><dt>下期开始</dt><dd>{{ localTime(subscription.futurePeriod.startsAt) }}</dd></div>
             <div><dt>下期结束</dt><dd>{{ localTime(subscription.futurePeriod.endsAt) }}</dd></div>

@@ -259,6 +259,7 @@ async function copyOrder(id: string) {
 </template>
 
 <style scoped>
+.billing-entry:has(.task-toggle[aria-expanded="false"]) > td { padding-block:1px; }
 .billing-ledger .task-toggle { display:flex; align-items:center; gap:10px; padding:5px 0; text-align:left; color:inherit; background:none; border:0; font:inherit; cursor:pointer; }
 .task-toggle > span:last-child { min-width:0; }
 .task-detail { display:block; margin:3px 0; max-width:32ch; overflow-wrap:anywhere; white-space:normal; font-size:13px; line-height:1.45; }
