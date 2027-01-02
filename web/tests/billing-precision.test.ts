@@ -1,3 +1,4 @@
+import { disclosureCredits, purchaseKind, remainingService } from "../src/features/billing/billing-types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -151,4 +152,102 @@ test("refund eligibility display distinguishes future refunds from active months
   assert.equal(refundDisplay({ status: "PENDING_PAYMENT", refundable: false, servicePeriod: null }, now), "NONE");
   assert.equal(refundDisplay({ status: "EXPIRED", refundable: false, servicePeriod: null }, now), "NONE");
   assert.equal(refundDisplay(undefined, now), "NONE");
+});
+
+test("active offers use explicit rank, even across versions or inverse prices", () => {
+  const current = { tierRank: 2, planId: "base", planVersion: 1 };
+  const next = { ...current, planVersion: 2 };
+  assert.equal(purchaseKind(current, next), "renew");
+  assert.equal(purchaseKind(current, { ...next, tierRank: 1 }), null);
+  assert.equal(purchaseKind(current, { ...next, tierRank: 3 }), "upgrade");
+  assert.equal(purchaseKind(current, { ...next, planId: "parallel" }), null);
+  assert.equal(purchaseKind(current, { planId: "higher", tierRank: 3 }), "upgrade");
+  assert.equal(purchaseKind(current, { planId: "lower", tierRank: 1 }), null);
+  assert.equal(purchaseKind(null, { planId: "lower", tierRank: 1 }), "start");
+  for (const tierRank of [undefined, "2", 0, NaN, 2.5, Infinity] as unknown as number[]) {
+    assert.equal(purchaseKind(current, { ...next, tierRank }), null);
+    assert.equal(purchaseKind({ ...current, tierRank }, next), null);
+  }
+});
+
+test("remaining service uses billing calendar months and discloses partial days", () => {
+  const end = Date.parse("2028-03-31T00:00:00Z");
+  const at = (date: string) => remainingService(end, Date.parse(date), "YEAR", "Asia/Shanghai");
+  assert.equal(remainingService(Date.UTC(2027, 2, 30), Date.UTC(2027, 0, 31), "YEAR", "UTC"), "1 个月 28 天");
+  assert.equal(remainingService(Date.UTC(2027, 2, 14, 16), Date.UTC(2027, 2, 13, 17), "MONTH", "America/New_York"), "1 天");
+  assert.equal(at("2028-02-29T00:00:00Z"), "1 个月 0 天");
+  assert.equal(at("2027-04-26T00:00:00Z"), "11 个月 4 天");
+  assert.equal(at("2028-03-30T23:59:59Z"), "0 个月 不足 1 天");
+  assert.equal(at("2028-03-31T00:00:00Z"), "已到期");
+  assert.equal(remainingService(end, end - 86400000 * 3, "MONTH", "UTC"), "3 天");
+});
+
+test("upgrade disclosures never round away credit units", () => {
+  assert.equal(disclosureCredits("0"), "0.00");
+  assert.equal(disclosureCredits("1"), "0.00000001");
+  assert.equal(disclosureCredits("545100000"), "5.451");
+  assert.equal(disclosureCredits("100000000000"), "1,000.00");
+  assert.equal(disclosureCredits("9223372036854775807"), "92,233,720,368.54775807");
+  assert.equal(disclosureCredits(""), "—");
+});
+
+test("stale initial checkout and expired refund eligibility refresh before another order", async t => {
+  const { createRenderer, h, reactive } = await import("vue");
+  const { provideAccountContext } = await import("../src/shared/api/account-context.ts");
+  const { useBillingSubject } = await import("../src/features/billing/use-billing-subject.ts");
+  const renderer = createRenderer({
+    insert() {}, remove() {}, patchProp() {}, setElementText() {}, setText() {},
+    createComment: () => ({}), createElement: () => ({}), createText: () => ({}),
+    parentNode: () => null, nextSibling: () => null,
+  });
+  const now = Date.now();
+  const period = { planId: "base", tierRank: 2, startsAt: now - 1000, endsAt: now + 60_000 };
+  const higher = { planId: "higher", ownerKind: "USER", tierRank: 3, planVersion: 1 };
+  let currentPeriod: typeof period | null = null;
+  let futurePeriod: typeof period | null = null;
+  const writes: string[] = [];
+  const client = {
+    invalidateReads() {},
+    async request(path: string, body: unknown, method: string) {
+      if (method === "POST") { writes.push(path); throw new Error("unexpected write"); }
+      switch (path.split("?")[0]) {
+        case "/billing/catalog/plans": return { items: [higher] };
+        case "/billing/subscriptions": return { currentPeriod, futurePeriod };
+        case "/billing/credits/balance": return { available: "1" };
+        case "/billing/orders/upcoming": return { id: "upcoming", refundable: false };
+        default: return { items: [], nextCursor: null };
+      }
+    },
+  };
+  let panel!: ReturnType<typeof useBillingSubject>;
+  const props = reactive({ client, viewerId: "buyer", ownerName: "buyer", roleLabel: "", canReadOrders: true, canManageOrders: true });
+  const child = { setup() {
+    panel = useBillingSubject(props as Parameters<typeof useBillingSubject>[0], () => {});
+    return () => null;
+  } };
+  const app = renderer.createApp({ setup() {
+    provideAccountContext({ clearToast() {}, notify() {} } as Parameters<typeof provideAccountContext>[0]);
+    return () => h(child);
+  } });
+  app.mount({});
+  t.after(() => app.unmount());
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(panel.subscription.value?.currentPeriod, null);
+  currentPeriod = period;
+  await panel.createOrder();
+  assert.equal(panel.upgrading.value, true);
+  assert.equal(panel.reviewingUpgrade.value, false);
+  assert.equal(panel.balance.value?.available, "1");
+  await panel.createOrder();
+  assert.equal(panel.reviewingUpgrade.value, true);
+  futurePeriod = { ...period, startsAt: period.endsAt, endsAt: period.endsAt + 60_000 };
+  await panel.createOrder();
+  assert.equal(panel.hasFuturePeriod.value, true);
+  currentPeriod = futurePeriod;
+  futurePeriod = null;
+  await panel.openOrder("refund", "upcoming");
+  assert.equal(panel.hasFuturePeriod.value, false);
+  assert.equal(panel.subscription.value?.currentPeriod?.startsAt, period.endsAt);
+  assert.equal(panel.reviewingUpgrade.value, false);
+  assert.deepEqual(writes, []);
 });

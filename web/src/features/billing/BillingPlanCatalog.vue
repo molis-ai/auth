@@ -3,12 +3,12 @@ import { computed } from "vue";
 import LoadingSkeleton from "../../shared/components/LoadingSkeleton.vue";
 import { formatBytes } from "./billing-entitlements.ts";
 import { divideMinorRounded, parseUnsignedDecimal, planSavingsMinor } from "./billing-precision.ts";
-import type { BillingPlan } from "./billing-types.ts";
+import { disclosureCredits, purchaseKind, remainingService, type BillingPlan } from "./billing-types.ts";
 import { billingPanelContext } from "./use-billing-subject.ts";
 
 const {
-  ownerKind, saving, openingOrder, loading, canManage, credits, errors, subscription,
-  plans, quote, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor,
+  ownerKind, saving, openingOrder, loading, canManage, errors, subscription,
+  plans, quote, upgrading, reviewingUpgrade, checkingQuote, balance, localTime, hasFuturePeriod, money, interval, intervalName, yearlySavingsMinor,
   hasYearlySavings, availablePlans, planId, createOrder, ownerName,
 } = billingPanelContext.use();
 
@@ -16,6 +16,14 @@ const purchasable = computed(() =>
   canManage.value && !hasFuturePeriod.value && Boolean(subscription.value && quote.value),
 );
 const visiblePlans = computed(() => canManage.value ? availablePlans.value : plans.value ?? []);
+
+const current = computed(() => subscription.value?.currentPeriod);
+const loss = computed(() => {
+  const period = current.value;
+  if (!period) return "";
+  return remainingService(period.endsAt, Math.max(Date.now(), period.startsAt),
+    period.interval, subscription.value?.billingTimeZone ?? "UTC");
+});
 
 function savings(plan: BillingPlan) {
   return planSavingsMinor(plan.monthlyPriceMinor, plan.yearlyPriceMinor) ?? 0n;
@@ -41,7 +49,7 @@ const annualOffer = computed(() => {
 });
 
 function planFeatures(plan: BillingPlan) {
-  const features = [`每月 ${credits.format(plan.monthlyCredits)} 积分`];
+  const features = [`每月 ${disclosureCredits(plan.monthlyCredits)} 积分`];
   const entitlements = plan.entitlements;
   if (entitlements) {
     features.push(entitlements.syncEnabled
@@ -83,7 +91,7 @@ function moveSelection(event: KeyboardEvent, index: number) {
   <section class="billing-card billing-catalog" aria-label="套餐">
     <div class="billing-card-head">
       <div>
-        <h3>{{ !canManage ? "套餐说明" : subscription?.currentPeriod ? "续费套餐" : "开通订阅" }}</h3>
+        <h3>{{ !canManage ? "套餐说明" : subscription?.currentPeriod ? "续费或升级" : "开通订阅" }}</h3>
         <p v-if="purchasable" class="billing-card-sub">
           归属主体：{{ ownerKind === "USER" ? `个人账号（${ownerName}）` : `团队（${ownerName}）` }}
         </p>
@@ -119,7 +127,7 @@ function moveSelection(event: KeyboardEvent, index: number) {
       </div>
       <template v-else-if="plans">
         <div v-if="canManage && hasFuturePeriod" class="billing-future-locked">
-          <p>已购买下期服务，可在下期生效后继续续费。如需更换周期，可在下方订单列表中对未生效的续费订单申请退款。</p>
+          <p>已购买下期服务，可在下期生效后继续续费。如需升级或更换周期，请在下方订单列表中对未生效的续费订单申请整笔退款。退款成功后刷新账单，确认下期服务已取消再选购。</p>
         </div>
         <p v-else-if="!visiblePlans.length" class="billing-empty-desc">
           {{ canManage && subscription?.currentPeriod ? "当前套餐暂无可续费报价。" : "暂无可售套餐。" }}
@@ -155,7 +163,7 @@ function moveSelection(event: KeyboardEvent, index: number) {
             } : {}"
           >
             <span class="billing-plan-card-head">
-              <strong class="billing-plan-card-name">{{ plan.name }}</strong>
+              <strong class="billing-plan-card-name">{{ plan.name }}<template v-if="purchasable && current"> · {{ purchaseKind(current, plan) === "upgrade" ? "升级" : "续费" }}</template></strong>
               <span v-if="purchasable && visiblePlans.length > 1" class="billing-plan-radio" aria-hidden="true">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3.5 8.3 6.5 11.3 12.5 4.8" />
@@ -191,7 +199,20 @@ function moveSelection(event: KeyboardEvent, index: number) {
       v-if="purchasable && subscription && quote && plans && !loading.has('catalog') && !errors.catalog"
       class="billing-checkout-bar"
       @submit.prevent="createOrder"
+      :aria-busy="checkingQuote"
     >
+      <div v-if="current && upgrading" class="billing-upgrade" aria-live="polite">
+        <strong>{{ reviewingUpgrade ? "确认升级至" : "升级至" }}{{ quote.name }} · {{ intervalName(interval) }}全价
+          {{ money(interval === "MONTH" ? quote.monthlyPriceMinor : quote.yearlyPriceMinor, quote.currency) }}</strong>
+        <p>支付成功立即生效，新服务期从付款成功时开始，至{{ interval === "YEAR" ? "一年" : "一个月" }}后到期。每月积分刷新日从付款成功时重新计算，立即发放完整月度额度 {{ disclosureCredits(quote.monthlyCredits) }} 积分。</p>
+        <p>原套餐将在支付成功时终止，剩余约 {{ loss }}（原定于 {{ localTime(current.endsAt) }} 到期），不折抵费用。{{ current.interval === "YEAR" ? "未到月份停止发放积分。" : "" }}</p>
+        <p v-if="balance">当前可用积分 {{ disclosureCredits(balance.available) }} 将失效，实际以支付成功时为准。在途预扣按原请求结算。</p>
+        <p v-else>正在核对未用积分，请在余额加载成功后确认。</p>
+      </div>
+      <div v-else-if="!current && (quote.entitlements.syncEnabled || ownerKind === 'TENANT')" class="billing-card-sub billing-plan-limits">
+        <p v-if="quote.entitlements.syncEnabled">改选套餐不会删除现有文件。用量超出新容量时，需先腾出空间才能继续上传。超出保留期的历史版本可能无法恢复。</p>
+        <p v-if="ownerKind === 'TENANT'">现有席位不会自动回收。若已分配的席位达到或超过新上限，团队所有者或管理员需先回收席位，才能新增分配。</p>
+      </div>
       <div class="billing-checkout-summary">
         <div class="billing-checkout-amount">
           <span>应付</span>
@@ -200,10 +221,12 @@ function moveSelection(event: KeyboardEvent, index: number) {
             省 {{ money(yearlySavingsMinor, quote.currency) }}
           </span>
         </div>
-        <span class="billing-checkout-meta">{{ quote.name }} · {{ intervalName(interval) }} · 每月 {{ credits.format(quote.monthlyCredits) }} 积分</span>
+        <span class="billing-checkout-meta">{{ quote.name }} · {{ intervalName(interval) }} · 每月 {{ disclosureCredits(quote.monthlyCredits) }} 积分</span>
+        <span v-if="current && !upgrading" class="billing-checkout-meta">同档续费，从当前服务期结束时（{{ localTime(current.endsAt) }}）生效。</span>
       </div>
-      <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="saving || Boolean(openingOrder)">
-        {{ subscription.currentPeriod ? "创建续费订单" : "创建订单" }}
+      <button v-if="reviewingUpgrade" type="button" :disabled="checkingQuote" @click="reviewingUpgrade = false">取消升级</button>
+      <button class="billing-primary" :class="{ 'is-team': ownerKind === 'TENANT' }" type="submit" :disabled="saving || Boolean(openingOrder) || checkingQuote || (upgrading && !balance)">
+        {{ upgrading ? (reviewingUpgrade ? "确认创建升级订单" : "核对升级权益") : current ? "创建续费订单" : "创建订单" }}
       </button>
     </form>
   </section>

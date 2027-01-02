@@ -1234,8 +1234,8 @@ export function billingBrowserFixture(verify, shared, adminAuthorize) {
     if (owner.id !== ownerId || owner.kind !== ownerKind) throw Error("Unexpected verified Billing subject");
     const canManage = role !== "MEMBER";
     const subject = { product, ownerKind, ownerId };
-    const plan = { ...plans[ownerKind], product, ownerKind, currency: "CNY", planVersion: 1 };
-    const alternative = { ...plan, planId: plan.planId + "-plus", name: plan.name + "加强版",
+    const plan = { ...plans[ownerKind], tierRank: 1, product, ownerKind, currency: "CNY", planVersion: 1 };
+    const alternative = { ...plan, tierRank: 2, planId: plan.planId + "-plus", name: plan.name + "加强版",
       monthlyPriceMinor: plan.monthlyPriceMinor * 2,
       yearlyPriceMinor: plan.yearlyPriceMinor * 2 + (ownerKind === "TENANT" ? plan.monthlyPriceMinor : 0),
       monthlyCredits: ownerKind === "TENANT" ? 5_000_000_000_000 : plan.monthlyCredits,
@@ -1255,7 +1255,7 @@ export function billingBrowserFixture(verify, shared, adminAuthorize) {
       order.servicePeriod.startsAt <= now && now < order.servicePeriod.endsAt);
     const next = scopeOrders.find(isRefundable);
     const periodView = order => order ? {
-      ...order.servicePeriod, orderId: canManage ? order.id : undefined, planId: order.planId,
+      ...order.servicePeriod, tierRank: quote(order.planId).tierRank, orderId: canManage ? order.id : undefined, planId: order.planId,
       planVersion: order.planVersion, planName: quote(order.planId).name, entitlements: entitlementsView(quote(order.planId).entitlements),
       interval: order.interval, monthlyCredits: String(order.monthlyCredits),
     } : null;
